@@ -686,6 +686,36 @@ function buildGrid(): Grid {
     }
   }
 
+  // 7f. 研究生宿舍（2026-12-09 使用者）：門口那一面看是五層，另外兩側和後面看是六層（有 B1）→
+  //     門口那面牆外地面墊高一層樓（10 公尺內持平、再 10 公尺降回原地面），整棟地基照低的那一側
+  {
+    const RISE = FLOOR_M * BUILDING_EXAG * M, FULL = 10, W = 20;
+    const fronts: Array<[string, P2, P2]> = [['男研究生宿舍', [-472, 508.9], [-427.8, 505.2]], ['女研究生宿舍', [-415.6, 491.8], [-419, 447.4]]];
+    for (const [nm, a0, a1] of fronts) {
+      const bd = campus.buildings.find((b) => b.name === nm);
+      const bc = bd ? cellsIn(bd.poly) : [];
+      if (!bd || !bc.length) continue;
+      const base = Math.min(...bc.map((id) => h[id]));
+      const [bcx, bcz] = centroid(bd.poly);
+      const ux = a1[0] - a0[0], uz = a1[1] - a0[1];
+      let ox = uz, oz = -ux;
+      if ((a0[0] - bcx) * ox + (a0[1] - bcz) * oz < 0) { ox = -ox; oz = -oz; }
+      for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) {
+        const id = k * nx + i;
+        if (!inside[id] || cover[id] === C.Water) continue;
+        const x = cx(i), z = cz(k);
+        if ((x - a0[0]) * ox + (z - a0[1]) * oz < 0) continue; // 只墊牆外那一側
+        if (cover[id] === C.Building && !pointInPoly(x, z, bd.poly)) continue;
+        if (pointInPoly(x, z, bd.poly)) continue;
+        const d = distToSeg(x, z, a0[0], a0[1], a1[0], a1[1]);
+        if (d > W) continue;
+        const t = d <= FULL ? 1 : 1 - (d - FULL) / (W - FULL);
+        const y = base + RISE * t * t * (3 - 2 * t);
+        if (y > h[id]) { const dy = y - h[id]; h[id] += dy; hr[id] += dy; }
+      }
+    }
+  }
+
   // 8. 離島嶼邊緣的距離（chamfer，格）
   const edge = new Float32Array(N);
   const INF = 1e9;
