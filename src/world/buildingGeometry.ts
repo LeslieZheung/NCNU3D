@@ -24,7 +24,7 @@ import { HUM_WINGS } from './campusExtras';
 export type MatKey =
   | 'wall:coral' | 'wall:cream' | 'wall:salmon' | 'wall:utility' | 'wall:wood' | 'wall:temple' | 'wall:white'
   | 'wall:stone' | 'wall:maroon' | 'trim' | 'band:coral' | 'band:grey' | 'roof:red' | 'roof:blue' | 'roof:slate' | 'roof:flat'
-  | 'pillar:red' | 'steel:blue' | 'hedge' | 'pv' | 'wall:granite' | 'glass' | 'roof:metal' | 'plaza:pink' | 'shadow' | 'brick:paving' | 'flag:red' | 'flag:blue' | 'flag:white' | 'pole' | 'wall:beige' | 'paint:teal' | 'paint:gold' | 'wall:marble' | 'plaza:beige';
+  | 'pillar:red' | 'steel:blue' | 'hedge' | 'pv' | 'wall:granite' | 'glass' | 'roof:metal' | 'plaza:pink' | 'shadow' | 'brick:paving' | 'flag:red' | 'flag:blue' | 'flag:white' | 'pole' | 'wall:beige' | 'paint:teal' | 'paint:gold' | 'wall:marble' | 'plaza:beige' | 'wall:rose' | 'wall:greystone';
 
 export const MAT_COLOR: Record<MatKey, string> = {
   'wall:coral': '#D97A6C', // 珊瑚紅（暨大的紅磚建築：各學院、科技館）
@@ -35,6 +35,8 @@ export const MAT_COLOR: Record<MatKey, string> = {
   'wall:temple': '#C9493A',
   'wall:white': '#FCF8F1', // 白：行政大樓中央塔樓、研究生宿舍外牆、圖資大樓的壁柱與雨庇
   'wall:stone': '#ECE8E0', // 圖資大樓的米白石材
+  'wall:rose': '#B87571', // 圖資大樓後側（靠機車道）一樓的灰粉紅牆面、樓梯塔下段
+  'wall:greystone': '#C9C6C1', // 圖資大樓後側的灰色牆面
   'wall:maroon': '#8F4E48', // 圖資大樓一樓柱廊後面的暗紅色牆板
   trim: '#FAF3E8', // 奶油白線條
   'band:coral': '#D97A6C',
@@ -452,7 +454,8 @@ function buildBuildings(): BuildingBuild {
     // 教育學院、綜合教學大樓是白牆＋紅磚、平屋頂上一道道階梯狀的白色馬頭牆，屋頂也有太陽能板
     const isTech = /^科技[一二三四]館$/.test(name);
     const isEduGroup = isEdu || name === '綜合教學大樓';
-    const isCafe = name === '學生餐廳'; // 照片：頂樓也是架空鐵皮棚（細鋼柱撐著）
+    const isCafe = name === '學生餐廳';
+    const isUgDorm = name === '男生宿舍' || name === '女生宿舍'; // 照片：白牆＋每層一道紅磚帶、一樓紅磚、紅磚山牆小塔（圓窗）、灰綠瓦 // 照片：頂樓也是架空鐵皮棚（細鋼柱撐著）
     const widen = Q_WIDEN[name] ?? 1;
     const [wcx, wcz] = centroid(poly);
     /** OSM 公尺座標 → 這棟（加寬後）的場景座標 */
@@ -490,10 +493,10 @@ function buildBuildings(): BuildingBuild {
     const H = floors * FLOOR_H;
     const wallTop = baseY + H;
     // 行政大樓兩翼：街景（2026 年 10 月）是跟其他學院一樣的紅磚、頂樓一圈灰白；學生活動中心：上層白色、一樓紅磚
-    const wall: MatKey = isLib ? 'wall:stone' : isGrad || isSAC || isEduGroup ? 'wall:white' : isAdmin ? 'wall:coral' : WALL[b.style];
-    const isDorm = b.style === 'band' || isGrad;
+    const wall: MatKey = isLib ? 'wall:stone' : isGrad || isSAC || isEduGroup || isUgDorm ? 'wall:white' : isAdmin ? 'wall:coral' : WALL[b.style];
+    const isDorm = b.style === 'band' || isGrad || isUgDorm;
     const lineKey: MatKey = isGrad || isLib ? 'band:grey' : isDorm ? 'band:coral' : 'trim';
-    const roofTone = isAdmin || name === '人文學院' ? 2 : isGrad ? 1 : 0;
+    const roofTone = isAdmin || name === '人文學院' || isUgDorm ? 2 : isGrad ? 1 : 0;
 
     // 圖資大樓正面兩翼：OSM 兩翼長度不一樣（北翼約 25.6、南翼約 19.6 公尺），各自照長度切開間會變成左三右二
     // （2026-12-08 使用者：「圖書館窗戶不對稱 左三右二 修改成一樣數量」）→ 門廊兩側朝外的牆，開間數一律取兩翼平均
@@ -1247,6 +1250,30 @@ function buildBuildings(): BuildingBuild {
         block(stone, rectAt(cx, cz, uu, nn, S + 0.03, S + 0.03), y + H, y + H + 0.08, 0.02);
         t = Math.max(t, y + H + 0.08);
       }
+      // 後側（西，靠機車道；2026-12-08 街景）：一樓是灰粉紅牆；兩端各一座凸出來的方形樓梯塔，
+      // 上段灰、下段兩層灰粉紅，每層一個小窄窗，塔頂比主體高半層
+      for (let e = 0; e < poly.length; e++) {
+        const [ax, az] = poly[e], [bx, bz] = poly[(e + 1) % poly.length];
+        const L = Math.hypot(bx - ax, bz - az);
+        if (L < 0.4) continue;
+        const ex = (bx - ax) / L, ez = (bz - az) / L, nx = ez, nz = -ex;
+        if (nx > -0.75) continue;
+        const o = 0.003;
+        quad(A('wall:rose'), [[ax + nx * o, baseY + 0.22, az + nz * o], [bx + nx * o, baseY + 0.22, bz + nz * o], [bx + nx * o, baseY + FLOOR_H, bz + nz * o], [ax + nx * o, baseY + FLOOR_H, az + nz * o]], [nx, 0, nz]);
+      }
+      for (const [ox, oz] of [[-367, -91], [-361.5, -140]] as const) {
+        const [tx, tz] = tf(ox, oz);
+        const uu: P2 = [1, 0], nn: P2 = [0, 1];
+        const S = 0.42, tt = wallTop + 0.5 * FLOOR_H;
+        block(A('wall:greystone'), rectAt(tx, tz, uu, nn, S, S), footY, tt, 0.02);
+        block(A('wall:rose'), rectAt(tx, tz, uu, nn, S + 0.006, S + 0.006), footY, baseY + 2 * FLOOR_H, 0.02);
+        block(A('trim'), rectAt(tx, tz, uu, nn, S + 0.03, S + 0.03), tt, tt + 0.05, 0.01);
+        for (let f = 0; f < floors; f++) {
+          const y = baseY + (f + 0.35) * FLOOR_H;
+          quad(A('glass'), [[tx - S - 0.012, y, tz - 0.05], [tx - S - 0.012, y, tz + 0.05], [tx - S - 0.012, y + 0.3 * FLOOR_H, tz + 0.05], [tx - S - 0.012, y + 0.3 * FLOOR_H, tz - 0.05]], [-1, 0, 0]);
+        }
+        t = Math.max(t, tt + 0.05);
+      }
       const [cx, cz] = centroid(poly);
       const dish = A('wall:white');
       for (let i = 0; i < 7; i++) {
@@ -1335,6 +1362,42 @@ function buildBuildings(): BuildingBuild {
       top += 0.16;
     }
     if (isTech || isCafe) top = Math.max(top, techRoof());
+    if (isUgDorm) {
+      // 一樓紅磚
+      sweep(A('wall:coral'), poly, [[0.003, baseY + 0.22, 1, 0], [0.003, baseY + FLOOR_H - 0.03, 1, 0]]);
+      // 紅磚山牆小塔：挑幾個凸角，比屋簷高半層，雙坡灰瓦頂，山牆面一個圓窗
+      const picked: P2[] = [];
+      for (const k of corners(rawPoly)) {
+        const m = Math.min(k.la, k.lc);
+        if (!k.convex || m < 0.5 || m > 2.2 || picked.length >= 6) continue;
+        if (picked.some(([x, z]) => Math.hypot(x - k.v[0], z - k.v[1]) < 3)) continue;
+        picked.push(k.v);
+        const ux = (k.c[0] - k.v[0]) / k.lc, uz = (k.c[1] - k.v[1]) / k.lc;
+        const bx = (k.a[0] - k.v[0]) / k.la, bz = (k.a[1] - k.v[1]) / k.la;
+        const S = 0.42;
+        const cx = k.v[0] + (ux + bx) * (S - 0.02), cz = k.v[1] + (uz + bz) * (S - 0.02);
+        const uu: P2 = [ux, uz], nn: P2 = [-uz, ux];
+        const tt = wallTop + 0.95 * FLOOR_H;
+        block(A('wall:coral'), rectAt(cx, cz, uu, nn, S, S), wallTop - FLOOR_H, tt, 0.02);
+        const h = 0.3, W = S + 0.07;
+        const Q = (a: number, b2: number, yy: number): V3 => [cx + uu[0] * a + nn[0] * b2, yy, cz + uu[1] * a + nn[1] * b2];
+        const roof = A('roof:slate');
+        quad(roof, [Q(-W, -W, tt), Q(W, -W, tt), Q(W, 0, tt + h), Q(-W, 0, tt + h)], [-nn[0] * 0.7, 0.7, -nn[1] * 0.7]);
+        quad(roof, [Q(W, W, tt), Q(-W, W, tt), Q(-W, 0, tt + h), Q(W, 0, tt + h)], [nn[0] * 0.7, 0.7, nn[1] * 0.7]);
+        for (const sg of [-1, 1]) {
+          const e = sg * (S + 0.002);
+          tri(A('wall:coral'), [Q(e, -S, tt), Q(e, 0, tt + h - 0.02), Q(e, S, tt)], false, [uu[0] * sg, 0, uu[1] * sg]);
+          // 圓窗
+          const N = 10, r = 0.08, yc = tt + 0.02;
+          for (let i = 0; i < N; i++) {
+            const t0 = (i / N) * Math.PI * 2, t1 = ((i + 1) / N) * Math.PI * 2;
+            const e2 = sg * (S + 0.006);
+            tri(A('glass'), [Q(e2, 0, yc), Q(e2, Math.cos(t0) * r, yc + Math.sin(t0) * r), Q(e2, Math.cos(t1) * r, yc + Math.sin(t1) * r)], false, [uu[0] * sg, 0, uu[1] * sg]);
+          }
+        }
+        top = Math.max(top, tt + h);
+      }
+    }
     if (isEduGroup) top = Math.max(top, eduRoof());
     // 空拍：人文學院灰瓦斜屋頂的兩端也是一道道白色馬頭牆
     if (name === '人文學院') top = Math.max(top, mahouWalls(wallTop - 0.05, [0.55, 0.8, 1.05, 0.8, 0.55]));
@@ -1342,7 +1405,7 @@ function buildBuildings(): BuildingBuild {
     if (isSAC) capPoly(A('brick:paving'), offsetPoly(poly, 0.065), wallTop + 0.05); // 空拍：屋頂是一大片紅褐色地磚的露台
 
     // 窗戶、陽台
-    if (!NO_WINDOWS.has(b.style)) {
+    if (!NO_WINDOWS.has(b.style) && !isGym) { // 體育館：照片四周是整片紅磚，沒有一般窗戶和門
       for (let e = 0; e < poly.length; e++) {
         const [ax, az] = poly[e], [bx, bz] = poly[(e + 1) % poly.length];
         const dx = bx - ax, dz = bz - az;
@@ -1433,6 +1496,28 @@ function buildBuildings(): BuildingBuild {
     // 空拍（2026-12-08 使用者：「鐵皮半弧形有交叉的屋頂」）：兩座弧形鐵皮屋頂互相垂直——
     // 南邊沿球場的長館，弧線橫跨短邊（屋脊沿長邊）；北邊的大廳，弧線沿東西向彎、屋脊朝南北，跟長館交叉
     if (isGym) {
+      // 街景：紅磚牆上一排斜放的菱形窗（藍綠玻璃、白框），間隔一根根凸出的磚柱
+      for (let e = 0; e < poly.length; e++) {
+        const [ax, az] = poly[e], [bx, bz] = poly[(e + 1) % poly.length];
+        const L = Math.hypot(bx - ax, bz - az);
+        if (L < 2.5) continue;
+        const ex = (bx - ax) / L, ez = (bz - az) / L, nx = ez, nz = -ex;
+        const n = Math.floor(L / 1.1), yc = baseY + 2.6 * FLOOR_H, r = 0.2;
+        // 凸出牆外的紅磚扶壁柱（每兩扇菱形窗之間一根），柱頂一組白色 V 形斜撐頂住外挑的屋簷；簷下一排高窗
+        for (let k = 0; k <= n; k++) {
+          const t = k / n, x = ax + (bx - ax) * t, z = az + (bz - az) * t;
+          block(A(wall), rectAt(x + nx * 0.09, z + nz * 0.09, [ex, ez], [nx, nz], 0.13, 0.09), footY, wallTop - 0.1, 0.01);
+          const y0 = wallTop - 0.9 * FLOOR_H;
+          for (const sd of [-1, 1]) tube(A('wall:white'), [x + nx * 0.18, y0, z + nz * 0.18], [x + nx * 0.55 + ex * sd * 0.25, wallTop + 0.05, z + nz * 0.55 + ez * sd * 0.25], 0.018, 0.018, 4);
+        }
+        quad(A('glass'), [[ax + nx * 0.01, wallTop - 0.42, az + nz * 0.01], [bx + nx * 0.01, wallTop - 0.42, bz + nz * 0.01], [bx + nx * 0.01, wallTop - 0.2, bz + nz * 0.01], [ax + nx * 0.01, wallTop - 0.2, az + nz * 0.01]], [nx, 0, nz]);
+        for (let k = 0; k < n; k++) {
+          const t = (k + 0.5) / n, x = ax + (bx - ax) * t + nx * 0.012, z = az + (bz - az) * t + nz * 0.012;
+          const D = (du: number, dy: number, o = 0): V3 => [x + ex * du + nx * o, yc + dy, z + ez * du + nz * o];
+          quad(A('trim'), [D(0, -r - 0.04), D(r + 0.04, 0), D(0, r + 0.04), D(-r - 0.04, 0)], [nx, 0, nz]);
+          quad(A('glass'), [D(0, -r, 0.004), D(r, 0, 0.004), D(0, r, 0.004), D(-r, 0, 0.004)], [nx, 0, nz]);
+        }
+      }
       top = Math.max(top, gymVault(-350, -244, 264, 314, false));
       top = Math.max(top, gymVault(-349, -281, 207, 262, true));
     }

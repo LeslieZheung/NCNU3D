@@ -643,10 +643,10 @@ function buildGrid(): Grid {
       const [qx, qz] = CAFE_COURT.c, R = CAFE_COURT.r;
       for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) {
         const id = k * nx + i;
-        if (!inside[id] || cover[id] === C.Building) continue;
+        if (!inside[id]) continue;
         const d = Math.hypot(cx(i) - qx, cz(k) - qz);
-        if (d > R + 7) continue;
-        const t = d <= R + 1 ? 1 : 1 - (d - R - 1) / 6;
+        if (d > R + 12) continue;
+        const t = d <= R + 6 ? 1 : 1 - (d - R - 6) / 6;
         const tt = t * t * (3 - 2 * t);
         const y = h[id] + (base - DROP - h[id]) * tt;
         if (y < h[id]) { const dy = y - h[id]; h[id] += dy; hr[id] += dy; }
