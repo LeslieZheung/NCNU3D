@@ -493,7 +493,7 @@ function buildBuildings(): BuildingBuild {
     const H = floors * FLOOR_H;
     const wallTop = baseY + H;
     // 行政大樓兩翼：街景（2026 年 10 月）是跟其他學院一樣的紅磚、頂樓一圈灰白；學生活動中心：上層白色、一樓紅磚
-    const wall: MatKey = isLib ? 'wall:stone' : isGrad || isSAC || isEduGroup || isUgDorm ? 'wall:white' : isAdmin ? 'wall:coral' : WALL[b.style];
+    const wall: MatKey = isLib ? 'wall:stone' : isGrad ? 'wall:cream' : isSAC || isEduGroup || isUgDorm ? 'wall:white' : isAdmin ? 'wall:coral' : WALL[b.style];
     const isDorm = b.style === 'band' || isGrad || isUgDorm;
     const lineKey: MatKey = isGrad || isLib ? 'band:grey' : isDorm ? 'band:coral' : 'trim';
     const roofTone = isAdmin || name === '人文學院' || isUgDorm ? 2 : isGrad ? 1 : 0;
@@ -1362,6 +1362,46 @@ function buildBuildings(): BuildingBuild {
       top += 0.16;
     }
     if (isTech || isCafe) top = Math.max(top, techRoof());
+    if (isGrad) {
+      // 研究生宿舍（2026-12-08 使用者附照片）：一樓是灰色花崗石基座；入口在翼端靠外那一面：
+      // 基座開一個門洞、上面一片玻璃雨庇、裡面灰色格柵門；門洞旁一座灰石樓梯塔，三層各一片花磚鏤空牆
+      sweep(A('wall:granite'), poly, [[0.012, footY, 1, 0], [0.012, baseY + FLOOR_H, 1, 0], [0, baseY + FLOOR_H + 0.03, 0.2, 1]]);
+      const ends: Record<string, [P2, P2]> = { 男研究生宿舍: [[-449.8, 557.3], [-467.9, 558.8]], 女研究生宿舍: [[-370.2, 443.7], [-368.9, 461.3]] };
+      const ed = ends[name];
+      if (ed) {
+        const [p0, p1] = [tf(...ed[0]), tf(...ed[1])];
+        const L = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
+        const u: P2 = [(p1[0] - p0[0]) / L, (p1[1] - p0[1]) / L];
+        const [ccx, ccz] = centroid(poly);
+        let n: P2 = [u[1], -u[0]];
+        const mx = (p0[0] + p1[0]) / 2, mz = (p0[1] + p1[1]) / 2;
+        if ((mx - ccx) * n[0] + (mz - ccz) * n[1] < 0) n = [-n[0], -n[1]];
+        const at = (a: number, b2: number): [number, number] => [mx + u[0] * a + n[0] * b2, mz + u[1] * a + n[1] * b2];
+        const P3 = (a: number, b2: number, y: number): V3 => { const q = at(a, b2); return [q[0], y, q[1]]; };
+        const dw = Math.min(0.45, L * 0.18), dh = FLOOR_H * 0.8;
+        // 門洞（暗）＋格柵門
+        quad(A('shadow'), [P3(-dw, 0.02, baseY), P3(dw, 0.02, baseY), P3(dw, 0.02, baseY + dh), P3(-dw, 0.02, baseY + dh)], [n[0], 0, n[1]]);
+        for (let k = 0; k <= 8; k++) { const a = -dw + (2 * dw * k) / 8; tube(A('band:grey'), P3(a, 0.03, baseY), P3(a, 0.03, baseY + dh * 0.6), 0.008, 0.008, 3); }
+        tube(A('band:grey'), P3(-dw, 0.03, baseY + dh * 0.6), P3(dw, 0.03, baseY + dh * 0.6), 0.01, 0.01, 3);
+        // 玻璃雨庇＋石材門楣
+        block(A('wall:granite'), rectAt(...at(0, 0.03), u, n, dw + 0.12, 0.04), baseY + dh, baseY + dh + 0.06, 0.005);
+        quad(A('glass'), [P3(-dw, 0.02, baseY + dh - 0.02), P3(dw, 0.02, baseY + dh - 0.02), P3(dw, 0.4, baseY + dh - 0.02), P3(-dw, 0.4, baseY + dh - 0.02)], [0, 1, 0]);
+        // 樓梯塔（門洞旁）：灰石，三片花磚鏤空牆
+        const ta = Math.min(L / 2 - 0.3, dw + 0.45), TS = 0.32;
+        const tc = at(ta, TS * 0.5);
+        block(A('wall:granite'), rectAt(...tc, u, n, TS, TS), footY, wallTop + 0.12, 0.02);
+        for (let f = 1; f < floors; f++) {
+          const y0 = baseY + f * FLOOR_H + 0.08, y1 = y0 + FLOOR_H * 0.75;
+          const off = TS * 0.5 + TS + 0.006;
+          for (let i = 0; i < 6; i++) for (let j = 0; j < 7; j++) {
+            if ((i * 3 + j * 5) % 4 === 0) continue;
+            const a = ta - TS * 0.7 + (i + 0.5) * (TS * 1.4 / 6), y = y0 + (j + 0.5) * ((y1 - y0) / 7), r = 0.018;
+            quad(A('shadow'), [P3(a - r, off, y - r), P3(a + r, off, y - r), P3(a + r, off, y + r), P3(a - r, off, y + r)], [n[0], 0, n[1]]);
+          }
+        }
+        top = Math.max(top, wallTop + 0.12);
+      }
+    }
     if (isUgDorm) {
       // 一樓紅磚
       sweep(A('wall:coral'), poly, [[0.003, baseY + 0.22, 1, 0], [0.003, baseY + FLOOR_H - 0.03, 1, 0]]);

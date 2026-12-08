@@ -291,7 +291,8 @@ function build() {
       const t0 = (k * L) / NSEG, t1 = ((k + 1) * L) / NSEG, tm = (t0 + t1) / 2;
       if (Math.abs(tm - L / 2) < G + 0.6) continue;
       const [cx2, cz2] = at(tm), y0 = gy(cx2, cz2);
-      block(A.brick, rectAt(cx2 * M, cz2 * M, [ux, uz], [nx, nz], ((t1 - t0) / 2) * M + 0.002, 0.025), y0 - 0.1, y0 + H, 0.005);
+      // 照片：紅磚段和灰色水泥板段交錯
+      block(k % 3 === 1 ? A.cap : A.brick, rectAt(cx2 * M, cz2 * M, [ux, uz], [nx, nz], ((t1 - t0) / 2) * M + 0.002, 0.025), y0 - 0.1, y0 + H, 0.005);
       block(A.cap, rectAt(cx2 * M, cz2 * M, [ux, uz], [nx, nz], ((t1 - t0) / 2) * M + 0.004, 0.035), y0 + H, y0 + H + 0.02, 0.005);
     }
     const [gx, gz] = at(L / 2), yg = gy(gx, gz);
@@ -306,6 +307,8 @@ function build() {
     quad(A.greenTile, [Q(-W, -1.0, yr), Q(W, -1.0, yr), Q(W, 0, yr + 0.08), Q(-W, 0, yr + 0.08)], [-nx * 0.6, 0.8, -nz * 0.6]);
     quad(A.greenTile, [Q(W, 1.0, yr), Q(-W, 1.0, yr), Q(-W, 0, yr + 0.08), Q(W, 0, yr + 0.08)], [nx * 0.6, 0.8, nz * 0.6]);
     quad(A.cap, [Q(-G, 0.05, yr - 0.08), Q(G, 0.05, yr - 0.08), Q(G, 0.05, yr), Q(-G, 0.05, yr)], [nx, 0, nz]);
+    // 門楣正中一塊灰色石匾
+    for (const o of [0.08, -0.08]) quad(A.cap, [Q(-1.1, o, yr - 0.1), Q(1.1, o, yr - 0.1), Q(1.1, o, yr + 0.02), Q(-1.1, o, yr + 0.02)], [nx * Math.sign(o), 0, nz * Math.sign(o)]);
     // 黑色鐵門（關著）：外框＋直條
     quad(A.iron, [Q(-G, 0, yg), Q(G, 0, yg), Q(G, 0, yg + 0.03), Q(-G, 0, yg + 0.03)], [nx, 0, nz]);
     quad(A.iron, [Q(-G, 0, yg + 0.23), Q(G, 0, yg + 0.23), Q(G, 0, yg + 0.26), Q(-G, 0, yg + 0.26)], [nx, 0, nz]);

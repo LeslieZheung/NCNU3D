@@ -71,7 +71,9 @@ export function noTreePolys(): P2[][] {
   for (let i = 0; i < 16; i++) { const t = (i / 16) * PI * 2; plaza.push([TECH_PLAZA.c[0] + Math.cos(t) * TECH_PLAZA.r, TECH_PLAZA.c[1] + Math.sin(t) * TECH_PLAZA.r]); }
   const cafe: P2[] = [];
   for (let i = 0; i < 20; i++) { const t = (i / 20) * PI * 2; cafe.push([CAFE_COURT.c[0] + Math.cos(t) * (CAFE_COURT.outer + 2), CAFE_COURT.c[1] + Math.sin(t) * (CAFE_COURT.outer + 2)]); }
-  return [...extraPads().map((p) => p.poly), sheep, bus, plaza, cafe, ...DORM_YARDS.map((d) => d.yard), ...techLots().moto, ...techLots().cars];
+  return [...extraPads().map((p) => p.poly), sheep, bus, plaza, cafe, ...DORM_YARDS.map((d) => d.yard),
+    // 宿舍大門前後不種樹（不然會擋住門）
+    ...DORM_YARDS.flatMap((d) => d.walls.map(([a, b]) => { const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2; return Array.from({ length: 12 }, (_, i) => [mx + Math.cos((i / 12) * PI * 2) * 12, mz + Math.sin((i / 12) * PI * 2) * 12] as P2); })), ...techLots().moto, ...techLots().cars];
 }
 
 /** 科技學院周圍的停車場（照 OSM 的範圍，用位置挑出來） */
