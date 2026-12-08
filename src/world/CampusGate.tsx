@@ -171,7 +171,7 @@ function flagText(kind: 'roc' | 'school') {
 }
 
 /** 放置點（OSM 公尺）。yaw＝正面朝向（0＝朝 +z 南方） */
-export const CAR_MONUMENT = { x: 825.5, z: 182, yaw: 1.05 };
+export const CAR_MONUMENT = { x: 825.5, z: 182, yaw: 1.12 };
 export const LOOP_TREE = { x: 671, z: 27 };
 export const MOTO_STELE = { x: 117, z: 683, yaw: -Math.PI * 0.2 };
 /** 汽車道校門（兩根白柱的中間，OSM 公尺）；街景拍攝點 23.950615, 120.935877＝(659, 20) */
@@ -219,10 +219,10 @@ function buildGate() {
   const bushes: Array<[number, number, number, number]> = [];
 
   // ---------- 台21 汽車道入口：橫式校碑（2026-12-08 使用者附 Google 街景 2026/10 重做） ----------
-  // 正面朝另一側（街景拍攝的那條路）；周圍沒有橢圓路緣，整片種草叢；碑後面幾棵椰子樹；右前方一支超高的「飛碟燈」。
+  // 正面朝東邊的台21線（街景從台21線拍）；周圍沒有橢圓路緣，整片種草叢；碑後面幾棵椰子樹；右前方一支超高的「飛碟燈」。
   {
     const m = CAR_MONUMENT;
-    const yaw = m.yaw + Math.PI;
+    const yaw = m.yaw; // 正面朝台21線（使用者 2026-12-08：朝台21那一側，椰子樹在碑的後方＝靠山那側）
     const y0 = groundY(g, m.x, m.z) ?? 0;
     const n: [number, number] = [Math.sin(yaw), Math.cos(yaw)], u: [number, number] = [n[1], -n[0]];
     const cx = m.x * M, cz = m.z * M;
