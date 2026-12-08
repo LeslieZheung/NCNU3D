@@ -1,0 +1,103 @@
+// 2026-12-08 使用者陸續補充的幾處（公尺座標，x 往東、z 往南）：
+//  - 管理學院中庭的十字人行道（空拍照）：玻璃帷幕前一塊粉紅地磚平台，一條粉紅步道穿過草坪到十字路口，
+//    左邊通到管院往外凸的圓弧那一側、右邊接階梯、往前繼續走出中庭；每個轉角一塊灰色碎石，上面鋪淺色碎石的扇形。
+//  - 科技學院幾個角落的停車場（Google 地圖：科院三館機車停車場、西角停車場、科院二館機車停車場、兩個汽車停車場）。
+//  - 主環道草皮上的小羊拍照區（Google 地圖 23.9537066, 120.9318010，田馥甄樹那片草坪）。
+
+import { campus } from '../data/types';
+import { centroid, type P2 } from '../lib/geo';
+
+export type ExtraPadKind = 'pink' | 'gravel' | 'gravelLight' | 'stair';
+export interface ExtraPad { k: ExtraPadKind; poly: P2[]; lift: number }
+
+/** 管理學院中庭：以玻璃帷幕那面牆為基準的區域座標（a＝沿牆、b＝往中庭裡面） */
+const WA: P2 = [-213.6, -136.4], WB: P2 = [-159.5, -128.4];
+const L = Math.hypot(WB[0] - WA[0], WB[1] - WA[1]);
+const E: P2 = [(WB[0] - WA[0]) / L, (WB[1] - WA[1]) / L];
+const N: P2 = [E[1], -E[0]]; // 往北＝往中庭裡
+const T0 = (-176 - WA[0]) * E[0] + (-137 - WA[1]) * E[1];
+const O: P2 = [WA[0] + E[0] * T0, WA[1] + E[1] * T0];
+const W = (a: number, b: number): P2 => [O[0] + E[0] * a + N[0] * b, O[1] + E[1] * a + N[1] * b];
+const rect = (a0: number, a1: number, b0: number, b1: number): P2[] => [W(a0, b0), W(a1, b0), W(a1, b1), W(a0, b1)];
+/** 扇形：圓心 (ca, cb)、半徑 r，從角度 t0 掃到 t1（a 軸＝0） */
+const fan = (ca: number, cb: number, r: number, t0: number, t1: number): P2[] => {
+  const out: P2[] = [W(ca, cb)];
+  for (let i = 0; i <= 12; i++) { const t = t0 + ((t1 - t0) * i) / 12; out.push(W(ca + Math.cos(t) * r, cb + Math.sin(t) * r)); }
+  return out;
+};
+
+const PATH_HW = 2; // 步道半寬
+const CROSS_B0 = 47, CROSS_B1 = 54; // 十字橫向那一段
+const PI = Math.PI;
+
+function courtyard(): ExtraPad[] {
+  const out: ExtraPad[] = [];
+  const pink = (p: P2[]) => out.push({ k: 'pink', poly: p, lift: 0.045 });
+  const corner = (a0: number, a1: number, b0: number, b1: number, ca: number, cb: number, r: number, t0: number, t1: number) => {
+    out.push({ k: 'gravel', poly: rect(a0, a1, b0, b1), lift: 0.03 });
+    out.push({ k: 'gravelLight', poly: fan(ca, cb, r, t0, t1), lift: 0.037 });
+  };
+  // 玻璃帷幕前的平台＋兩邊的碎石扇形
+  pink(rect(-9, 9, 0.5, 5));
+  corner(-9, -PATH_HW, 5, 12, -PATH_HW, 5, 7, PI / 2, PI);
+  corner(PATH_HW, 9, 5, 12, PATH_HW, 5, 7, 0, PI / 2);
+  // 直向步道
+  pink(rect(-PATH_HW, PATH_HW, 5, CROSS_B0));
+  // 十字路口上方兩塊大扇形（往玻璃帷幕那邊）
+  corner(-11, -PATH_HW, CROSS_B0 - 9, CROSS_B0, -PATH_HW, CROSS_B0, 9, PI, PI * 1.5);
+  corner(PATH_HW, 11, CROSS_B0 - 9, CROSS_B0, PATH_HW, CROSS_B0, 9, PI * 1.5, PI * 2);
+  // 橫向：左到管院圓弧凸出處、右到階梯
+  pink(rect(-13, 31, CROSS_B0, CROSS_B1));
+  // 往外那一段＋兩邊扇形
+  pink(rect(-PATH_HW, PATH_HW, CROSS_B1, CROSS_B1 + 14));
+  corner(-9, -PATH_HW, CROSS_B1, CROSS_B1 + 7, -PATH_HW, CROSS_B1, 7, PI / 2, PI);
+  corner(PATH_HW, 9, CROSS_B1, CROSS_B1 + 7, PATH_HW, CROSS_B1, 7, 0, PI / 2);
+  // 右端的階梯：一階一階深淺交錯
+  for (let i = 0; i < 8; i++) out.push({ k: i % 2 ? 'gravelLight' : 'stair', poly: rect(31 + i * 0.8, 31.8 + i * 0.8, CROSS_B0, CROSS_B1), lift: 0.045 });
+  return out;
+}
+
+let PADS: ExtraPad[] | null = null;
+export function extraPads(): ExtraPad[] {
+  return (PADS ??= courtyard());
+}
+
+/** 樹不種在這些範圍（中庭步道、科院停車場） */
+export function noTreePolys(): P2[][] {
+  const sheep: P2[] = [];
+  for (let i = 0; i < 16; i++) { const t = (i / 16) * PI * 2; sheep.push([SHEEP_SPOT[0] + Math.cos(t) * 16, SHEEP_SPOT[1] + Math.sin(t) * 10]); }
+  return [rect(-14, 38, 0, CROSS_B1 + 14), sheep, ...techLots().moto, ...techLots().cars];
+}
+
+/** 科技學院周圍的停車場（照 OSM 的範圍，用位置挑出來） */
+let LOTS: { moto: P2[][]; cars: P2[][] } | null = null;
+export function techLots() {
+  if (LOTS) return LOTS;
+  const near = (c: P2, x: number, z: number, r: number) => Math.hypot(c[0] - x, c[1] - z) < r;
+  const moto: P2[][] = [], cars: P2[][] = [];
+  for (const a of campus.areas) {
+    const c = centroid(a.poly) as P2;
+    if (!near(c, -300, -500, 200)) continue;
+    // 科院三館機車停車場（北）、西角機車停車場、科院二館機車停車場（南，OSM 沒名字的鋪面）
+    if ((a.kind === 'paved' && a.name === '機車停車場') || (a.kind === 'paved' && near(c, -311, -355, 10))) moto.push(a.poly);
+    else if (a.kind === 'parking') cars.push(a.poly);
+  }
+  LOTS = { moto, cars };
+  return LOTS;
+}
+
+export const TECH_LOT_LABELS: Array<{ text: string; at: [number, number] }> = [
+  { text: '科院三館機車停車場', at: [-273, -638] },
+  { text: '科院二館機車停車場', at: [-311, -355] },
+];
+
+/** 小羊拍照區：兩小群白色小羊（照片：左邊三隻、右邊三隻），公尺座標＋朝向 */
+export const SHEEP_SPOT: P2 = [244, -323];
+export const SHEEP: Array<{ x: number; z: number; rot: number; s: number }> = [
+  { x: -9, z: -1, rot: 0.6, s: 0.9 },
+  { x: -5, z: -2, rot: -0.3, s: 1 },
+  { x: -4, z: 1.5, rot: 0.9, s: 1 },
+  { x: 4, z: -3, rot: -0.8, s: 0.95 },
+  { x: 5, z: -0.5, rot: 0.2, s: 1 },
+  { x: 5.5, z: 2.2, rot: -0.2, s: 1.05 },
+];

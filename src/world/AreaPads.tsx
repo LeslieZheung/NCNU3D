@@ -13,8 +13,9 @@ import { bbox, offsetPoly, pointInPoly, signedArea, type P2 } from '../lib/geo';
 import { Acc, capPoly, fillet, quad, simplify, sweep } from './buildingGeometry';
 import { getGrid, groundY } from './grid';
 import { withPaving } from './Island';
+import { extraPads } from './campusExtras';
 
-type PadKind = 'plaza' | 'paved' | 'parking' | 'court' | 'track' | 'infield' | 'lines';
+type PadKind = 'plaza' | 'paved' | 'parking' | 'court' | 'track' | 'infield' | 'lines' | 'brick' | 'pink' | 'gravel' | 'gravelLight' | 'stair';
 const PAD: Record<PadKind, { color: string; tiles: boolean }> = {
   plaza: { color: '#F2EFE9', tiles: true },
   paved: { color: '#EEE7DC', tiles: true },
@@ -23,6 +24,11 @@ const PAD: Record<PadKind, { color: string; tiles: boolean }> = {
   track: { color: '#E8866F', tiles: false },
   infield: { color: '#86C25E', tiles: false }, // 跑道中間的草地（疊在跑道上）
   lines: { color: '#8E929A', tiles: false }, // 停車格線
+  brick: { color: '#B66F5C', tiles: true }, // 行政大樓門前的紅磚地坪
+  pink: { color: '#D9A9A4', tiles: true }, // 管理學院中庭的粉紅地磚步道
+  gravel: { color: '#9C978D', tiles: false }, // 碎石（深）
+  gravelLight: { color: '#CDC8BE', tiles: false }, // 碎石扇形（淺）
+  stair: { color: '#A8A6A1', tiles: false }, // 中庭右端的階梯
 };
 
 /** 停車格：沿停車場最長邊排一排排 2.5 × 5 公尺的格子（中間 6 公尺車道），格線兩端都在停車場裡才畫 */
@@ -143,7 +149,8 @@ function buildPads() {
       const c = a.poly[Math.floor(a.poly.length / 2)];
       if (!tracks.some((t) => pointInPoly(c[0], c[1], t.poly))) continue;
       k = 'infield';
-    } else if (kind in PAD) k = kind as PadKind;
+    } else if (a.name === '行政大樓前廣場') k = 'brick';
+    else if (kind in PAD) k = kind as PadKind;
     else continue;
     let poly: P2[] = a.poly.map(([x, z]) => [x * M, z * M]);
     if (signedArea(poly) < 0) poly.reverse();
@@ -177,6 +184,13 @@ function buildPads() {
     }
     sweep(acc, poly, [[0, lo - 0.3, 1, 0], [0, top - 0.035, 1, 0.2], [-0.03, top, 0.25, 1]]);
     capPoly(acc, offsetPoly(poly, 0.03), top);
+  }
+  // 管理學院中庭的十字步道、碎石扇形（campusExtras.ts）：貼著地形鋪，越上層抬越高
+  for (const ex of extraPads()) {
+    let acc = accs.get(ex.k);
+    if (!acc) { acc = new Acc(); accs.set(ex.k, acc); }
+    acc.b = -1;
+    drapePad(acc, ex.poly.map(([x, z]) => [x * M, z * M] as P2), ex.lift, 0);
   }
   return [...accs].map(([k, acc]) => {
     const geo = acc.geometry();

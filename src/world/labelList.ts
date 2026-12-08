@@ -6,6 +6,7 @@ import { centroid } from '../lib/geo';
 import { ncnuSpot } from './NcnuLetters';
 import { GATE21_LABELS } from './spotsGate21';
 import { HIDDEN_LABELS } from './spotsHidden';
+import { SHEEP_SPOT, TECH_LOT_LABELS } from './campusExtras';
 
 export interface LabelEntry { text: string; at: [number, number]; dy: number }
 
@@ -24,7 +25,8 @@ export function labelEntries(): LabelEntry[] {
     out.push({ text: '研究生宿舍', at: [cs.reduce((s, c) => s + c[0], 0) / cs.length, cs.reduce((s, c) => s + c[1], 0) / cs.length], dy: 0 });
   }
   // 隱藏點、棒球場、福安宮…（spotsHidden.ts）；台21線、新校碑（spotsGate21.ts）
-  for (const l of [...HIDDEN_LABELS, ...GATE21_LABELS]) out.push({ text: l.text, at: l.at, dy: 0 });
+  for (const l of [...HIDDEN_LABELS, ...GATE21_LABELS, ...TECH_LOT_LABELS]) out.push({ text: l.text, at: l.at, dy: 0 });
+  out.push({ text: '小羊拍照區', at: [SHEEP_SPOT[0], SHEEP_SPOT[1]], dy: 0 });
   memo = out;
   return out;
 }

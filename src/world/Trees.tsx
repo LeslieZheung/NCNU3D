@@ -16,6 +16,7 @@ import { mulberry32, valueNoise } from '../lib/rng';
 import { useStore } from '../state/store';
 import { C, cellOf, getGrid, groundY } from './grid';
 import { giantTreeSpot, ncnuSpot } from './NcnuLetters';
+import { noTreePolys } from './campusExtras';
 import { CANOPY, registerTreeGeometry } from './season';
 import { broadTree, cherryTree, pineTree } from './treeGeometry';
 
@@ -48,6 +49,7 @@ function placeTrees(): Record<Species, Placement[]> {
   const sx = spot ? spot.x + Math.sin(spot.yaw) * 12 : 1e9, sz = spot ? spot.z + Math.cos(spot.yaw) * 12 : 1e9;
   // 字旁邊的大樹（CampusArt.tsx）樹冠底下不再種別的樹
   const big = giantTreeSpot();
+  const extraClear = noTreePolys();
   const rowCells = new Set<string>(); // 已經種了行道樹的 5 公尺格（全校行道樹不重複種）
   let trackRows = true; // 只記指定的樹列；全校行道樹自己不記（不然路對面那一棵會被當成重複）
   const rowNear = (xm: number, zm: number) => {
@@ -63,6 +65,7 @@ function placeTrees(): Record<Species, Placement[]> {
     // 棒球場、農場、咖啡園、狗舍裡面不種（樹列照種，櫻花在路邊）
     if (!row && NO_TREE_POLYS.some((p) => pointInPoly(xm, zm, p))) return;
     if (SHED_POLYS.some((p) => pointInPoly(xm, zm, p))) return;
+    if (extraClear.some((p) => pointInPoly(xm, zm, p))) return;
     if (pointInPoly(xm, zm, LIB_FRONT)) return;
     const id = cellOf(g, xm, zm);
     if (id < 0 || !g.inside[id]) return;

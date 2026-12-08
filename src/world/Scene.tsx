@@ -28,6 +28,7 @@ import { StudentTriangle } from './StudentTriangle';
 import { StarPlaza } from './StarPlaza';
 import { OutdoorCenter } from './OutdoorCenter';
 import { LibraryLots } from './LibraryLots';
+import { Sheep } from './Sheep';
 import { Courts } from './Courts';
 import { SeismicLab } from './SeismicLab';
 import { IndigenousReserve } from './IndigenousReserve';
@@ -70,6 +71,7 @@ export function Scene() {
         <StarPlaza />
         <OutdoorCenter />
         <LibraryLots />
+        <Sheep />
         <Courts />
         <SeismicLab />
         <Trees />

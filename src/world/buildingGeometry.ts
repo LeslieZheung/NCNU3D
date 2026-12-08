@@ -23,7 +23,7 @@ import { getGrid, groundY } from './grid';
 export type MatKey =
   | 'wall:coral' | 'wall:cream' | 'wall:salmon' | 'wall:utility' | 'wall:wood' | 'wall:temple' | 'wall:white'
   | 'wall:stone' | 'wall:maroon' | 'trim' | 'band:coral' | 'band:grey' | 'roof:red' | 'roof:blue' | 'roof:slate' | 'roof:flat'
-  | 'pillar:red' | 'steel:blue' | 'hedge' | 'pv' | 'wall:granite' | 'glass' | 'roof:metal' | 'plaza:pink' | 'shadow';
+  | 'pillar:red' | 'steel:blue' | 'hedge' | 'pv' | 'wall:granite' | 'glass' | 'roof:metal' | 'plaza:pink' | 'shadow' | 'brick:paving';
 
 export const MAT_COLOR: Record<MatKey, string> = {
   'wall:coral': '#D97A6C', // 珊瑚紅（暨大的紅磚建築：各學院、科技館）
@@ -50,6 +50,7 @@ export const MAT_COLOR: Record<MatKey, string> = {
   glass: '#5E8EA6', // 管理學院正門的半弧形玻璃帷幕
   'roof:metal': '#C9CED4', // 體育健康中心的淺灰金屬弧形屋頂
   'plaza:pink': '#D99C94', // 管理學院門前的粉紅色地磚廣場
+  'brick:paving': '#B66F5C', // 行政大樓門前的紅磚階梯與地坪
   shadow: '#4B505A', // 深陽台、凹進去的開口（暗暗的室內）
 };
 
@@ -725,44 +726,55 @@ function buildBuildings(): BuildingBuild {
      * 行政大樓正面（朝東，OSM 外框東側那條直直的長邊；兩翼粉橘磚牆＋灰藍瓦已在上面做好）：
      * 中央突出一座白色塔樓（比兩翼高一層）：腰簷、重簷灰藍瓦屋頂＋頂上小亭；一樓紅柱門廊＋寬階梯。
      */
+    /**
+     * 行政大樓正門（朝東，門前就是大學路；2026-12-08 使用者附 2021 年 Google 街景重劃）：
+     * 中央一塊白色量體（比兩翼高一點、平屋頂、二三樓大面橫窗），一樓是白色平板雨庇，底下四根紅磚方柱（灰色石材柱腳）；
+     * 門前一大片紅磚階梯（中間一道扶手分成兩段、兩側灰色石材矮牆），階梯下是紅磚地坪，緊貼大學路。
+     */
     function adminFront(at: [number, number]) {
       const fe = frontEdge(poly, at[0], at[1]);
       const u = fe.u, n = fe.n;
       const P = (a: number, bb: number, y: number): V3 => [fe.x + u[0] * a + n[0] * bb, y, fe.z + u[1] * a + n[1] * bb];
       const xz = (a: number, bb: number): [number, number] => [fe.x + u[0] * a + n[0] * bb, fe.z + u[1] * a + n[1] * bb];
       const FRONT = 0.55, BACK = 1.8, HU = 1.2;
-      const cFloors = floors + 1, cTop = baseY + cFloors * FLOOR_H;
-      const bp = fillet(rectAt(...xz(0, (FRONT - BACK) / 2), u, n, HU, (FRONT + BACK) / 2), 0.14, 3);
-      towerBlock(bp, 'wall:white', 'band:grey', cTop, cFloors);
-      // 腰簷：二、三樓之間一圈往外斜出的灰藍瓦簷
-      const ey = baseY + 2 * FLOOR_H - 0.06;
-      sweep(A('roof:slate'), bp, [[0, ey + 0.14, 0.2, 1], [0.34, ey - 0.02, 0.45, 1], [0.36, ey - 0.08, 1, 0], [0.3, ey - 0.1, 0, -1], [0, ey - 0.06, 0, -1]]);
-      // 重簷屋頂＋頂上小亭（也是灰藍瓦）
-      const rTop = tiledRoof(bp, cTop + 0.03, 3, 0.15, 2, bi);
-      const pav = fillet(rectAt(...xz(0, (FRONT - BACK) / 2), u, n, 0.55, 0.45), 0.1, 3);
-      sweep(A('wall:white'), pav, [[0, rTop - 0.05, 1, 0], [0, rTop + 0.42, 1, 0]]);
-      capPoly(A('roof:flat'), pav, rTop + 0.42);
-      const pTop = tiledRoof(offsetPoly(pav, -0.12), rTop + 0.42, 2, 0.13, 2, bi);
-      // 窗：塔樓正面每層三扇（一樓被門廊擋住不放），比兩翼高的那一層四面都有
+      const cTop = wallTop + 0.4 * FLOOR_H;
+      const bp = fillet(rectAt(...xz(0, (FRONT - BACK) / 2), u, n, HU, (FRONT + BACK) / 2), 0.06, 2);
+      towerBlock(bp, 'wall:white', 'band:grey', cTop, floors);
+      // 平屋頂：往外挑出一點的白色壓頂板，正面頂上一道紅色飾帶
+      block(A('wall:white'), rectAt(...xz(0, (FRONT - BACK) / 2), u, n, HU + 0.07, (FRONT + BACK) / 2 + 0.07), cTop - 0.02, cTop + 0.08, 0.03);
+      block(A('pillar:red'), rectAt(...xz(0, FRONT - 0.05), u, n, HU * 0.5, 0.05), cTop + 0.08, cTop + 0.16, 0.02);
+      // 窗：二樓以上的正面大橫窗
       const f0 = xz(-HU, FRONT), f1 = xz(HU, FRONT), back = xz(0, 0);
-      // 牆從 a 走到 b，外法向＝(dz, -dx)；要朝外（遠離塔樓中心）
       const outward = (f1[1] - f0[1]) * (f0[0] - back[0]) - (f1[0] - f0[0]) * (f0[1] - back[1]) > 0;
-      if (outward) wallWindows(f0[0], f0[1], f1[0], f1[1], 1, cFloors);
-      else wallWindows(f1[0], f1[1], f0[0], f0[1], 1, cFloors);
-      allWindows(bp, floors, cFloors);
-      // 一樓紅柱門廊：四根紅柱＋灰藍瓦小屋頂
-      const porchTop = baseY + 0.95 * FLOOR_H;
-      for (const a of [-0.62, 0.62]) for (const bb of [FRONT + 0.15, FRONT + 0.78]) tube(A('pillar:red'), P(a, bb, baseY + 0.2), P(a, bb, porchTop), 0.07, 0.07, 10);
-      const pp = rectAt(...xz(0, FRONT + 0.47), u, n, 0.85, 0.5);
-      capPoly(A('roof:slate'), pp, porchTop, false);
-      tiledRoof(offsetPoly(pp, 0.12), porchTop, 2, 0.12, 2, bi);
-      // 門（塔樓正面中央）、門廊地坪、寬階梯
+      if (outward) wallWindows(f0[0], f0[1], f1[0], f1[1], 1, floors);
+      else wallWindows(f1[0], f1[1], f0[0], f0[1], 1, floors);
+      allWindows(bp, floors, floors);
+      // 門廊：抬高的紅磚平台、白色平板雨庇、四根紅磚方柱（灰石柱腳）
+      const fy = baseY + 0.22, canopy = baseY + 1.05 * FLOOR_H;
+      const brick = A('brick:paving'), gr = A('wall:granite');
+      block(brick, rectAt(...xz(0, FRONT + 0.42), u, n, HU + 0.1, 0.44), footY, fy, 0.02);
+      block(A('wall:white'), rectAt(...xz(0, FRONT + 0.42), u, n, HU - 0.02, 0.46), canopy, canopy + 0.1, 0.03);
+      block(A('band:grey'), rectAt(...xz(0, FRONT + 0.87), u, n, HU - 0.02, 0.012), canopy + 0.01, canopy + 0.09, 0.005);
+      for (const a of [-HU + 0.14, -0.36, 0.36, HU - 0.14]) {
+        const c = xz(a, FRONT + 0.78);
+        block(gr, rectAt(...c, u, n, 0.1, 0.1), fy, fy + 0.3 * FLOOR_H, 0.015);
+        block(A('pillar:red'), rectAt(...c, u, n, 0.085, 0.085), fy + 0.3 * FLOOR_H, canopy, 0.015);
+      }
       const dp = xz(0, FRONT + 0.012);
       doors.push(dp[0], baseY + 0.22, dp[1], Math.atan2(n[0], n[1]), bi);
-      const trim = A('trim');
-      block(trim, rectAt(...xz(0, FRONT + 0.5), u, n, 1.05, 0.5), footY, baseY + 0.22, 0.06);
-      for (let k = 0; k < 3; k++) block(trim, rectAt(...xz(0, FRONT + 1.1 + k * 0.2), u, n, 1.2 + k * 0.1, 0.11), footY, baseY + 0.15 - k * 0.07, 0.04);
-      return pTop;
+      // 紅磚大階梯：從門廊往下到門前地坪，中間一道扶手，兩側灰石矮牆
+      const S0 = FRONT + 0.88, NS = 9, TREAD = 0.1, HW = HU + 0.45;
+      const end = xz(0, S0 + NS * TREAD + 0.3);
+      const gy = groundY(g, end[0] / M, end[1] / M) ?? baseY;
+      const drop = Math.max(0.12, fy - gy);
+      for (let k = 0; k < NS; k++) {
+        const top = fy - ((k + 1) * drop) / (NS + 1);
+        block(brick, rectAt(...xz(0, S0 + k * TREAD + TREAD / 2), u, n, HW, TREAD / 2 + 0.004), footY, top, 0.008);
+        for (const sgn of [-1, 1]) block(gr, rectAt(...xz(sgn * (HW + 0.06), S0 + k * TREAD + TREAD / 2), u, n, 0.06, TREAD / 2 + 0.004), footY, top + 0.14, 0.01);
+      }
+      tube(gr, P(0, S0, fy + 0.12), P(0, S0 + NS * TREAD, gy + 0.12), 0.012, 0.012, 5);
+      for (let k = 0; k <= NS; k += 3) { const yy = fy - (k * drop) / (NS + 1); tube(gr, P(0, S0 + k * TREAD, yy - 0.02), P(0, S0 + k * TREAD, yy + 0.12), 0.01, 0.01, 5); }
+      return cTop + 0.16;
     }
 
     /**
@@ -1067,8 +1079,8 @@ function buildBuildings(): BuildingBuild {
       return y0 + rise + 0.05;
     }
 
-    // 圖資大樓、管理學院、體育健康中心、學生活動中心是平屋頂（街景、空拍）；其他照 OSM
-    if (!isLib && !isMgmt && !isGym && !isSAC && (b.roof === 'hip' || b.roof === 'gable')) top = tiledRoof(poly, top, b.style === 'gym' ? 5 : small ? 3 : 4, 0.15, roofTone, bi);
+    // 圖資大樓、行政大樓、管理學院、體育健康中心、學生活動中心是平屋頂（街景、空拍）；其他照 OSM
+    if (!isLib && !isAdmin && !isMgmt && !isGym && !isSAC && (b.roof === 'hip' || b.roof === 'gable')) top = tiledRoof(poly, top, b.style === 'gym' ? 5 : small ? 3 : 4, 0.15, roofTone, bi);
     else if (b.style !== 'utility') {
       // 平屋頂：奶油白女兒牆（圓頂）
       const inner = offsetPoly(poly, 0.06);

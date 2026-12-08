@@ -8,6 +8,8 @@ import { mulberry32 } from '../lib/rng';
 import { getGrid, groundY } from './grid';
 import { pointInPoly } from '../lib/geo';
 import { LIB_CAR_LOT, LIB_MOTO_LOT } from './spotsHidden';
+import { techLots } from './campusExtras';
+import type { P2 } from '../lib/geo';
 
 const K = M * 1.6;
 const SCOOTER_COLORS = ['#E9E6DF', '#3D4A5C', '#B33A3A', '#2E2E30', '#7FA7C9', '#D9C27A'];
@@ -35,6 +37,28 @@ function layout() {
       cars.push({ x, z, y: groundY(g, x, z) ?? 0, color: CAR_COLORS[Math.floor(rnd() * CAR_COLORS.length)], rot: 0 });
     }
   }
+  // 科技學院周圍的停車場（campusExtras.ts）：沿停車場最長邊排，機車一排排、汽車兩排
+  const { moto, cars: carLots } = techLots();
+  const along = (lot: P2[], rowGap: number, colGap: number, edge: number, skip: number, push: (x: number, z: number, rot: number, row: number) => void) => {
+    let Lm = 0, e: P2 = [1, 0];
+    for (let i = 0; i < lot.length; i++) {
+      const [ax, az] = lot[i], [bx, bz] = lot[(i + 1) % lot.length];
+      const l = Math.hypot(bx - ax, bz - az);
+      if (l > Lm) { Lm = l; e = [(bx - ax) / l, (bz - az) / l]; }
+    }
+    const nv: P2 = [-e[1], e[0]];
+    const us = lot.map(([x, z]) => x * e[0] + z * e[1]), vs = lot.map(([x, z]) => x * nv[0] + z * nv[1]);
+    const u0 = Math.min(...us), u1 = Math.max(...us), v0 = Math.min(...vs), v1 = Math.max(...vs);
+    const rot = Math.atan2(nv[0], nv[1]);
+    let row = 0;
+    for (let v = v0 + edge; v < v1 - edge + 0.01; v += rowGap, row++) for (let uu = u0 + edge; uu < u1 - edge; uu += colGap) {
+      const x = e[0] * uu + nv[0] * v, z = e[1] * uu + nv[1] * v;
+      if (rnd() < skip || !pointInPoly(x, z, lot)) continue;
+      push(x, z, rot + (row % 2) * Math.PI, row);
+    }
+  };
+  for (const lot of moto) along(lot, 4, 1.1, 1.5, 0.2, (x, z, rot) => scooters.push({ x, z, y: groundY(g, x, z) ?? 0, color: SCOOTER_COLORS[Math.floor(rnd() * SCOOTER_COLORS.length)], rot }));
+  for (const lot of carLots) along(lot, 10.5, 3, 3.5, 0.4, (x, z, rot) => cars.push({ x, z, y: groundY(g, x, z) ?? 0, color: CAR_COLORS[Math.floor(rnd() * CAR_COLORS.length)], rot }));
   return { scooters, cars };
 }
 
