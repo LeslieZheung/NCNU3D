@@ -174,7 +174,7 @@ function flagText(kind: 'roc' | 'school') {
 export const CAR_MONUMENT = { x: 825.5, z: 182, yaw: 1.12 };
 export const LOOP_TREE = { x: 671, z: 27 };
 /** 機車道校門（2026-12-08 使用者：改到機車道往上一段、桃米警衛室旁；碑在路西側、面向上山的來車） */
-export const MOTO_STELE = { x: 221.6, z: 391.7, yaw: -0.38 };
+export const MOTO_STELE = { x: 234, z: 410, yaw: -0.38 }; // 在警衛室前（下坡那一側）、跟警衛室同在路東側
 /** 桃米警衛室（路東側，正面朝路） */
 export const MOTO_GUARD = { x: 240, z: 399, yaw: -1.95 };
 /** 汽車道校門（兩根白柱的中間，OSM 公尺）；街景拍攝點 23.950615, 120.935877＝(659, 20) */
