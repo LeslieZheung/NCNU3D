@@ -225,7 +225,7 @@ export const OUTLINE = chaikin(campus.boundary, 3);
       const q = W([151, -36]), t = (q[0] - a[0]) * u[0] + (q[1] - a[1]) * u[1];
       const f: P2 = [a[0] + u[0] * t, a[1] + u[1] * t];
       const at = (s1: number, s2: number): P2 => [f[0] + u[0] * s1 + n[0] * s2, f[1] + u[1] * s1 + n[1] * s2];
-      campus.areas.push({ kind: 'plaza', name: '行政大樓前廣場', poly: [at(-13, 20.5), at(13, 20.5), at(13, 28.5), at(-13, 28.5)] });
+      campus.areas.push({ kind: 'plaza', name: '行政大樓前廣場', poly: [at(-13, 19), at(13, 19), at(13, 28.5), at(-13, 28.5)] });
       const near = (r: { pts: P2[] }, x: number, z: number) => r.pts.some((p) => Math.abs(p[0] - x) < 1.5 && Math.abs(p[1] - z) < 1.5);
       for (const r of campus.roads) {
         if (r.name !== '大學路' || r.kind !== 'service') continue;

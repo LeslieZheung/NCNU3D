@@ -348,7 +348,7 @@ let CACHE: BuildingBuild | null = null;
  * 科技一～四館、行政大樓四樓；學生宿舍（男、女）四樓，研究生宿舍五樓
  */
 const REAL_FLOORS: Record<string, number> = {
-  教育學院: 5, 管理學院: 5, 人文學院: 5, 圖書資訊大樓: 5,
+  教育學院: 5, 管理學院: 4, 人文學院: 5, 圖書資訊大樓: 5,
   行政大樓: 4, 科技一館: 4, 科技二館: 4, 科技三館: 4, 科技四館: 4,
   男生宿舍: 4, 女生宿舍: 4, 男研究生宿舍: 5, 女研究生宿舍: 5,
 };
@@ -767,17 +767,30 @@ function buildBuildings(): BuildingBuild {
       const dp = xz(0, FRONT + 0.012);
       doors.push(dp[0], baseY + 0.22, dp[1], Math.atan2(n[0], n[1]), bi);
       // 紅磚大階梯：從門廊往下到門前地坪，中間一道扶手，兩側灰石矮牆
-      const S0 = FRONT + 0.88, NS = 9, TREAD = 0.1, HW = HU + 0.45;
-      const end = xz(0, S0 + NS * TREAD + 0.3);
+      // （2026-12-08 使用者：比例不對、破圖 → 縮成跟中央量體差不多寬、深度約 4 公尺，矮牆改成一整道斜面，不再一階一塊）
+      const S0 = FRONT + 0.88, NS = 10, TREAD = 0.045, HW = HU + 0.08;
+      const S1 = S0 + NS * TREAD;
+      const end = xz(0, S1 + 0.15);
       const gy = groundY(g, end[0] / M, end[1] / M) ?? baseY;
       const drop = Math.max(0.12, fy - gy);
       for (let k = 0; k < NS; k++) {
         const top = fy - ((k + 1) * drop) / (NS + 1);
-        block(brick, rectAt(...xz(0, S0 + k * TREAD + TREAD / 2), u, n, HW, TREAD / 2 + 0.004), footY, top, 0.008);
-        for (const sgn of [-1, 1]) block(gr, rectAt(...xz(sgn * (HW + 0.06), S0 + k * TREAD + TREAD / 2), u, n, 0.06, TREAD / 2 + 0.004), footY, top + 0.14, 0.01);
+        block(brick, rectAt(...xz(0, S0 + k * TREAD + TREAD / 2), u, n, HW, TREAD / 2 + 0.002), footY, top, 0.004);
       }
-      tube(gr, P(0, S0, fy + 0.12), P(0, S0 + NS * TREAD, gy + 0.12), 0.012, 0.012, 5);
-      for (let k = 0; k <= NS; k += 3) { const yy = fy - (k * drop) / (NS + 1); tube(gr, P(0, S0 + k * TREAD, yy - 0.02), P(0, S0 + k * TREAD, yy + 0.12), 0.01, 0.01, 5); }
+      // 兩側矮牆：上緣順著階梯斜下來的一道灰石牆
+      for (const sgn of [-1, 1]) {
+        const a0 = sgn * HW, a1 = sgn * (HW + 0.1);
+        const t0 = fy + 0.1, t1 = gy + 0.12;
+        const q = (aa: number, bb: number, y: number) => P(aa, bb, y);
+        const nU: V3 = [u[0] * sgn, 0, u[1] * sgn], nN: V3 = [n[0], 0, n[1]];
+        quad(gr, [q(a1, S0, footY), q(a1, S1, footY), q(a1, S1, t1), q(a1, S0, t0)], nU);
+        quad(gr, [q(a0, S1, footY), q(a0, S0, footY), q(a0, S0, t0), q(a0, S1, t1)], [-nU[0], 0, -nU[2]]);
+        quad(gr, [q(a0, S1, footY), q(a1, S1, footY), q(a1, S1, t1), q(a0, S1, t1)], nN);
+        const sl = Math.hypot(S1 - S0, (t0 - t1) / 1) || 1;
+        quad(gr, [q(a0, S0, t0), q(a1, S0, t0), q(a1, S1, t1), q(a0, S1, t1)], [n[0] * (t0 - t1) / sl, (S1 - S0) / sl, n[1] * (t0 - t1) / sl]);
+      }
+      tube(gr, P(0, S0, fy + 0.12), P(0, S1, gy + 0.12), 0.01, 0.01, 5);
+      for (let k = 0; k <= NS; k += 5) { const yy = fy - (k * drop) / (NS + 1); tube(gr, P(0, S0 + k * TREAD, yy - 0.02), P(0, S0 + k * TREAD, yy + 0.12), 0.009, 0.009, 5); }
       // 旗桿：立在門廊雨庇上面、中央大窗前面，一路高過屋頂；頂上一面中華民國國旗（青天白日滿地紅）
       const poleB = FRONT + 0.3, poleTop = cTop + 0.62;
       tube(A('pole'), P(0, poleB, canopy + 0.1), P(0, poleB, poleTop), 0.013, 0.011, 8);
@@ -997,6 +1010,7 @@ function buildBuildings(): BuildingBuild {
      * 中間是往內凹的半弧形玻璃帷幕（從一樓一路到頂樓）；前面三階台階＋粉紅色地磚廣場。
      */
     function mgmtFront(at: [number, number]) {
+      const wallTop = wallTopFull; // 正門照五樓的高度
       const fe = frontEdge(poly, at[0], at[1]);
       const u = fe.u, n = fe.n;
       const xz = (a: number, bb: number): [number, number] => [fe.x + u[0] * a + n[0] * bb, fe.z + u[1] * a + n[1] * bb];
@@ -1178,8 +1192,28 @@ function buildBuildings(): BuildingBuild {
     // 教育學院、綜合教學大樓靠勵學坡那一側的柱子都包著藍色鋼板（2026-12-08 使用者）
     if (isEdu || name === '綜合教學大樓') eduSteelColumns();
     if (isEdu) top = Math.max(top, eduFrame(tf(43.75, -97.7)));
+    // 管理學院：大部分五樓；西翼北端（圓弧凸出那一頭）只有四樓，四樓頂是一大片白色地板的露台（2026-12-08 使用者）
+    const wallTopFull = wallTop + (isMgmt ? FLOOR_H : 0);
     if (isMgmt) {
-      solarRoof(poly, wallTop + 0.09);
+      // 五樓：以 z＝-167 公尺為界，往南（主體）多蓋一層；以北是四樓露台
+      const cut = -167 * M;
+      const clip: P2[] = [];
+      for (let i = 0; i < poly.length; i++) {
+        const P0 = poly[i], P1 = poly[(i + 1) % poly.length];
+        const in0 = P0[1] >= cut, in1 = P1[1] >= cut;
+        if (in0) clip.push(P0);
+        if (in0 !== in1) { const t = (cut - P0[1]) / (P1[1] - P0[1]); clip.push([P0[0] + (P1[0] - P0[0]) * t, cut]); }
+      }
+      const t5 = wallTopFull;
+      sweep(A(wall), clip, [[0, wallTop - 0.02, 1, 0], [0, t5 - 0.16, 1, 0]]);
+      sweep(A('band:coral'), clip, [[0, wallTop - 0.05, 0.3, -1], [0.035, wallTop - 0.025, 1, -0.3], [0.035, wallTop + 0.025, 1, 0.3], [0, wallTop + 0.05, 0.3, 1]]);
+      sweep(A('trim'), clip, [[0, t5 - 0.16, 1, -0.2], [0.07, t5 - 0.12, 0.8, -0.6], [0.11, t5 - 0.05, 1, 0], [0.08, t5 + 0.01, 0.6, 0.8], [0, t5 + 0.03, 0.1, 1]]);
+      capPoly(A('roof:flat'), clip, t5 + 0.03);
+      allWindows(clip, floors, floors + 1);
+      solarRoof(clip, t5 + 0.09);
+      // 露台地板：白色
+      capPoly(A('flag:white'), offsetPoly(poly, 0.07), wallTop + 0.05);
+      top = Math.max(top, t5 + 0.16);
       top = Math.max(top, mgmtFront(tf(-160, -98)));
       // 中庭那一側是平的牆，沒有凸出來的圓筒；中間一～四樓是玻璃帷幕（2026-12-08 使用者）
       mgmtCurtain(tf(-176, -137));
