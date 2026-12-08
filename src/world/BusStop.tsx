@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CLAY, M } from '../lib/config';
 import { BUS_STOP, SEWAGE_GATE } from './campusExtras';
-import { FLOOR_H } from './buildingGeometry';
+import { FLOOR_H, getBuildings, MGMT_SIGN } from './buildingGeometry';
 import { getGrid, groundY } from './grid';
 
 const K = M * 1.6;
@@ -123,4 +123,24 @@ export function SacEntrance() {
       {built.meshes.map((m, i) => <mesh key={i} geometry={m.geo} material={m.mat} castShadow receiveShadow />)}
     </group>
   );
+}
+
+/** 管理學院正門橫樑上的藍字「管理學院 College of Management」（照片） */
+export function MgmtSign() {
+  const built = useMemo(() => {
+    getBuildings();
+    const sgn = MGMT_SIGN;
+    if (!sgn) return null;
+    const tex = textTex([
+      { t: '管 理 學 院', font: '700 150px "Noto Serif TC", "PMingLiU", serif', color: '#1F3F8F', y: 120 },
+      { t: 'College of Management', font: '600 58px Georgia, serif', color: '#1F3F8F', y: 228 },
+    ], 1024, 280);
+    return {
+      geo: new THREE.PlaneGeometry(sgn.h * 1024 / 280 * 0.95, sgn.h * 0.95),
+      mat: new THREE.MeshStandardMaterial({ map: tex, transparent: true, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2 }),
+      pos: sgn.pos, yaw: sgn.yaw,
+    };
+  }, []);
+  if (!built) return null;
+  return <mesh geometry={built.geo} material={built.mat} position={built.pos} rotation={[0, built.yaw, 0]} />;
 }

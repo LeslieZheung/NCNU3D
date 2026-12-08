@@ -24,7 +24,7 @@ import { HUM_WINGS } from './campusExtras';
 export type MatKey =
   | 'wall:coral' | 'wall:cream' | 'wall:salmon' | 'wall:utility' | 'wall:wood' | 'wall:temple' | 'wall:white'
   | 'wall:stone' | 'wall:maroon' | 'trim' | 'band:coral' | 'band:grey' | 'roof:red' | 'roof:blue' | 'roof:slate' | 'roof:flat'
-  | 'pillar:red' | 'steel:blue' | 'hedge' | 'pv' | 'wall:granite' | 'glass' | 'roof:metal' | 'plaza:pink' | 'shadow' | 'brick:paving' | 'flag:red' | 'flag:blue' | 'flag:white' | 'pole' | 'wall:beige' | 'paint:teal' | 'paint:gold';
+  | 'pillar:red' | 'steel:blue' | 'hedge' | 'pv' | 'wall:granite' | 'glass' | 'roof:metal' | 'plaza:pink' | 'shadow' | 'brick:paving' | 'flag:red' | 'flag:blue' | 'flag:white' | 'pole' | 'wall:beige' | 'paint:teal' | 'paint:gold' | 'wall:marble' | 'plaza:beige';
 
 export const MAT_COLOR: Record<MatKey, string> = {
   'wall:coral': '#D97A6C', // 珊瑚紅（暨大的紅磚建築：各學院、科技館）
@@ -55,6 +55,8 @@ export const MAT_COLOR: Record<MatKey, string> = {
   'flag:blue': '#1C2E8C', // 青天
   'flag:white': '#FFFFFF', // 白日
   pole: '#D9DCE0', // 旗桿
+  'wall:marble': '#DCD8CE', // 管理學院正門的米白大理石
+  'plaza:beige': '#E6DAC2', // 管理學院門前的米色瓷磚廣場
   'wall:beige': '#E6DCCA', // 行政大樓中央塔樓的米色石材
   'paint:teal': '#2E8C86', // 門廊額枋的青綠彩繪
   'paint:gold': '#D4A93C', // 金色雀替
@@ -340,6 +342,9 @@ export function block(acc: Acc, poly: P2[], y0: number, y1: number, round = 0.03
   sweep(acc, p, [[0, y0, 1, 0], [0, y1, 1, 0]]);
   capPoly(acc, p, y1);
 }
+
+/** 管理學院正門橫樑上的字牌位置（getBuildings 算好後由 MgmtSign 元件畫字） */
+export let MGMT_SIGN: { pos: V3; yaw: number; w: number; h: number } | null = null;
 
 let CACHE: BuildingBuild | null = null;
 /** 建築只算一次（標籤、鏡頭導覽也要屋頂高度） */
@@ -1033,53 +1038,74 @@ function buildBuildings(): BuildingBuild {
      * 管理學院正門（朝南、面向粉紅色地磚廣場；照 Google 街景）：灰色石材門框（兩根方柱一路到頂、二樓高一道橫樑，上面是「管理學院」字），
      * 中間是往內凹的半弧形玻璃帷幕（從一樓一路到頂樓）；前面三階台階＋粉紅色地磚廣場。
      */
+    /**
+     * 管理學院正門（朝南、面向勵學坡；2026-12-08 使用者附照片重劃）：
+     * 兩側米白大理石方柱（二樓半以上是紅磚），中間一、二樓整面玻璃帷幕，正中一圈凸出的大理石門框；
+     * 二樓頂一道大理石橫樑掛藍字「管理學院 College of Management」；三樓玻璃帷幕、正中往外凸一個斜面玻璃窗；
+     * 四樓以上紅磚、一道內凹的陽台。門前幾階大理石台階，一大片米色瓷磚廣場順著坡往下接到勵學坡。
+     */
     function mgmtFront(at: [number, number]) {
       const wallTop = wallTopFull; // 正門照五樓的高度
       const fe = frontEdge(poly, at[0], at[1]);
       const u = fe.u, n = fe.n;
       const xz = (a: number, bb: number): [number, number] => [fe.x + u[0] * a + n[0] * bb, fe.z + u[1] * a + n[1] * bb];
       const P = (a: number, bb: number, y: number): V3 => { const q = xz(a, bb); return [q[0], y, q[1]]; };
-      const HW = 0.95, DEPTH = 0.5;
-      const gr = A('wall:granite');
-      // 兩座灰色方形門塔（一路到頂；2026-12-08 使用者附空拍：正門是兩塊方形量體夾著中間一段，不是半弧形）
-      const TW = 0.3;
-      for (const s of [-1, 1]) block(gr, rectAt(...xz(s * (HW - TW), DEPTH / 2), u, n, TW, DEPTH / 2 + 0.02), footY, wallTop + 0.12, 0.03);
-      // 橫樑（二樓）＋頂上的壓頂
-      block(gr, rectAt(...xz(0, DEPTH / 2), u, n, HW, DEPTH / 2 + 0.02), baseY + 1.55 * FLOOR_H, baseY + 1.95 * FLOOR_H, 0.03);
-      block(gr, rectAt(...xz(0, DEPTH / 2), u, n, HW + 0.04, DEPTH / 2 + 0.05), wallTop - 0.02, wallTop + 0.16, 0.03);
-      // 橫樑正面的字牌（深色長條）
-      quad(A('band:grey'), [P(-0.42, DEPTH + 0.025, baseY + 1.68 * FLOOR_H), P(0.42, DEPTH + 0.025, baseY + 1.68 * FLOOR_H), P(0.42, DEPTH + 0.025, baseY + 1.82 * FLOOR_H), P(-0.42, DEPTH + 0.025, baseY + 1.82 * FLOOR_H)], [n[0], 0, n[1]]);
-      // 兩座門塔中間：往內退的平面玻璃帷幕（2026-12-08 改掉原本的內凹半弧形）
-      const glass = A('glass');
-      const NS = 8, gw = HW - 2 * TW;
-      const arc = (i: number) => {
-        const t = -1 + (2 * i) / NS;
-        return { a: t * gw, bb: 0.12, na: 0, nb: 1 };
+      const HW = 1.05, DEPTH = 0.5, TW = 0.22;
+      const mar = A('wall:marble'), brk = A('wall:coral'), glass = A('glass'), gr = A('wall:granite');
+      const F = (k: number) => baseY + k * FLOOR_H;
+      // 兩側方柱：下段大理石、上段紅磚
+      for (const sg of [-1, 1]) {
+        const r = rectAt(...xz(sg * (HW - TW), DEPTH / 2), u, n, TW, DEPTH / 2 + 0.02);
+        block(mar, r, footY, F(2.45), 0.02);
+        block(brk, r, F(2.45), wallTop + 0.12, 0.02);
+      }
+      const gw = HW - 2 * TW; // 中間段半寬
+      const gface = (y0: number, y1: number, bb: number, cols: number) => {
+        quad(glass, [P(-gw, bb, y0), P(gw, bb, y0), P(gw, bb, y1), P(-gw, bb, y1)], [n[0], 0, n[1]]);
+        for (let k = 1; k < cols; k++) { const a = -gw + (2 * gw * k) / cols; tube(gr, P(a, bb + 0.008, y0), P(a, bb + 0.008, y1), 0.008, 0.008, 4); }
+        for (let y = y0 + 0.12; y < y1 - 0.05; y += 0.12) tube(gr, P(-gw, bb + 0.008, y), P(gw, bb + 0.008, y), 0.006, 0.006, 4);
       };
-      const yA = baseY + 0.22, yB = wallTop - 0.02;
-      for (let i = 0; i < NS; i++) {
-        const p0 = arc(i), p1 = arc(i + 1);
-        const nA = (p0.na + p1.na) / 2, nB = (p0.nb + p1.nb) / 2;
-        const nx = u[0] * nA + n[0] * nB, nz = u[1] * nA + n[1] * nB, nl = Math.hypot(nx, nz) || 1;
-        quad(glass, [P(p0.a, p0.bb, yA), P(p1.a, p1.bb, yA), P(p1.a, p1.bb, yB), P(p0.a, p0.bb, yB)], [nx / nl, 0, nz / nl]);
-        // 帷幕的直向分隔（每兩格一根）
-        if (i % 2 === 0 && i > 0) tube(gr, P(p0.a, p0.bb + 0.01, yA), P(p0.a, p0.bb + 0.01, yB), 0.012, 0.012, 5);
-      }
-      // 每層樓一道橫向分隔
-      for (let f = 1; f < floors; f++) {
-        const y = baseY + f * FLOOR_H;
-        for (let i = 0; i < NS; i++) { const p0 = arc(i), p1 = arc(i + 1); tube(gr, P(p0.a, p0.bb + 0.01, y), P(p1.a, p1.bb + 0.01, y), 0.012, 0.012, 5); }
-      }
-      // 門＋台階＋粉紅色地磚廣場
+      // 一、二樓整面玻璃帷幕
+      gface(F(0) + 0.22, F(2) - 0.02, 0.14, 10);
+      // 正中凸出的大理石門框
+      const dw = 0.2, dh = F(1.05), dd = 0.12;
+      block(mar, rectAt(...xz(-dw - 0.035, 0.14 + dd / 2), u, n, 0.035, dd / 2), F(0) + 0.2, dh, 0.008);
+      block(mar, rectAt(...xz(dw + 0.035, 0.14 + dd / 2), u, n, 0.035, dd / 2), F(0) + 0.2, dh, 0.008);
+      block(mar, rectAt(...xz(0, 0.14 + dd / 2), u, n, dw + 0.07, dd / 2), dh, dh + 0.06, 0.008);
+      // 二樓頂的大理石橫樑（字牌另外畫，見 MGMT_SIGN）
+      block(mar, rectAt(...xz(0, DEPTH / 2 + 0.02), u, n, HW - 0.02, DEPTH / 2 + 0.02), F(2), F(2.45), 0.02);
+      MGMT_SIGN = { pos: P(0, DEPTH + 0.045, F(2.22)), yaw: Math.atan2(n[0], n[1]), w: gw * 2 * 1.05, h: F(2.4) - F(2.04) };
+      // 三樓玻璃帷幕＋正中往外凸的斜面玻璃窗
+      gface(F(2.45), F(3.2), 0.1, 8);
+      const bw = 0.32, bo = 0.14;
+      for (const sg of [-1, 1]) quad(glass, [P(sg * bw, 0.11, F(2.5)), P(0, 0.11 + bo, F(2.5)), P(0, 0.11 + bo, F(3.15)), P(sg * bw, 0.11, F(3.15))], [n[0], 0, n[1]]);
+      block(mar, rectAt(...xz(0, DEPTH / 2), u, n, gw, DEPTH / 2), F(3.2), F(3.3), 0.01);
+      // 四樓以上：紅磚＋一道內凹陽台（深色）＋欄杆
+      block(brk, rectAt(...xz(0, 0.04), u, n, gw, 0.06), F(3.3), wallTop, 0.01);
+      quad(A('shadow'), [P(-gw * 0.9, 0.105, F(3.4)), P(gw * 0.9, 0.105, F(3.4)), P(gw * 0.9, 0.105, F(3.85)), P(-gw * 0.9, 0.105, F(3.85))], [n[0], 0, n[1]]);
+      tube(gr, P(-gw * 0.9, 0.12, F(3.55)), P(gw * 0.9, 0.12, F(3.55)), 0.01, 0.01, 4);
+      block(mar, rectAt(...xz(0, DEPTH / 2), u, n, HW + 0.04, DEPTH / 2 + 0.05), wallTop - 0.02, wallTop + 0.16, 0.03);
+      // 門
       const dp = xz(0, 0.06);
       doors.push(dp[0], baseY + 0.22, dp[1], Math.atan2(n[0], n[1]), bi);
-      const trim = A('trim');
-      for (let k = 0; k < 3; k++) block(trim, rectAt(...xz(0, DEPTH + 0.12 + k * 0.18), u, n, HW + 0.2 + k * 0.1, 0.1), footY, baseY + 0.16 - k * 0.06, 0.03);
-      const plaza = fillet(rectAt(...xz(0, DEPTH + 1.6), u, n, 1.8, 1.0), 0.25, 3);
-      const py = (groundY(g, xz(0, DEPTH + 1.6)[0] / M, xz(0, DEPTH + 1.6)[1] / M) ?? baseY) + 0.04;
-      block(A('plaza:pink'), plaza, py - 0.3, py, 0.04);
-      // 廣場上一條條灰色的分隔線（照片上粉紅地磚中間的灰色石條）
-      for (const s of [-0.9, 0, 0.9]) block(gr, rectAt(...xz(s, DEPTH + 1.6), u, n, 0.035, 0.98), py - 0.05, py + 0.008, 0.01);
+      // 台階（大理石灰）
+      for (let k = 0; k < 4; k++) block(gr, rectAt(...xz(0, DEPTH + 0.06 + k * 0.12), u, n, HW + 0.25, 0.065), footY, baseY + 0.2 - k * 0.055, 0.01);
+      // 米色瓷磚廣場：從台階下順著地形往下鋪到勵學坡（貼地、一格一格切）
+      const b0 = DEPTH + 0.55, b1 = DEPTH + 3.2, AW = 1.7;
+      const NA = 8, NB = 14;
+      const tile = A('plaza:beige');
+      const yAt = (a: number, bb: number) => { const q = xz(a, bb); return (groundY(g, q[0] / M, q[1] / M) ?? baseY) + 0.05; };
+      for (let i = 0; i < NA; i++) for (let k = 0; k < NB; k++) {
+        const a0 = -AW + (2 * AW * i) / NA, a1 = -AW + (2 * AW * (i + 1)) / NA;
+        const c0 = b0 + ((b1 - b0) * k) / NB, c1 = b0 + ((b1 - b0) * (k + 1)) / NB;
+        const v = [P(a0, c0, yAt(a0, c0)), P(a1, c0, yAt(a1, c0)), P(a1, c1, yAt(a1, c1)), P(a0, c1, yAt(a0, c1))];
+        quad(tile, v, [0, 1, 0]);
+      }
+      // 廣場兩側路緣
+      for (const sg of [-1, 1]) for (let k = 0; k < NB; k++) {
+        const c0 = b0 + ((b1 - b0) * k) / NB, c1 = b0 + ((b1 - b0) * (k + 1)) / NB;
+        tube(gr, P(sg * AW, c0, yAt(sg * AW, c0) + 0.01), P(sg * AW, c1, yAt(sg * AW, c1) + 0.01), 0.02, 0.02, 4);
+      }
       return wallTop + 0.16;
     }
 
