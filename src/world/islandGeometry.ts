@@ -1,0 +1,235 @@
+// 黏土玩具風的浮空島本體：
+//  - 頂面：平滑地表（格子中心當頂點，marching squares 沿 SDF 切出圓滑外緣），島緣往下捲成大圓角
+//  - 側面：抹茶綠草皮唇（下緣圓圓地往內收）→ 藍色岩帶（照參考圖）
+//  - 底面：平台底（下面再掛藍色圓潤垂墜岩，見 RockBase.tsx）
+//  - 水面：池塘、溪流（另一個 mesh）
+// 頂點只有幾萬個、一個 draw call；草地權重 aGrass（四季換色）、鋪面權重 aTile（石板紋）放在頂點屬性。
+
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { CAP_CLAY, CAP_GREEN, CELL_M, M, RIM_M } from '../lib/config';
+import { C, type Grid } from './grid';
+
+const col = (hex: string) => new THREE.Color(hex);
+
+/** 頂面顏色（馬卡龍粉彩） */
+export const TOP_COLOR: Record<number, THREE.Color> = {
+  [C.Forest]: col('#62A447'),
+  [C.Green]: col('#7CB855'),
+  [C.Lawn]: col('#86C25E'),
+  [C.Park]: col('#80BC59'),
+  [C.Residential]: col('#84BD5E'),
+  [C.Main]: col('#7CB855'), // 路面另外畫成緞帶（Roads.tsx），路肩是草
+  [C.Service]: col('#7CB855'),
+  [C.Foot]: col('#7CB855'),
+  // 鋪面、球場、停車場、建築底下：另外畫成邊緣清楚的圓角黏土板（AreaPads.tsx）、建築有勒腳；
+  // 地表這裡一律是草色，不然 6 公尺一格的頂點顏色會在邊緣糊成一圈白霧
+  [C.Plaza]: col('#7CB855'),
+  [C.Parking]: col('#7CB855'),
+  [C.Paved]: col('#7CB855'),
+  [C.Court]: col('#7CB855'),
+  [C.Field]: col('#7FC45B'),
+  [C.Track]: col('#7CB855'),
+  [C.Water]: col('#7FBFD0'),
+  [C.Building]: col('#7CB855'),
+};
+const GRASSY = new Set<number>([C.Forest, C.Green, C.Lawn, C.Park, C.Residential, C.Field, C.Main, C.Service, C.Foot, C.Plaza, C.Parking, C.Paved, C.Court, C.Track, C.Building]);
+const TILED = new Set<number>();
+
+const WALL_GREEN = col('#7CB855');
+const WALL_GREEN_LO = col('#5E9A40');
+const WALL_GREEN_IN = col('#4E8836'); // 草皮唇往內收的那一圈（陰影）
+// 草皮下面直接是藍色垂墜岩（照參考圖；跟 RockBase 的上緣同色）
+const WALL_BLUE = col('#5B95D3');
+const WALL_BLUE_LO = col('#5089C9');
+const UNDER = col('#4A84C6');
+const WATER = col('#8ED1E6');
+
+/** 地表到平台底面的厚度（圓角＋草皮唇＋藍色岩帶） */
+export const CAP_TOTAL = RIM_M * M + CAP_GREEN + CAP_CLAY;
+
+export interface IslandGeometry {
+  land: THREE.BufferGeometry;
+  water: THREE.BufferGeometry;
+}
+
+class Buf {
+  pos: number[] = []; col: number[] = []; grass: number[] = []; tile: number[] = []; idx: number[] = [];
+  nor: number[] | null = null;
+  add(x: number, y: number, z: number, c: THREE.Color, grass = 0, tile = 0) {
+    this.pos.push(x, y, z); this.col.push(c.r, c.g, c.b); this.grass.push(grass); this.tile.push(tile);
+    return this.pos.length / 3 - 1;
+  }
+  geometry(computeNormals: boolean) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
+    g.setAttribute('aGrass', new THREE.Float32BufferAttribute(this.grass, 1));
+    g.setAttribute('aTile', new THREE.Float32BufferAttribute(this.tile, 1));
+    g.setIndex(this.idx);
+    if (this.nor) g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
+    else if (computeNormals) g.computeVertexNormals();
+    return g;
+  }
+}
+
+/** 三角形照想要的法向量方向排頂點順序（正面朝外） */
+function tri(b: Buf, a: number, c: number, d: number, want: [number, number, number]) {
+  const p = b.pos;
+  const ax = p[c * 3] - p[a * 3], ay = p[c * 3 + 1] - p[a * 3 + 1], az = p[c * 3 + 2] - p[a * 3 + 2];
+  const bx = p[d * 3] - p[a * 3], by = p[d * 3 + 1] - p[a * 3 + 1], bz = p[d * 3 + 2] - p[a * 3 + 2];
+  const nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
+  if (nx * want[0] + ny * want[1] + nz * want[2] >= 0) b.idx.push(a, c, d);
+  else b.idx.push(a, d, c);
+}
+
+export function buildIslandGeometry(g: Grid): IslandGeometry {
+  const { nx, nz, inside, cover, sdf, h, hr, hw } = g;
+  const xs = (i: number) => (g.x0 + (i + 0.5) * CELL_M) * M;
+  const zs = (k: number) => (g.z0 + (k + 0.5) * CELL_M) * M;
+  const RIM = RIM_M * M;
+
+  const top = new Buf(), under = new Buf(), wall = new Buf();
+  const cTop = new Int32Array(nx * nz).fill(-1);
+  const cUnder = new Int32Array(nx * nz).fill(-1);
+  const crossTop = new Map<number, number>();
+  const crossUnder = new Map<number, number>();
+  // 側牆：每個交點一根「柱」（草皮唇、藍岩帶）＋累積法向量（平順的側面）
+  const cols = new Map<number, { x: number; z: number; y: number; nx: number; nz: number; v: number[] }>();
+  const segs: Array<[number, number, number, number]> = [];
+
+  const corner = (id: number) => {
+    if (cTop[id] < 0) {
+      const i = id % nx, k = (id / nx) | 0;
+      const cv = cover[id];
+      cTop[id] = top.add(xs(i), h[id], zs(k), TOP_COLOR[cv] ?? TOP_COLOR[C.Green], GRASSY.has(cv) ? 1 : 0, TILED.has(cv) ? 1 : 0);
+      cUnder[id] = under.add(xs(i), hr[id] - CAP_TOTAL, zs(k), UNDER);
+    }
+    return id;
+  };
+  // 邊上的交點（SDF = 0 的地方）：key = 邊的編號；a 在島內、b 在島外
+  const crossing = (a: number, b: number, key: number) => {
+    if (!crossTop.has(key)) {
+      const t = sdf[a] / (sdf[a] - sdf[b]);
+      const ia = a % nx, ka = (a / nx) | 0, ib = b % nx, kb = (b / nx) | 0;
+      const x = xs(ia) + (xs(ib) - xs(ia)) * t, z = zs(ka) + (zs(kb) - zs(ka)) * t;
+      const y = hr[a] - RIM;
+      const cv = cover[a];
+      crossTop.set(key, top.add(x, y, z, TOP_COLOR[cv] ?? TOP_COLOR[C.Green], GRASSY.has(cv) ? 1 : 0, 0));
+      crossUnder.set(key, under.add(x, hr[a] - CAP_TOTAL, z, UNDER));
+      cols.set(key, { x, z, y, nx: 0, nz: 0, v: [] });
+    }
+    return key;
+  };
+
+  type W = { cross: boolean; id: number };
+  for (let k = 0; k < nz - 1; k++) for (let i = 0; i < nx - 1; i++) {
+    const c0 = k * nx + i, c1 = c0 + 1, c2 = c0 + nx + 1, c3 = c0 + nx;
+    const cs = [c0, c1, c2, c3];
+    const ins = [inside[c0], inside[c1], inside[c2], inside[c3]];
+    if (!ins[0] && !ins[1] && !ins[2] && !ins[3]) continue;
+    // 四條邊：上(c0-c1)、右(c1-c2)、下(c2-c3)、左(c3-c0)；邊的編號跟鄰格共用
+    const eKey = [c0 * 2, c1 * 2 + 1, c3 * 2, c0 * 2 + 1];
+    const ePair: Array<[number, number]> = [[c0, c1], [c1, c2], [c2, c3], [c3, c0]];
+    const walk: W[] = [];
+    for (let e = 0; e < 4; e++) {
+      if (ins[e]) walk.push({ cross: false, id: corner(cs[e]) });
+      const [a, b] = ePair[e];
+      if (inside[a] !== inside[b]) walk.push({ cross: true, id: crossing(inside[a] ? a : b, inside[a] ? b : a, eKey[e]) });
+    }
+    if (walk.length < 3) continue;
+    const vt = (w: W) => (w.cross ? crossTop.get(w.id)! : cTop[w.id]);
+    const vu = (w: W) => (w.cross ? crossUnder.get(w.id)! : cUnder[w.id]);
+    for (let n = 1; n < walk.length - 1; n++) {
+      tri(top, vt(walk[0]), vt(walk[n]), vt(walk[n + 1]), [0, 1, 0]);
+      tri(under, vu(walk[0]), vu(walk[n]), vu(walk[n + 1]), [0, -1, 0]);
+    }
+    // 島緣線段：走訪順序裡相鄰的兩個交點。走訪在 x-z 平面是逆時針 → 島外在行進方向的右手邊 (dz, −dx)
+    for (let n = 0; n < walk.length; n++) {
+      const A = walk[n], B = walk[(n + 1) % walk.length];
+      if (!A.cross || !B.cross) continue;
+      const ca = cols.get(A.id)!, cb = cols.get(B.id)!;
+      const dx = cb.x - ca.x, dz = cb.z - ca.z;
+      const L = Math.hypot(dx, dz) || 1;
+      const ox = dz / L, oz = -dx / L;
+      ca.nx += ox; ca.nz += oz; cb.nx += ox; cb.nz += oz;
+      segs.push([A.id, B.id, ox, oz]);
+    }
+  }
+
+  // 側牆（照參考圖）：厚厚的抹茶綠草皮唇，下緣圓圓地往內收，壓在藍色岩帶上
+  //   每一根柱由上到下：草皮上緣 → 草皮 → 圓角 → 往內收（草皮唇結束）｜藍岩上緣 → 藍岩下緣
+  //   [y 位移, 往外位移, 顏色, 法向量的水平量, 法向量的 y]
+  const LIP = 0.32;
+  const ROWS: Array<[number, number, THREE.Color, number, number]> = [
+    [0, 0, WALL_GREEN, 1, 0],
+    [-(CAP_GREEN - 0.3), 0, WALL_GREEN_LO, 1, 0],
+    [-(CAP_GREEN - 0.06), -0.1, WALL_GREEN_LO, 0.62, -0.78],
+    [-(CAP_GREEN + 0.04), -LIP, WALL_GREEN_IN, 0.15, -0.99],
+    [-(CAP_GREEN + 0.04), -LIP, WALL_BLUE, 1, 0],
+    [-(CAP_GREEN + CAP_CLAY), -LIP, WALL_BLUE_LO, 1, 0],
+  ];
+  wall.nor = [];
+  const colIdx = (key: number) => {
+    const c = cols.get(key)!;
+    if (!c.v.length) {
+      const l = Math.hypot(c.nx, c.nz) || 1;
+      const ux = c.nx / l, uz = c.nz / l;
+      for (const [dy, out, cc, nh, ny] of ROWS) {
+        c.v.push(wall.add(c.x + ux * out, c.y + dy, c.z + uz * out, cc));
+        wall.nor!.push(ux * nh, ny, uz * nh);
+      }
+    }
+    return c.v;
+  };
+  for (const [a, b, ox, oz] of segs) {
+    const va = colIdx(a), vb = colIdx(b);
+    const want: [number, number, number] = [ox, 0, oz];
+    for (let r = 0; r < ROWS.length - 1; r++) {
+      if (r === 3) continue; // 草皮唇與藍岩之間是硬邊（同位置、不同顏色）
+      const wr: [number, number, number] = r === 2 ? [ox * 0.3, -1, oz * 0.3] : want;
+      tri(wall, va[r], vb[r], vb[r + 1], wr); tri(wall, va[r], vb[r + 1], va[r + 1], wr);
+    }
+  }
+
+  const land = mergeGeometries([top.geometry(true), wall.geometry(false), under.geometry(true)], false)!;
+  land.computeBoundingSphere();
+  land.computeBoundingBox();
+
+  // ---- 水面：水的格子用同一套 marching squares，交點取在兩格中間 ----
+  const water = new Buf();
+  const wIdx = new Int32Array(nx * nz).fill(-1);
+  const wCross = new Map<number, number>();
+  const isW = (id: number) => inside[id] === 1 && cover[id] === C.Water;
+  const wCorner = (id: number) => {
+    if (wIdx[id] < 0) wIdx[id] = water.add(xs(id % nx), hw[id], zs((id / nx) | 0), WATER);
+    return wIdx[id];
+  };
+  const wCrossV = (a: number, b: number, key: number) => {
+    let v = wCross.get(key);
+    if (v === undefined) {
+      const x = (xs(a % nx) + xs(b % nx)) / 2, z = (zs((a / nx) | 0) + zs((b / nx) | 0)) / 2;
+      v = water.add(x, hw[a], z, WATER);
+      wCross.set(key, v);
+    }
+    return v;
+  };
+  for (let k = 0; k < nz - 1; k++) for (let i = 0; i < nx - 1; i++) {
+    const c0 = k * nx + i, c1 = c0 + 1, c2 = c0 + nx + 1, c3 = c0 + nx;
+    const cs = [c0, c1, c2, c3];
+    const ins = cs.map(isW);
+    if (!ins.some(Boolean)) continue;
+    const eKey = [c0 * 2, c1 * 2 + 1, c3 * 2, c0 * 2 + 1];
+    const ePair: Array<[number, number]> = [[c0, c1], [c1, c2], [c2, c3], [c3, c0]];
+    const poly: number[] = [];
+    for (let e = 0; e < 4; e++) {
+      if (ins[e]) poly.push(wCorner(cs[e]));
+      const [a, b] = ePair[e];
+      if (isW(a) !== isW(b)) poly.push(wCrossV(isW(a) ? a : b, isW(a) ? b : a, eKey[e]));
+    }
+    for (let n = 1; n < poly.length - 1; n++) tri(water, poly[0], poly[n], poly[n + 1], [0, 1, 0]);
+  }
+  const waterGeo = water.geometry(true);
+  waterGeo.computeBoundingSphere();
+  return { land, water: waterGeo };
+}

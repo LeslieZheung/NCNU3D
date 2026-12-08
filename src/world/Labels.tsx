@@ -1,0 +1,38 @@
+// 地名標籤（HTML 疊在 3D 上；動態島可以全部關掉，也可以一個一個開關）
+
+import { Html } from '@react-three/drei';
+import { useMemo } from 'react';
+import { campus } from '../data/types';
+import { M } from '../lib/config';
+import { pointInPoly } from '../lib/geo';
+import { useStore } from '../state/store';
+import { getBuildings } from './buildingGeometry';
+import { getGrid, groundY } from './grid';
+import { labelEntries } from './labelList';
+
+export function Labels() {
+  const on = useStore((s) => s.labels);
+  const hidden = useStore((s) => s.hiddenLabels);
+  const items = useMemo(() => {
+    const g = getGrid();
+    const tops = getBuildings().topOf;
+    return labelEntries().map((l) => {
+      const b = campus.buildings.find((bb) => pointInPoly(l.at[0], l.at[1], bb.poly));
+      const ground = groundY(g, l.at[0], l.at[1]) ?? 0;
+      const y = Math.max(ground + 2.2, b ? (tops.get(b.name) ?? ground) + 1.4 : 0) + l.dy * 1.5;
+      return { text: l.text, pos: [l.at[0] * M, y, l.at[1] * M] as [number, number, number] };
+    });
+  }, []);
+  if (!on) return null;
+  return (
+    <group>
+      {items.filter((it) => !hidden.includes(it.text)).map((it) => (
+        <Html key={it.text} position={it.pos} center zIndexRange={[20, 0]} style={{ pointerEvents: 'none' }}>
+          <div className="whitespace-nowrap rounded-full bg-black/45 px-2 py-0.5 text-[0.6875rem] font-medium tracking-wide text-white shadow backdrop-blur-sm">
+            {it.text}
+          </div>
+        </Html>
+      ))}
+    </group>
+  );
+}

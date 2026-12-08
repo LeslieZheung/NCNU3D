@@ -1,0 +1,48 @@
+// 地標導覽：鏡頭飛去的目標點（場景座標，懸浮群組內）與鏡頭相對位置。
+
+import * as THREE from 'three';
+import { campus } from '../data/types';
+import { M } from '../lib/config';
+import { centroid, type P2 } from '../lib/geo';
+import type { AnimalKey, FlyKey } from '../state/store';
+import { getBuildings } from './buildingGeometry';
+import { getGrid, groundY } from './grid';
+
+export interface Spot { label: string; target: THREE.Vector3; offset: THREE.Vector3 }
+
+export const OVERVIEW_CAM = new THREE.Vector3(158, 104, 186);
+export const OVERVIEW_TARGET = new THREE.Vector3(-4, -6, 6);
+
+let SPOTS: Record<FlyKey, Spot> | null = null;
+export function getSpots(): Record<FlyKey, Spot> {
+  if (SPOTS) return SPOTS;
+  const g = getGrid();
+  const tops = getBuildings().topOf;
+  const avg = (names: string[]): P2 => {
+    const cs = names.map((n) => campus.buildings.find((b) => b.name === n)).filter(Boolean).map((b) => centroid(b!.poly));
+    return [cs.reduce((s, c) => s + c[0], 0) / cs.length, cs.reduce((s, c) => s + c[1], 0) / cs.length];
+  };
+  const at = (xz: P2, y: number) => new THREE.Vector3(xz[0] * M, y, xz[1] * M);
+  const lib = avg(['圖書資訊大樓']);
+  const dorm = avg(['男研究生宿舍', '女研究生宿舍']);
+  const admin = avg(['行政大樓']);
+  const cherryArea = campus.areas.find((a) => a.name === '櫻花步道大草皮');
+  const cherry = cherryArea ? centroid(cherryArea.poly) : ([0, -300] as P2);
+  SPOTS = {
+    overview: { label: '全島', target: OVERVIEW_TARGET.clone(), offset: OVERVIEW_CAM.clone().sub(OVERVIEW_TARGET) },
+    library: { label: '圖書館', target: at(lib, (tops.get('圖書資訊大樓') ?? 3) * 0.55), offset: new THREE.Vector3(15, 9, 14) },
+    gradDorm: { label: '研究生宿舍', target: at(dorm, (tops.get('男研究生宿舍') ?? 3) * 0.55), offset: new THREE.Vector3(14, 11, 17) },
+    cherry: { label: '櫻花林', target: at(cherry, (groundY(g, cherry[0], cherry[1]) ?? 2) + 1), offset: new THREE.Vector3(10, 11, 22) },
+    admin: { label: '行政大樓', target: at(admin, (tops.get('行政大樓') ?? 3) * 0.55), offset: new THREE.Vector3(20, 9, 9) },
+  };
+  return SPOTS;
+}
+
+/** 跟隨動物時的鏡頭距離（鳥飛得高、看大一點） */
+export const FOLLOW_OFFSET: Record<AnimalKey, THREE.Vector3> = {
+  magpie: new THREE.Vector3(5, 3, 7),
+  eagle: new THREE.Vector3(9, 5, 12),
+  muntjac: new THREE.Vector3(3.2, 2.2, 4.2),
+  hare: new THREE.Vector3(2.8, 1.9, 3.6),
+  pangolin: new THREE.Vector3(2.6, 4.6, 3.2), // 牠常走林緣，鏡頭拉高一點往下看，才不會被樹冠擋住
+};

@@ -1,0 +1,23 @@
+[out:json][timeout:90];
+way(207630685);
+map_to_area->.campus;
+(
+  way(207630685);
+  way["building"](area.campus);
+  relation["building"](area.campus);
+  way["highway"](area.campus);
+  way["leisure"](area.campus);
+  way["natural"](area.campus);
+  way["water"](area.campus);
+  way["landuse"](area.campus);
+  way["amenity"](area.campus);
+  way["man_made"](area.campus);
+  node["natural"="tree"](area.campus);
+  node["amenity"](area.campus);
+  node["tourism"](area.campus);
+  node["historic"](area.campus);
+  way["tourism"](area.campus);
+  relation["leisure"](area.campus);
+  relation["natural"](area.campus);
+);
+out geom;

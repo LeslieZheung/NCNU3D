@@ -1,0 +1,86 @@
+// 3D 畫布：與動態島 UI 分離（UI 是一般 DOM，疊在畫布上方）。
+
+import { Canvas } from '@react-three/fiber';
+import * as THREE from 'three';
+import { MAX_DPR } from '../lib/config';
+import { Fauna } from './fauna';
+import { AreaPads } from './AreaPads';
+import { AtmosphereSystem } from './AtmosphereSystem';
+import { Buildings } from './Buildings';
+import { CameraRig } from './CameraRig';
+import { CampusGate } from './CampusGate';
+import { Clouds, FloatingIsland, SkyDome, SkyLight, Stars, SunLight, TimeDriver } from './Atmosphere';
+import { Island } from './Island';
+import { Labels } from './Labels';
+import { LibraryDome } from './LibraryDome';
+import { NcnuLetters } from './NcnuLetters';
+import { Roads } from './Roads';
+import { RockBase } from './RockBase';
+import { Fireflies, Petals } from './Particles';
+import { AdaptiveQuality, FpsProbe, FrameLimiter } from './Performance';
+import { OVERVIEW_CAM } from './spots';
+import { StreetLamps } from './StreetLamps';
+import { Vehicles } from './Vehicles';
+import { HiddenSpots } from './HiddenSpots';
+import { CampusInn } from './CampusInn';
+import { StudentTriangle } from './StudentTriangle';
+import { StarPlaza } from './StarPlaza';
+import { OutdoorCenter } from './OutdoorCenter';
+import { LibraryLots } from './LibraryLots';
+import { Courts } from './Courts';
+import { SeismicLab } from './SeismicLab';
+import { IndigenousReserve } from './IndigenousReserve';
+import { Trees } from './Trees';
+
+export function Scene() {
+  return (
+    <Canvas
+      className="!absolute inset-0"
+      role="img"
+      aria-label="國立暨南國際大學校園的立體微縮浮空島模型，可拖曳旋轉、滾輪縮放；上方動態島可切換時段、天氣、季節與地標導覽"
+      frameloop="never"
+      dpr={[1, MAX_DPR]}
+      shadows
+      gl={{ antialias: true, powerPreference: 'high-performance', toneMapping: THREE.NeutralToneMapping }}
+      camera={{ fov: 38, near: 0.5, far: 4200, position: [OVERVIEW_CAM.x, OVERVIEW_CAM.y, OVERVIEW_CAM.z] }}
+    >
+      <FrameLimiter />
+      <FpsProbe />
+      <AdaptiveQuality />
+      <TimeDriver />
+      <SkyDome />
+      <Stars />
+      <AtmosphereSystem />
+      <SkyLight />
+      <FloatingIsland>
+        <SunLight />
+        <Island />
+        <AreaPads />
+        <RockBase />
+        <Roads />
+        <Buildings />
+        <LibraryDome />
+        <CampusGate />
+        <HiddenSpots />
+        <CampusInn />
+        <IndigenousReserve />
+        <StudentTriangle />
+        <StarPlaza />
+        <OutdoorCenter />
+        <LibraryLots />
+        <Courts />
+        <SeismicLab />
+        <Trees />
+        <StreetLamps />
+        <NcnuLetters />
+        <Fireflies />
+        <Fauna />
+        <Vehicles />
+        <Labels />
+      </FloatingIsland>
+      <Clouds />
+      <Petals />
+      <CameraRig />
+    </Canvas>
+  );
+}

@@ -1,0 +1,526 @@
+// 校園網格：把校園切成 6 公尺一格，每格記「地表覆蓋」「平滑地表高度」「離島緣的距離」。
+// 島嶼、建築、樹、路燈、動物都從這一份網格拿高度，所以只算一次（getGrid 單例）。
+//
+// 黏土玩具風（2026/12/07 改版）：
+//  - 島的外形＝校園邊界（OSM）圓滑化（Chaikin）＋機車道坡道半島，用有號距離場（SDF）表示，邊緣是平順曲線
+//  - 地表高度不再量化成一層一層，而是真實高程模糊兩次後的平滑曲面；島緣往下捲成大圓角（RIM_M）
+
+import { campus, type Area } from '../data/types';
+import { BASE_ELEV, CELL, CELL_M, M, RIM_M, TERRAIN_EXAG } from '../lib/config';
+import { bbox, centroid, distToSeg, pointInPoly, type P2 } from '../lib/geo';
+import elevGate21 from '../data/elevGate21.json';
+import { GATE21_PENINSULAS, GATE21_ROADS } from './spotsGate21';
+import { BALL_CLEARING, BALLFIELD, LIB_CAR_LOT, LIB_MOTO_LOT, LIB_PLAZA_N, OUTDOOR, RESERVE_POLY, SEISMIC_POLY, STAR_PLAZA, stadium, TRACK, TRI_POLY } from './spotsHidden';
+
+/** 地表覆蓋種類（數字小的先畫、會被後面的蓋掉） */
+export const C = {
+  Outside: 0, Forest: 1, Green: 2, Lawn: 3, Park: 4, Residential: 5,
+  Main: 6, Service: 7, Plaza: 8, Foot: 9, Parking: 10, Paved: 11,
+  Court: 12, Field: 13, Track: 14, Water: 15, Building: 16,
+} as const;
+
+export interface Grid {
+  nx: number; nz: number;
+  /** 網格左上角（公尺） */
+  x0: number; z0: number;
+  inside: Uint8Array;
+  /** 這一格在機車道坡道半島上 */
+  pen: Uint8Array;
+  cover: Uint8Array;
+  /** 格子中心到島緣的有號距離（公尺，島內為正） */
+  sdf: Float32Array;
+  /** 地表高度（場景單位，含島緣圓角下彎） */
+  h: Float32Array;
+  /** 地表高度（場景單位，不含圓角；平台底面、側牆照這個算） */
+  hr: Float32Array;
+  /** 水面高度（場景單位；只有水的格子有意義） */
+  hw: Float32Array;
+  /** 這一格屬於哪一塊命名區域（campus.areas 的索引，沒有 = -1） */
+  area: Int16Array;
+  /** 離島嶼邊緣幾格（chamfer 距離） */
+  edge: Float32Array;
+}
+
+const AREA_ORDER: Record<string, number> = {
+  forest: 1, lawn: 2, park: 3, residential: 4, parking: 5, paved: 6, plaza: 7,
+  court: 8, track: 9, field: 10, water: 11,
+};
+const AREA_COVER: Record<string, number> = {
+  forest: C.Forest, lawn: C.Lawn, park: C.Park, residential: C.Residential, parking: C.Parking,
+  paved: C.Paved, plaza: C.Plaza, court: C.Court, track: C.Track, field: C.Field, water: C.Water,
+};
+const FLATTEN = new Set(['parking', 'paved', 'plaza', 'court', 'track', 'field']);
+
+/**
+ * 正門口到台21線那一帶的細高程（open-meteo，40 公尺一格、模糊過；data/raw/elevation-gate21.json → src/data/elevGate21.json）。
+ * 校園的高程網格只到 x＝720 公尺，台21線在它外面（會被夾成邊上的值，公路變成在山頂上）。x 640～720 之間跟原本的網格漸變接起來。
+ */
+function elevGate21At(x: number, z: number): number {
+  const p = elevGate21;
+  const fx = Math.max(0, Math.min(p.nx - 1.001, ((x - p.x0) / (p.x1 - p.x0)) * (p.nx - 1)));
+  const fz = Math.max(0, Math.min(p.nz - 1.001, ((z - p.z0) / (p.z1 - p.z0)) * (p.nz - 1)));
+  const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
+  const at = (a: number, b: number) => p.values[b * p.nx + a];
+  return (at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - v) + (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * v;
+}
+const smooth01 = (a: number, b: number, t: number) => { const s = Math.max(0, Math.min(1, (t - a) / (b - a))); return s * s * (3 - 2 * s); };
+
+function elevationAt(x: number, z: number): number {
+  const base = elevationCoarse(x, z);
+  const p = elevGate21;
+  const w = smooth01(640, 720, x) * (1 - smooth01(p.z1, p.z1 + 80, z)) * smooth01(p.z0 - 80, p.z0, z);
+  return w > 0 ? base * (1 - w) + elevGate21At(x, z) * w : base;
+}
+
+function elevationCoarse(x: number, z: number): number {
+  const e = campus.elevation;
+  const fx = ((x - e.x0) / (e.x1 - e.x0)) * (e.n - 1);
+  const fz = ((z - e.z0) / (e.z1 - e.z0)) * (e.n - 1);
+  const i = Math.max(0, Math.min(e.n - 2, Math.floor(fx)));
+  const j = Math.max(0, Math.min(e.n - 2, Math.floor(fz)));
+  const u = Math.max(0, Math.min(1, fx - i)), v = Math.max(0, Math.min(1, fz - j));
+  const at = (a: number, b: number) => e.values[b * e.n + a];
+  return (at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - v) + (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * v;
+}
+
+/** Chaikin 圓滑化（封閉多邊形）：每一輪把每個角切成兩個點，3 輪後就是平順曲線 */
+export function chaikin(poly: P2[], iters: number): P2[] {
+  let p = poly;
+  for (let it = 0; it < iters; it++) {
+    const out: P2[] = [];
+    for (let i = 0; i < p.length; i++) {
+      const a = p[i], b = p[(i + 1) % p.length];
+      out.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25], [a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]);
+    }
+    p = out;
+  }
+  return p;
+}
+
+/** 兩個 SDF 的圓滑聯集（k 公尺內的接縫做成圓角，坡道半島接上主島不會有尖角） */
+function smoothUnion(a: number, b: number, k: number) {
+  const h = Math.max(k - Math.abs(a - b), 0) / k;
+  return Math.max(a, b) + h * h * k * 0.25;
+}
+
+export const OUTLINE = chaikin(campus.boundary, 3);
+
+/**
+ * 科技學院後方的「隱藏點」（2026-12-08 使用者：科院後方道路還可以往後，是暨大隱藏的農場跟咖啡園，走到底有一間土地公廟
+ * ＝埔里大坪福安宮；另外有暨大狗舍）。校園邊界畫在這些地方的旁邊或剛好切過，島接兩塊半島出去：
+ *  - 往福安宮的小路（OSM 的服務道路，從科技學院後面一路往南到廟前）
+ *  - 暨大狗舍（Google 地圖 23.95565, 120.92455）
+ */
+(function addHiddenPeninsulas() {
+  const list = (campus.peninsulas ??= []);
+  if (list.some((p) => p.name === '往福安宮的小路')) return;
+  list.push(
+    {
+      name: '往福安宮的小路', r: 26,
+      pts: [[-545, -362], [-568, -356], [-582, -356], [-604, -339], [-617, -317], [-618, -250], [-600, -171], [-592, -142], [-591, -124], [-588, -99], [-602, -78]],
+    },
+    { name: '暨大狗舍', r: 34, pts: [[-498, -528], [-512, -552]] },
+    // 機車道坡道不再是孤零零一條（使用者 2026-12-08「機車道那邊超怪，單獨只有一條；附近都納入，周圍都是森林」）：
+    // 坡道兩側整片山坡一起接進來，跟島圓滑相連（k 大一點，接縫不會凹一塊）
+    { name: '機車道周圍的森林', r: 72, k: 45, pts: [[180, 470], [148, 570], [112, 655], [82, 706]] },
+    // 正門口到台21線（汽車專用道髮夾彎、台21線、新校碑；spotsGate21.ts）
+    ...GATE21_PENINSULAS,
+  );
+  campus.roads.push(...GATE21_ROADS);
+  // 行道樹（使用者 2026-12-08）：兩側都是樹
+  //  - 籃球場那個路口（機車道與宿舍車道交會）一路往下到棒球場前面的機車道
+  //  - 主環道：校門口進來的大學路，沿北邊大弧線、轉往南經管理學院西側，一路到學生活動中心（使用者追加：延伸到學生活動中心）
+  campus.treeRows.push(
+    {
+      species: 'broadleaf', name: '籃球場路口到棒球場行道樹', off: 6.5, step: 9,
+      pts: [[-397, 406], [-439, 449], [-451, 463], [-507, 529], [-510, 536], [-507, 546], [-484, 587], [-480, 598], [-478, 604], [-477, 630], [-480, 646]],
+    },
+    {
+      species: 'broadleaf', name: '主環道（校門到學生活動中心）行道樹', off: 8.5, step: 9,
+      pts: [[558, -6], [557, -46], [554, -76], [547, -114], [536, -151], [517, -195], [491, -237], [451, -281], [428, -302], [418, -309], [359, -346], [316, -362],
+        [259, -376], [179, -385], [-16, -412], [-102, -422], [-143, -424], [-172, -420], [-201, -402], [-217, -386], [-232, -365], [-241, -335], [-242, -302],
+        [-248, -268], [-286, 14], [-296, 58], [-276, 96], [-262, 109], [-258, 112], [-228, 117]],
+    },
+  );
+  // 棒球場：OSM 的「壘球場」多邊形換成照衛星量的扇形（整平用）；周圍沒有樹的空地當草地（不整平，射箭場、烤肉區照原本的坡）
+  const ball = campus.areas.find((a) => a.name === '壘球場');
+  if (ball) ball.poly = BALLFIELD;
+  campus.areas.push({ kind: 'lawn', name: '棒球場周邊草地', poly: BALL_CLEARING });
+  // 星空廣場（StarPlaza.tsx 自己畫鋪面）：OSM 的廣場改成整平的草地，不再畫一塊平的鋪面；四周一整圈樹，南邊留開口
+  const star = campus.areas.find((a) => a.name === '星空廣場');
+  if (star) { star.kind = 'lawn'; star.flat = true; }
+  {
+    const ring: P2[] = [];
+    for (let a = 125; a <= 415; a += 12) ring.push([STAR_PLAZA.c[0] + Math.cos((a * Math.PI) / 180) * 27, STAR_PLAZA.c[1] + Math.sin((a * Math.PI) / 180) * 27]);
+    campus.treeRows.push({ species: 'broadleaf', name: '星空廣場周圍的樹', off: 4.5, step: 6.5, pts: ring });
+  }
+  // 學生活動中心前的三角綠地（StudentTriangle.tsx）
+  campus.areas.push({ kind: 'lawn', name: '學生活動中心前三角綠地', poly: TRI_POLY });
+  // 田徑場：跑道外框、內場換成同一個標準橢圓（寬度一致），拿掉疊在內場上的另一塊足球場（兩塊同高會閃爍）
+  {
+    const tr = campus.areas.find((a) => a.kind === 'track' && a.name === '田徑場');
+    const inner = campus.areas.find((a) => a.kind === 'field' && a.name === '田徑場');
+    if (tr && inner) {
+      tr.poly = stadium(TRACK.r + TRACK.lanes * TRACK.lw + 0.6);
+      inner.poly = stadium(TRACK.r);
+      const dup = campus.areas.findIndex((a) => a.kind === 'field' && !a.name && a.poly.length === 4 && pointInPoly(a.poly[0][0] + 2, a.poly[0][1] + 2, tr.poly));
+      if (dup >= 0) campus.areas.splice(dup, 1);
+    }
+  }
+  // 宿舍前球場：OSM 的「網球場」實際是羽球場（2026-12-08 使用者：籃球場、羽球場、排球場）；線、網、籃框在 Courts.tsx
+  for (const a of campus.areas) if (a.kind === 'court' && a.sport === 'tennis') { a.name = '羽球場'; a.sport = 'badminton'; }
+  // 耐震實驗室（SeismicLab.tsx）：建築＋前面的水泥空地整平
+  {
+    const i = campus.buildings.findIndex((b) => b.name === '地震館');
+    if (i >= 0) campus.buildings.splice(i, 1);
+  }
+  campus.areas.push({ kind: 'lawn', name: '耐震實驗室基地', flat: true, poly: SEISMIC_POLY });
+  // 球場東側往機車道的坡：草皮＋樹（2026-12-08 使用者：擋土牆拿掉，斜坡都是草皮跟樹木），樓梯（z 約 360～364）兩邊留開
+  campus.treeRows.push(
+    { species: 'broadleaf', name: '球場東側坡上的樹（北段）', off: 1.8, step: 6, pts: [[-226, 336], [-225, 356]] },
+    { species: 'broadleaf', name: '球場東側坡上的樹（南段）', off: 1.8, step: 6, pts: [[-224.5, 369], [-224, 393]] },
+  );
+  // 中區戶外探索教育中心（OutdoorCenter.tsx）：OSM 的範圍換成照衛星量的黃土地，整平；北邊那塊沒名字的停車場切到基地北緣
+  {
+    const oc = campus.areas.find((a) => a.name === '中區戶外探索教育中心');
+    if (oc) { oc.poly = OUTDOOR.site; oc.kind = 'lawn'; oc.flat = true; }
+    const pk = campus.areas.find((a) => a.kind === 'parking' && !a.name && a.poly.some((p) => Math.abs(p[0] + 196) < 1 && Math.abs(p[1] - 327) < 1));
+    if (pk) pk.poly = [[-188, 250], [-183, 214], [-154, 217], [-158, 257], [-147, 260], [-151, 286], [-192, 286]];
+    campus.areas.push({ kind: 'lawn', name: '低空挑戰區', poly: OUTDOOR.low });
+  }
+  // 圖書資訊大樓：正門前的緩坡廣場在 buildingGeometry（libraryFront）；這裡是北側小廣場、兩個停車場（樹圍著，南邊靠大樓那側不種）
+  campus.areas.push(
+    { kind: 'plaza', name: '圖書館北側廣場', poly: LIB_PLAZA_N },
+    { kind: 'parking', name: '圖資大樓停車場', poly: LIB_CAR_LOT },
+    { kind: 'paved', name: '圖書館機車停車場', poly: LIB_MOTO_LOT },
+  );
+  for (const [lot, nm] of [[LIB_CAR_LOT, '圖資大樓停車場周圍的樹'], [LIB_MOTO_LOT, '圖書館機車停車場周圍的樹']] as Array<[P2[], string]>) {
+    const xs = lot.map((p) => p[0]), zs = lot.map((p) => p[1]);
+    const x0 = Math.min(...xs) - 3.5, x1 = Math.max(...xs) + 3.5, z0 = Math.min(...zs) - 3.5, z1 = Math.max(...zs);
+    campus.treeRows.push({ species: 'broadleaf', name: nm, off: 1.6, step: 6, pts: [[x0, z1], [x0, z0], [x1, z0], [x1, z1]] });
+  }
+  // 管理學院四周都是樹（2026-12-08 使用者）：外面繞一圈
+  campus.treeRows.push({ species: 'broadleaf', name: '管理學院周圍的樹', off: 2.5, step: 7, pts: [[-235, -210], [-99, -210], [-99, -103], [-235, -103], [-235, -210]] });
+  // 暨大原住民保留地：一片整平的草地（IndigenousReserve.tsx）
+  campus.areas.push({ kind: 'lawn', name: '原住民保留地', flat: true, poly: RESERVE_POLY });
+  // 原點．暨大行旅（CampusInn.tsx）：建築格擴大成整個基地（ㄈ字形本體＋中庭＋西側草地），網格整平成同一個高度——
+  // 現場房子跟前面的草地同高；只整平房子本身的話，西邊是下坡，草地會低一大截、房子像蓋在高台上
+  const inn = campus.buildings.find((b) => b.name === '暨大行旅');
+  if (inn) {
+    const O: P2 = [-479.8, 22.5], U: P2 = [0.98131, 0.19241], N: P2 = [-0.19241, 0.98131];
+    const W = (a: number, b: number): P2 => [O[0] + U[0] * a + N[0] * b, O[1] + U[1] * a + N[1] * b];
+    inn.poly = [W(-15, -1), W(47, -1), W(47, 53.4), W(-15, 53.4)];
+  }
+})();
+
+/**
+ * 島比校園邊界再往外長多少公尺（2026-12-08 使用者：「周圍再延伸一點，不要剛剛好，這樣邊緣超奇怪」）：
+ * OSM 的校園邊界貼著建築畫，島緣的大圓角會從建築、校門旁邊直接往下彎。往外多一圈草地，邊上的東西才站在平地上。
+ * 用距離場往外長（轉角自然變圓），機車道坡道的半島不跟著變胖。
+ */
+export const ISLAND_GROW_M = 50; // 2026-12-08 使用者：森林再擴大，原本 20 再加 30 公尺
+
+/** 校園邊界（圓滑後）的有號距離（公尺，邊界內為正），還沒往外長 */
+function outlineSdf(x: number, z: number): number {
+  let d = Infinity;
+  for (let i = 0, j = OUTLINE.length - 1; i < OUTLINE.length; j = i++) {
+    const s = distToSeg(x, z, OUTLINE[j][0], OUTLINE[j][1], OUTLINE[i][0], OUTLINE[i][1]);
+    if (s < d) d = s;
+  }
+  return pointInPoly(x, z, OUTLINE) ? d : -d;
+}
+
+/** 島嶼外形的有號距離（公尺，島內為正）；grow＝校園邊界往外長多少（預設 ISLAND_GROW_M，0＝原本的校園範圍＋半島） */
+export function islandSdf(x: number, z: number, grow = ISLAND_GROW_M): number {
+  let v = outlineSdf(x, z) + grow;
+  for (const p of campus.peninsulas ?? []) {
+    let dp = Infinity;
+    if (p.poly) {
+      const P = p.poly;
+      for (let s = 0, t = P.length - 1; s < P.length; t = s++) dp = Math.min(dp, distToSeg(x, z, P[t][0], P[t][1], P[s][0], P[s][1]));
+      if (pointInPoly(x, z, P)) dp = -dp;
+    } else {
+      for (let s = 1; s < p.pts.length; s++) dp = Math.min(dp, distToSeg(x, z, p.pts[s - 1][0], p.pts[s - 1][1], p.pts[s][0], p.pts[s][1]));
+    }
+    v = smoothUnion(v, p.r - dp, p.k ?? 14);
+  }
+  return v;
+}
+
+/**
+ * 島緣上的建築（2026-12-08，使用者回報島邊有一棟懸在外面「破圖」）：
+ * OSM 的校園邊界畫得比建築緊，有幾棟一半在島外。中心在島緣附近或島外的（校外的廟、民宅）拿掉；
+ * 其他頂點離島緣不到 BLDG_EDGE_M 的，整棟沿著往島內的方向推進來，不會蓋在往下彎的圓角上。
+ * 在這裡（getGrid 之前）做一次，網格的建築格、樹、標籤、鏡頭導覽都用調整後的位置。
+ */
+const BLDG_EDGE_M = 11;
+(function fitBuildingsToIsland() {
+  const keep: typeof campus.buildings = [];
+  for (const b of campus.buildings) {
+    const [cx, cz] = centroid(b.poly);
+    // 校外不校外看原本的校園邊界（島往外長了 ISLAND_GROW_M，不能讓校外的廟、民宅跟著長回來）
+    const cs = islandSdf(cx, cz, 0);
+    // 有名字的校內建築（例如地震館）推進來保留；校外的廟、它旁邊的廁所、沒名字的民宅在島緣附近就拿掉
+    // 福安宮（土地公廟）也屬於暨大（使用者 2026-12-08），在半島上，照常保留
+    const named = !!b.name && b.name !== '廁所';
+    if (b.name === '警衛室') continue;
+    // 研究生宿舍中間的「水塔、熱水器」：現場沒有這棟白色方塊（使用者 2026-12-08）
+    if (b.name === '研究生宿舍水塔、熱水器') continue;
+    // 福安宮（土地公廟）與旁邊的小屋在 HiddenSpots 照街景另外做
+    if (b.name === '福安宮' || (b.name === '廁所' && Math.hypot(cx + 600, cz + 75) < 35)) continue; // 汽車道校門的警衛室在 CampusGate 照街景另外做（白牆、灰浪板屋頂、紅磚字牆）
+    if (cs < 0 || (!named && cs < 8)) continue;
+    let poly = b.poly;
+    for (let it = 0; it < 4; it++) {
+      let worst = Infinity, wi = 0;
+      poly.forEach(([x, z], i) => { const d = islandSdf(x, z); if (d < worst) { worst = d; wi = i; } });
+      if (worst >= BLDG_EDGE_M) break;
+      const [x, z] = poly[wi], e = 1.5;
+      let gx = islandSdf(x + e, z) - islandSdf(x - e, z), gz = islandSdf(x, z + e) - islandSdf(x, z - e);
+      const L = Math.hypot(gx, gz) || 1;
+      gx /= L; gz /= L;
+      const push = BLDG_EDGE_M - worst + 0.5;
+      poly = poly.map(([px, pz]) => [px + gx * push, pz + gz * push] as P2);
+    }
+    keep.push(poly === b.poly ? b : { ...b, poly });
+  }
+  campus.buildings.splice(0, campus.buildings.length, ...keep);
+})();
+
+/** 島緣的大圓角：離邊緣 d 公尺的地表往下彎多少公尺（四分之一圓，邊上剛好垂直接側牆） */
+export function rimDrop(d: number): number {
+  if (d >= RIM_M) return 0;
+  const t = RIM_M - Math.max(0, d);
+  return RIM_M - Math.sqrt(Math.max(0, RIM_M * RIM_M - t * t));
+}
+
+let GRID: Grid | null = null;
+export function getGrid(): Grid {
+  if (!GRID) GRID = buildGrid();
+  return GRID;
+}
+
+function buildGrid(): Grid {
+  const pts: P2[] = [...campus.boundary];
+  let maxR = 0;
+  for (const p of campus.peninsulas ?? []) { pts.push(...p.pts); maxR = Math.max(maxR, p.r); }
+  const bb = bbox(pts);
+  const pad = 3 * CELL_M + maxR + ISLAND_GROW_M;
+  const x0 = Math.floor((bb.minX - pad) / CELL_M) * CELL_M;
+  const z0 = Math.floor((bb.minZ - pad) / CELL_M) * CELL_M;
+  const nx = Math.ceil((bb.maxX + pad - x0) / CELL_M);
+  const nz = Math.ceil((bb.maxZ + pad - z0) / CELL_M);
+  const N = nx * nz;
+  const inside = new Uint8Array(N);
+  const pen = new Uint8Array(N);
+  const cover = new Uint8Array(N);
+  const sdf = new Float32Array(N);
+  const hm = new Float32Array(N); // 公尺
+  const area = new Int16Array(N).fill(-1);
+  const cx = (i: number) => x0 + (i + 0.5) * CELL_M;
+  const cz = (k: number) => z0 + (k + 0.5) * CELL_M;
+
+  // 1. 島嶼範圍與高程（真實高程，不量化）
+  for (let k = 0; k < nz; k++) {
+    for (let i = 0; i < nx; i++) {
+      const id = k * nx + i;
+      const x = cx(i), z = cz(k);
+      sdf[id] = islandSdf(x, z);
+      if (sdf[id] <= 0) continue;
+      inside[id] = 1;
+      if (outlineSdf(x, z) + ISLAND_GROW_M <= 0) pen[id] = 1;
+      // 半島（校園邊界外接出去的山坡）預設是森林；路、建築、區域之後照常蓋上去
+      cover[id] = outlineSdf(x, z) + ISLAND_GROW_M <= 0 ? C.Forest : C.Green;
+      hm[id] = (elevationAt(x, z) - BASE_ELEV) * TERRAIN_EXAG;
+    }
+  }
+
+  const cellsIn = (poly: P2[]): number[] => {
+    const b = bbox(poly);
+    const i0 = Math.max(0, Math.floor((b.minX - x0) / CELL_M)), i1 = Math.min(nx - 1, Math.ceil((b.maxX - x0) / CELL_M));
+    const k0 = Math.max(0, Math.floor((b.minZ - z0) / CELL_M)), k1 = Math.min(nz - 1, Math.ceil((b.maxZ - z0) / CELL_M));
+    const out: number[] = [];
+    for (let k = k0; k <= k1; k++) for (let i = i0; i <= i1; i++) {
+      const id = k * nx + i;
+      if (inside[id] && pointInPoly(cx(i), cz(k), poly)) out.push(id);
+    }
+    return out;
+  };
+
+  // 2. 區域（草地、球場、停車場、水池…）
+  const areaCells = new Map<Area, number[]>();
+  const sorted = campus.areas.map((a, ix) => ({ a, ix })).sort((p, q) => AREA_ORDER[p.a.kind] - AREA_ORDER[q.a.kind]);
+  for (const { a, ix } of sorted) {
+    const cells = cellsIn(a.poly);
+    areaCells.set(a, cells);
+    for (const id of cells) {
+      cover[id] = AREA_COVER[a.kind];
+      if (a.kind === 'lawn' || a.kind === 'park' || a.kind === 'forest') area[id] = ix;
+    }
+  }
+
+  // 3. 道路：只記「這一格是路」（給樹、路燈、動物判斷）；路面本身另外畫成平順的緞帶（Roads.tsx）。
+  //    路寬不到一格的也至少連成一條：半寬至少 0.72 格（格子中心到角的距離），斜線也不會斷。
+  const ROAD_ORDER = { foot: 0, plaza: 1, service: 2, main: 3 } as const;
+  const ROAD_COVER = { foot: C.Foot, plaza: C.Plaza, service: C.Service, main: C.Main } as const;
+  const roads = [...campus.roads].sort((a, b) => ROAD_ORDER[a.kind] - ROAD_ORDER[b.kind]);
+  for (const r of roads) {
+    const half = r.kind === 'foot' ? Math.max(r.w / 2, CELL_M * 0.5) : Math.max(r.w / 2, CELL_M * 0.72);
+    const kind = r.moto ? C.Main : ROAD_COVER[r.kind];
+    for (let s = 1; s < r.pts.length; s++) {
+      const [ax, az] = r.pts[s - 1], [bx, bz] = r.pts[s];
+      const i0 = Math.max(0, Math.floor((Math.min(ax, bx) - half - x0) / CELL_M)), i1 = Math.min(nx - 1, Math.ceil((Math.max(ax, bx) + half - x0) / CELL_M));
+      const k0 = Math.max(0, Math.floor((Math.min(az, bz) - half - z0) / CELL_M)), k1 = Math.min(nz - 1, Math.ceil((Math.max(az, bz) + half - z0) / CELL_M));
+      for (let k = k0; k <= k1; k++) for (let i = i0; i <= i1; i++) {
+        const id = k * nx + i;
+        if (!inside[id]) continue;
+        if (r.kind === 'foot' && (cover[id] === C.Water || cover[id] === C.Track)) continue;
+        if (distToSeg(cx(i), cz(k), ax, az, bx, bz) <= half) cover[id] = kind;
+      }
+    }
+  }
+
+  // 4. 球場、停車場、廣場整平
+  for (const [a, cells] of areaCells) {
+    if ((!FLATTEN.has(a.kind) && !a.flat) || !cells.length) continue;
+    const mean = cells.reduce((s, id) => s + hm[id], 0) / cells.length;
+    for (const id of cells) hm[id] = mean;
+  }
+
+  // 5. 建築：地基整平
+  for (const b of campus.buildings) {
+    let cells = cellsIn(b.poly);
+    if (!cells.length) {
+      const [x, z] = centroid(b.poly);
+      const i = Math.floor((x - x0) / CELL_M), k = Math.floor((z - z0) / CELL_M);
+      if (i >= 0 && i < nx && k >= 0 && k < nz && inside[k * nx + i]) cells = [k * nx + i];
+    }
+    if (!cells.length) continue;
+    const mean = cells.reduce((s, id) => s + hm[id], 0) / cells.length;
+    for (const id of cells) { hm[id] = mean; cover[id] = C.Building; }
+  }
+
+  // 6. 平滑兩次（黏土感：沒有梯田台階）
+  const blur = (src: Float32Array, passes: number) => {
+    let a = src;
+    for (let p = 0; p < passes; p++) {
+      const b = new Float32Array(N);
+      for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) {
+        const id = k * nx + i;
+        if (!inside[id]) continue;
+        let s = 0, w = 0;
+        for (let dk = -1; dk <= 1; dk++) for (let di = -1; di <= 1; di++) {
+          const ii = i + di, kk = k + dk;
+          if (ii < 0 || kk < 0 || ii >= nx || kk >= nz) continue;
+          const n = kk * nx + ii;
+          if (!inside[n]) continue;
+          const ww = di === 0 && dk === 0 ? 2 : di === 0 || dk === 0 ? 1 : 0.7;
+          s += a[n] * ww; w += ww;
+        }
+        b[id] = s / w;
+      }
+      a = b;
+    }
+    return a;
+  };
+  const hBase = blur(hm, 2);
+  // 7. 水：池塘、溪流往下挖 3.5 公尺，再模糊一次＝圓滑的岸
+  const dug = new Float32Array(hBase);
+  for (let id = 0; id < N; id++) if (inside[id] && cover[id] === C.Water) dug[id] -= 3.5;
+  const hT = blur(dug, 1);
+
+  const h = new Float32Array(N), hr = new Float32Array(N), hw = new Float32Array(N);
+  for (let id = 0; id < N; id++) {
+    if (!inside[id]) continue;
+    hr[id] = hT[id] * M;
+    h[id] = (hT[id] - rimDrop(sdf[id])) * M;
+    hw[id] = (hBase[id] - 0.9) * M;
+  }
+
+  // 8. 離島嶼邊緣的距離（chamfer，格）
+  const edge = new Float32Array(N);
+  const INF = 1e9;
+  for (let id = 0; id < N; id++) edge[id] = inside[id] ? INF : 0;
+  const D1 = 1, D2 = Math.SQRT2;
+  for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) {
+    const id = k * nx + i;
+    if (!inside[id]) continue;
+    let v = edge[id];
+    if (i > 0) v = Math.min(v, edge[id - 1] + D1); else v = 1;
+    if (k > 0) {
+      v = Math.min(v, edge[id - nx] + D1);
+      if (i > 0) v = Math.min(v, edge[id - nx - 1] + D2);
+      if (i < nx - 1) v = Math.min(v, edge[id - nx + 1] + D2);
+    } else v = 1;
+    edge[id] = v;
+  }
+  for (let k = nz - 1; k >= 0; k--) for (let i = nx - 1; i >= 0; i--) {
+    const id = k * nx + i;
+    if (!inside[id]) continue;
+    let v = edge[id];
+    if (i < nx - 1) v = Math.min(v, edge[id + 1] + D1); else v = 1;
+    if (k < nz - 1) {
+      v = Math.min(v, edge[id + nx] + D1);
+      if (i < nx - 1) v = Math.min(v, edge[id + nx + 1] + D2);
+      if (i > 0) v = Math.min(v, edge[id + nx - 1] + D2);
+    } else v = 1;
+    edge[id] = v;
+  }
+
+  // 9. 森林：離建成區超過 5 格、或貼著島緣的綠地 → 樹林
+  const built = new Set<number>([C.Main, C.Service, C.Plaza, C.Parking, C.Paved, C.Court, C.Field, C.Track, C.Building, C.Residential]);
+  const dist = new Int16Array(N).fill(32767);
+  const queue: number[] = [];
+  for (let id = 0; id < N; id++) if (inside[id] && built.has(cover[id])) { dist[id] = 0; queue.push(id); }
+  for (let q = 0; q < queue.length; q++) {
+    const id = queue[q];
+    const i = id % nx, k = (id / nx) | 0;
+    const nb = [i > 0 ? id - 1 : -1, i < nx - 1 ? id + 1 : -1, k > 0 ? id - nx : -1, k < nz - 1 ? id + nx : -1];
+    for (const n of nb) {
+      if (n < 0 || !inside[n] || dist[n] <= dist[id] + 1) continue;
+      dist[n] = dist[id] + 1;
+      queue.push(n);
+    }
+  }
+  for (let id = 0; id < N; id++) {
+    if (cover[id] !== C.Green) continue;
+    if (dist[id] > 5 || edge[id] < 3.5) cover[id] = C.Forest;
+  }
+
+  return { nx, nz, x0, z0, inside, pen, cover, sdf, h, hr, hw, area, edge };
+}
+
+// ---------- 查詢小工具（公尺 → 格子 / 場景座標） ----------
+export function cellOf(g: Grid, xm: number, zm: number): number {
+  const i = Math.floor((xm - g.x0) / CELL_M), k = Math.floor((zm - g.z0) / CELL_M);
+  if (i < 0 || i >= g.nx || k < 0 || k >= g.nz) return -1;
+  return k * g.nx + i;
+}
+
+/** 某個位置（公尺）的地表高度（場景單位，跟畫出來的平滑地表一致）；島外回 null */
+export function groundY(g: Grid, xm: number, zm: number, field: 'h' | 'hr' = 'h'): number | null {
+  const id = cellOf(g, xm, zm);
+  if (id < 0 || !g.inside[id]) return null;
+  const arr = g[field];
+  const fx = (xm - g.x0) / CELL_M - 0.5, fz = (zm - g.z0) / CELL_M - 0.5;
+  const i = Math.floor(fx), k = Math.floor(fz);
+  const u = fx - i, v = fz - k;
+  let s = 0, w = 0;
+  const add = (ii: number, kk: number, ww: number) => {
+    if (ii < 0 || kk < 0 || ii >= g.nx || kk >= g.nz || ww <= 0) return;
+    const n = kk * g.nx + ii;
+    if (!g.inside[n]) return;
+    s += arr[n] * ww; w += ww;
+  };
+  add(i, k, (1 - u) * (1 - v));
+  add(i + 1, k, u * (1 - v));
+  add(i, k + 1, (1 - u) * v);
+  add(i + 1, k + 1, u * v);
+  return w > 0 ? s / w : arr[id];
+}
+
+export function cellCenter(g: Grid, id: number): [number, number] {
+  const i = id % g.nx, k = (id / g.nx) | 0;
+  return [g.x0 + (i + 0.5) * CELL_M, g.z0 + (k + 0.5) * CELL_M];
+}
+export const toScene = (m: number) => m * M;
+export { CELL };
