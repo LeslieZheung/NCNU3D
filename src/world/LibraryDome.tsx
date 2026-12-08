@@ -1,5 +1,5 @@
 // 圖資大樓正對面、勵學坡起點的裝置藝術（使用者提供的 Google 街景截圖 2026-12-07）：
-// 大學路東側一座方形石台，上面圓形底座＋鏡面玻璃半球（鋼拱、裡面小拱）、三根白色方柱（2026-12-08 使用者附照片）；
+// 大學路東側一座方形石台，上面圓形底座＋半球形鋼拱骨架（正面拱、頂上鋼骨、裡面小拱，不放玻璃）、三根白色方柱（2026-12-08 使用者附照片，後來說不要玻璃球）；
 // 石台前角一塊黑色石碑，靠馬路那一側一排方形石樁。
 // 跟街景比放大約 1.6 倍（Q 版：不放大的話鳥瞰時只有一個小點）。
 
@@ -55,8 +55,6 @@ function buildDome() {
   block(stone, ring(RB), top, top + 0.035, 0);
   capPoly(steel, ring(RB - 0.03), top + 0.038); // 底座面：中灰（太黑的話玻璃看起來像實心）
   const yb = top + 0.038;
-  const dome = new THREE.SphereGeometry(R, 48, 18, 0, Math.PI * 2, 0, Math.PI / 2);
-  dome.translate(dc[0], yb, dc[1]);
   // 鋼拱：沿半圓排一串細方塊（tube 用不到曲線，這樣比較省）
   const arc = (r: number, ax: [number, number], y: number, w: number) => {
     const K = 20;
@@ -75,8 +73,6 @@ function buildDome() {
   arc(R * 1.01, n, yb, 0.035); // 正面那道（跨在 n 方向，面向圖書館與大學路）
   arc(R * 1.01, u, yb, 0.022); // 頂上往後那道
   arc(R * 0.42, n, yb, 0.02); // 裡面的小拱
-  const inner = new THREE.SphereGeometry(R * 0.42, 24, 8, 0, Math.PI * 2, 0, Math.PI / 2);
-  inner.translate(dc[0], yb, dc[1]);
   // 三根白色方柱：底座左前方，前高後低
   for (const [k, hgt] of [[0, 0.62], [1, 0.55], [2, 0.5]] as const) {
     const [px, pz] = xz(-R * 0.55 + k * 0.1, -RB - 0.07 + k * 0.02);
@@ -102,7 +98,6 @@ function buildDome() {
       { geo: steel.geometry(), color: '#8E9BA8' },
       { geo: dark.geometry(), color: '#3B3C42' },
     ],
-    glass: [dome, inner],
     ribs,
   };
 }
@@ -116,11 +111,7 @@ export function LibraryDome() {
       ),
     [built],
   );
-  // 鏡面玻璃（半透明、帶一點金屬反光，看得到裡面的小拱）、不鏽鋼拱
-  const glassMat = useMemo(
-    () => new THREE.MeshStandardMaterial({ color: '#D6ECF5', emissive: new THREE.Color('#A8D2E6'), emissiveIntensity: 0.18, metalness: 0.1, roughness: 0.05, transparent: true, opacity: 0.32, side: THREE.DoubleSide, depthWrite: false }),
-    [],
-  );
+  // 不鏽鋼拱（2026-12-08 使用者：不要玻璃球，只留鋼拱）
   const ribMat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#C3C8CD', metalness: 0.3, roughness: 0.35 }), []);
   useFrame(() => {
     // 夜裡石柱微微亮（像館前的投射燈）
@@ -133,9 +124,6 @@ export function LibraryDome() {
       ))}
       {built.ribs.map((g, i) => (
         <mesh key={`r${i}`} geometry={g} material={ribMat} castShadow />
-      ))}
-      {built.glass.map((g, i) => (
-        <mesh key={`g${i}`} geometry={g} material={glassMat} renderOrder={2} />
       ))}
     </group>
   );

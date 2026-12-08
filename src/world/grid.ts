@@ -242,6 +242,28 @@ export const OUTLINE = chaikin(campus.boundary, 3);
     // 人院戶外劇場（觀景台西邊草地上的不規則鋪面，照衛星量）
     campus.areas.push({ kind: 'plaza', name: '人院戶外劇場', poly: THEATER_POLY });
   }
+  // 圖書資訊大樓正面兩翼拉長（2026-12-08 使用者：「圖書館正面改成左右各三面窗戶 等於會拉長」）：
+  // OSM 兩翼 19.6／25.6 公尺，轉角倒圓角後直牆只放得下兩個開間 → 兩翼外端連同後面那個角一起往外推，
+  // 短的那一翼拉到 24.5 公尺、長的那一翼原本 25.6 不動（開間數在 buildingGeometry 照短的那一翼算，兩翼各三個）；北側小廣場跟著往北讓
+  {
+    const lib = campus.buildings.find((b) => b.name === '圖書資訊大樓');
+    const near = (p: P2, x: number, z: number) => Math.hypot(p[0] - x, p[1] - z) < 0.6;
+    const push = (poly: P2[], end: [number, number], inner: [number, number], back: [number, number], want: number) => {
+      const iE = poly.findIndex((p) => near(p, ...end)), iI = poly.findIndex((p) => near(p, ...inner)), iB = poly.findIndex((p) => near(p, ...back));
+      if (iE < 0 || iI < 0 || iB < 0) return 0;
+      const dx = poly[iE][0] - poly[iI][0], dz = poly[iE][1] - poly[iI][1], L = Math.hypot(dx, dz), d = want - L;
+      if (d <= 0) return 0;
+      for (const i of [iE, iB]) poly[i] = [poly[i][0] + (dx / L) * d, poly[i][1] + (dz / L) * d];
+      return d;
+    };
+    if (lib) {
+      const dN = push(lib.poly, [-305.1, -129.1], [-307.3, -109.6], [-340.1, -133.2], 24.5);
+      push(lib.poly, [-313.1, -57.5], [-310.2, -82.9], [-350.4, -61.8], 24.5);
+      // 北側小廣場南緣（靠大樓那一邊）往北退，跟拉長的北翼留 2 公尺
+      // （原地改：樹、遮蔽物清單也拿同一個陣列）
+      if (dN > 0) for (const p of LIB_PLAZA_N) if (p[1] > -140) p[1] -= dN + 2;
+    }
+  }
   // 圖書資訊大樓：正門前的緩坡廣場在 buildingGeometry（libraryFront）；這裡是北側小廣場、兩個停車場（樹圍著，南邊靠大樓那側不種）
   campus.areas.push(
     { kind: 'plaza', name: '圖書館北側廣場', poly: LIB_PLAZA_N },
