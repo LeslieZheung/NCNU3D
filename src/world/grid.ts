@@ -141,6 +141,11 @@ export const OUTLINE = chaikin(campus.boundary, 3);
     ...GATE21_PENINSULAS,
   );
   campus.roads.push(...GATE21_ROADS);
+  // 咖啡園西側往北那條服務道路：再往北是校外（2026-12-08 使用者：路到一半截掉），只留到咖啡園北端
+  for (const r of campus.roads) {
+    const i = r.pts.findIndex((q) => Math.abs(q[0] + 574) < 1.5 && Math.abs(q[1] + 499) < 1.5);
+    if (i > 0 && r.pts.some((q) => Math.abs(q[0] + 614) < 1.5 && Math.abs(q[1] + 559) < 1.5)) r.pts = r.pts.slice(0, i + 1);
+  }
   // 行道樹（使用者 2026-12-08）：兩側都是樹
   //  - 籃球場那個路口（機車道與宿舍車道交會）一路往下到棒球場前面的機車道
   //  - 主環道：校門口進來的大學路，沿北邊大弧線、轉往南經管理學院西側，一路到學生活動中心（使用者追加：延伸到學生活動中心）
