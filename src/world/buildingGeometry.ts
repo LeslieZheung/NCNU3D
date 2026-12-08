@@ -813,10 +813,10 @@ function buildBuildings(): BuildingBuild {
       tube(gr, P(0, S0, fy + 0.12), P(0, S1, gy + 0.12), 0.01, 0.01, 5);
       for (let k = 0; k <= NS; k += 5) { const yy = fy - (k * drop) / (NS + 1); tube(gr, P(0, S0 + k * TREAD, yy - 0.02), P(0, S0 + k * TREAD, yy + 0.12), 0.009, 0.009, 5); }
       // 旗桿：立在門廊雨庇上面、中央大窗前面，一路高過屋頂；頂上一面中華民國國旗（青天白日滿地紅）
-      const poleB = FRONT + 1.0, poleTop = rTop + 0.55; // 旗桿立在門廊前緣、高過塔頂屋脊，國旗在屋頂上方看得到
-      tube(A('pole'), P(0, poleB, canopy + 0.02), P(0, poleB, poleTop), 0.015, 0.012, 8);
+      const poleB = FRONT + 0.35, poleTop = canopy + 0.06 + 0.5 * FLOOR_H; // 旗桿立在門廊屋簷上、大玻璃窗前，約半層樓高（使用者 2026-12-08）
+      tube(A('pole'), P(0, poleB, canopy - 0.04), P(0, poleB, poleTop), 0.011, 0.009, 8);
       tube(A('pole'), P(0, poleB, poleTop), P(0, poleB, poleTop + 0.03), 0.022, 0.022, 8);
-      const FW = 0.36, FH = 0.24, fTop = poleTop - 0.02;
+      const FW = 0.2, FH = 0.135, fTop = poleTop - 0.02;
       const side = (dn: number) => {
         const nn: V3 = [n[0] * Math.sign(dn), 0, n[1] * Math.sign(dn)];
         const F = (a: number, y: number, lay: number): V3 => P(a, poleB + dn * (1 + lay), y);
@@ -825,7 +825,7 @@ function buildBuildings(): BuildingBuild {
         rectF('flag:red', 0.015, 0.015 + FW, fTop - FH, fTop, 0);
         rectF('flag:blue', 0.015, 0.015 + FW / 2, fTop - FH / 2, fTop, 0.5);
         // 白日：十二道光芒＋一圈青色＋白色圓
-        const ca = 0.015 + FW / 4, cy = fTop - FH / 4, R1 = 0.048, R0 = 0.028;
+        const ca = 0.015 + FW / 4, cy = fTop - FH / 4, R1 = 0.027, R0 = 0.016;
         for (let k = 0; k < 12; k++) {
           const t = (k / 12) * Math.PI * 2, d = Math.PI / 12;
           quad(A('flag:white'), [F(ca, cy, 1), F(ca + Math.cos(t - d) * R0, cy + Math.sin(t - d) * R0, 1), F(ca + Math.cos(t) * R1, cy + Math.sin(t) * R1, 1), F(ca + Math.cos(t + d) * R0, cy + Math.sin(t + d) * R0, 1)], nn);
@@ -836,8 +836,8 @@ function buildBuildings(): BuildingBuild {
             quad(A(key), [F(ca, cy, lay), F(ca + Math.cos(t0) * r, cy + Math.sin(t0) * r, lay), F(ca + Math.cos(t1) * r, cy + Math.sin(t1) * r, lay), F(ca, cy, lay)], nn);
           }
         };
-        disc('flag:blue', 0.026, 1.5);
-        disc('flag:white', 0.021, 2);
+        disc('flag:blue', 0.0145, 1.5);
+        disc('flag:white', 0.0118, 2);
       };
       side(0.004);
       side(-0.004);
