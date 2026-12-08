@@ -1164,20 +1164,44 @@ function buildBuildings(): BuildingBuild {
 
     /** 科技一～四館：淺灰金屬屋頂＋整片太陽能板；每一翼的端頭兩角是凸出屋頂的方形樓梯塔（紅磚、白色壓頂） */
     function techRoof() {
-      const y = wallTop + 0.06;
-      capPoly(A('roof:metal'), offsetPoly(poly, 0.03), y);
-      solarRoof(offsetPoly(poly, -0.08), y + 0.03);
-      let t = y + 0.1;
+      // 空拍＋近照（2026-12-08）：頂樓上面是一座架空的鐵皮屋頂（細鋼柱撐著、四面通透），屋頂上鋪太陽能板；
+      // 每一翼的端頭是凸出屋頂的紅磚樓梯塔，塔頂是小小的雙坡尖頂
+      const y = wallTop + 0.4;
+      const post = A('band:grey');
+      for (let e = 0; e < poly.length; e++) {
+        const [ax, az] = poly[e], [bx, bz] = poly[(e + 1) % poly.length];
+        const L = Math.hypot(bx - ax, bz - az);
+        const n = Math.max(1, Math.round(L / 0.9));
+        for (let k = 0; k < n; k++) {
+          const t = k / n, x = ax + (bx - ax) * t, z = az + (bz - az) * t;
+          tube(post, [x, wallTop + 0.03, z], [x, y, z], 0.018, 0.018, 4);
+        }
+      }
+      const over = offsetPoly(poly, 0.12);
+      sweep(A('roof:metal'), over, [[0, y - 0.03, 1, -0.3], [0, y + 0.03, 1, 0.3]]);
+      capPoly(A('roof:metal'), over, y + 0.03);
+      capPoly(A('roof:metal'), over, y - 0.03, false);
+      solarRoof(offsetPoly(poly, -0.05), y + 0.06);
+      let t = y + 0.12;
       for (const k of corners(rawPoly)) {
         if (!k.convex || Math.min(k.la, k.lc) > 2.4 || Math.min(k.la, k.lc) < 0.6) continue;
         const ux = (k.c[0] - k.v[0]) / k.lc, uz = (k.c[1] - k.v[1]) / k.lc;
         const bx = (k.a[0] - k.v[0]) / k.la, bz = (k.a[1] - k.v[1]) / k.la;
         const S = 0.26;
         const cx = k.v[0] + (ux + bx) * S, cz = k.v[1] + (uz + bz) * S;
-        const r = rectAt(cx, cz, [ux, uz], [-uz, ux], S + 0.02, S + 0.02);
-        block(A(wall), r, wallTop - 0.1, wallTop + 0.5, 0.02);
-        block(A('trim'), offsetPoly(r, 0.04), wallTop + 0.5, wallTop + 0.6, 0.03);
-        t = Math.max(t, wallTop + 0.6);
+        const uu: P2 = [ux, uz], nn: P2 = [-uz, ux];
+        const r = rectAt(cx, cz, uu, nn, S + 0.02, S + 0.02);
+        const tt = wallTop + 0.7;
+        block(A(wall), r, wallTop - 0.1, tt, 0.02);
+        // 雙坡尖頂（灰色）
+        const h = 0.22, W = S + 0.06;
+        const Q = (a: number, b: number, yy: number): V3 => [cx + uu[0] * a + nn[0] * b, yy, cz + uu[1] * a + nn[1] * b];
+        const roof = A('roof:slate');
+        quad(roof, [Q(-W, -W, tt), Q(W, -W, tt), Q(W, 0, tt + h), Q(-W, 0, tt + h)], [-nn[0] * 0.7, 0.7, -nn[1] * 0.7]);
+        quad(roof, [Q(W, W, tt), Q(-W, W, tt), Q(-W, 0, tt + h), Q(W, 0, tt + h)], [nn[0] * 0.7, 0.7, nn[1] * 0.7]);
+        tri(A(wall), [Q(-S - 0.02, -S - 0.02, tt), Q(-S - 0.02, 0, tt + h - 0.02), Q(-S - 0.02, S + 0.02, tt)], false, [-uu[0], 0, -uu[1]]);
+        tri(A(wall), [Q(S + 0.02, S + 0.02, tt), Q(S + 0.02, 0, tt + h - 0.02), Q(S + 0.02, -S - 0.02, tt)], false, [uu[0], 0, uu[1]]);
+        t = Math.max(t, tt + h);
       }
       return t;
     }
@@ -1196,7 +1220,7 @@ function buildBuildings(): BuildingBuild {
           const cx = ax + ux * (t0 + t1) / 2 - nx * 0.06, cz = az + uz * (t0 + t1) / 2 - nz * 0.06;
           const r = rectAt(cx, cz, [ux, uz], [nx, nz], (t1 - t0) / 2 + 0.005, 0.06);
           block(A('wall:white'), r, y - 0.05, y + h, 0.01);
-          block(A('roof:slate'), offsetPoly(r, 0.035), y + h, y + h + 0.05, 0.015);
+          block(A('brick:paving'), offsetPoly(r, 0.035), y + h, y + h + 0.05, 0.015); // 近照：壓頂是紅褐色磚
           t = Math.max(t, y + h + 0.05);
         }
       }
