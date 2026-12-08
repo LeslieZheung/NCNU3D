@@ -58,7 +58,13 @@ function placeTrees(): Record<Species, Placement[]> {
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (rowCells.has(`${i + a},${k + b}`)) return true;
     return false;
   };
-  const put = (sp: Species, xm: number, zm: number, row = false) => {
+  // 管理學院北側那一排、停車場西邊那塊草地：都是櫻花（2026-12-08 使用者）
+  const CHERRY_ZONES: Array<Array<[number, number]>> = [
+    [[-242, -228], [-92, -228], [-92, -203], [-242, -203]],
+    [[-266, -296], [-238, -296], [-238, -212], [-266, -212]],
+  ];
+  const put = (sp0: Species, xm: number, zm: number, row = false) => {
+    const sp: Species = CHERRY_ZONES.some((z) => pointInPoly(xm, zm, z)) ? 'cherry' : sp0;
     if ((xm - sx) ** 2 + (zm - sz) ** 2 < 36 * 36) return;
     if (big && (xm - big.x) ** 2 + (zm - big.z) ** 2 < 22 * 22) return;
     // 圖資大樓、行政大樓正門前不種樹（照片上正門前是開闊的廣場、草坪，樹會擋住雨庇與門廊）
@@ -142,6 +148,7 @@ function placeTrees(): Record<Species, Placement[]> {
       p = Math.max(p, 0.5); wc = Math.min(wc, 0.06); wp = Math.max(wp, 0.3);
     }
     if (pointInPoly(xm, zm, COURT_RECT)) p = 0; // 管理學院中庭另外種櫻花
+    if ((cv === C.Lawn || cv === C.Green || cv === C.Forest || cv === C.Park) && CHERRY_ZONES.some((z) => pointInPoly(xm, zm, z))) { p = 0.5; wc = 1; wp = 0; }
     if (p && rnd() < p) put(pick(wc, wp), xm + jx, zm + jz);
   }
 
