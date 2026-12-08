@@ -141,6 +141,13 @@ export const OUTLINE = chaikin(campus.boundary, 3);
     ...GATE21_PENINSULAS,
   );
   campus.roads.push(...GATE21_ROADS);
+  // 污水處理廠（2026-12-08 使用者）：旁邊那塊米色鋪面拿掉；從機車道接一條小路到房子前，路口有閘門（BusStop.tsx 的 SewageGate）
+  campus.areas = campus.areas.filter((a) => a.name !== '汙水處理廠');
+  {
+    const b = campus.buildings.find((bb) => !bb.name && bb.poly.some((q) => Math.abs(q[0] - 10.3) < 0.5 && Math.abs(q[1] - 310.4) < 0.5));
+    if (b) b.name = '污水處理廠';
+  }
+  campus.roads.push({ kind: 'service', name: '污水處理廠聯絡道', w: 5, pts: [[14, 245], [9, 270], [4, 304]] });
   // 咖啡園西側往北那條服務道路：再往北是校外（2026-12-08 使用者：路到一半截掉），只留到咖啡園北端
   for (const r of campus.roads) {
     const i = r.pts.findIndex((q) => Math.abs(q[0] + 574) < 1.5 && Math.abs(q[1] + 499) < 1.5);

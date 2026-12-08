@@ -94,6 +94,7 @@ export const TECH_LOT_LABELS: Array<{ text: string; at: [number, number] }> = [
   { text: '日池', at: [-305, -268] },
   // 2026-12-08 使用者指出：學生餐廳、學生活動中心
   { text: '學生餐廳', at: [-372, 82] },
+  { text: '污水處理廠', at: [2, 330] },
   { text: '學生活動中心', at: [-250, 168] },
 ];
 
@@ -130,3 +131,6 @@ export function courtyardCherries(): P2[] {
 
 /** 日池（2026-12-08 使用者：科技學院南邊那個池塘）中心，公尺座標 */
 export const SUN_POND: P2 = [-305, -268];
+
+/** 污水處理廠聯絡道上的閘門（公尺）；yaw＝閘門橫跨的方向垂直於道路 */
+export const SEWAGE_GATE = { x: 6, z: 292, dir: [-0.163, 0.987] as P2 };

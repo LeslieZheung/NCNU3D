@@ -5,7 +5,7 @@ import { useMemo } from 'react';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CLAY, M } from '../lib/config';
-import { BUS_STOP } from './campusExtras';
+import { BUS_STOP, SEWAGE_GATE } from './campusExtras';
 import { getGrid, groundY } from './grid';
 
 const K = M * 1.6;
@@ -40,4 +40,22 @@ export function BusStop() {
       {built.parts.map((p, i) => <mesh key={i} geometry={p.geo} material={p.mat} castShadow receiveShadow />)}
     </group>
   );
+}
+
+/** 污水處理廠前的閘門：兩根方柱＋一道橫跨道路的灰色鐵柵門（直條） */
+export function SewageGate() {
+  const built = useMemo(() => {
+    const g = getGrid();
+    const y = groundY(g, SEWAGE_GATE.x, SEWAGE_GATE.z) ?? 0;
+    const [dx, dz] = SEWAGE_GATE.dir;
+    const yaw = Math.atan2(dx, dz); // 局部 +z＝沿路，局部 x＝橫跨道路
+    const parts: THREE.BufferGeometry[] = [];
+    const box = (w: number, h: number, d: number, x: number, yy: number, z: number) => parts.push(new THREE.BoxGeometry(w * K, h * K, d * K).translate(x * K, yy * K, z * K));
+    for (const sx of [-3.4, 3.4]) box(0.45, 2.2, 0.45, sx, 1.1, 0);
+    box(6.4, 0.1, 0.1, 0, 1.75, 0);
+    box(6.4, 0.1, 0.1, 0, 0.25, 0);
+    for (let i = 0; i <= 20; i++) box(0.05, 1.5, 0.05, -3.1 + i * 0.31, 1.0, 0);
+    return { pos: [SEWAGE_GATE.x * M, y, SEWAGE_GATE.z * M] as [number, number, number], yaw, geo: mergeGeometries(parts)!, mat: new THREE.MeshStandardMaterial({ color: '#8E959C', ...CLAY, metalness: 0.3, roughness: 0.5 }) };
+  }, []);
+  return <mesh geometry={built.geo} material={built.mat} position={built.pos} rotation={[0, built.yaw, 0]} castShadow />;
 }
