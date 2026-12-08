@@ -31,6 +31,7 @@ const LANDMARKS: Array<{ key: FlyKey; label: string; icon: string }> = [
   { key: 'cherry', label: '櫻花林', icon: '🌸' },
   { key: 'sheep', label: '小羊拍照區', icon: '🐑' },
   { key: 'motoGate', label: '桃米坑機車道校門口', icon: '🛵' },
+  { key: 'busStop', label: '學人會館公車站', icon: '🚌' },
   { key: 'overview', label: '全島', icon: '🏝️' },
 ];
 const WEATHERS: Array<{ key: Weather; label: string; icon: string }> = [
@@ -229,8 +230,11 @@ export function DynamicIsland() {
 
   return (
     <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-col items-center px-3 pt-3">
+      {/* 展開／收起（2026-12-08 使用者錄影：收起時會縮成一團怪形狀）：不再用 layout 縮放整塊（超大圓角在縮放時會變成橢圓），
+          寬度固定、只有面板高度在動，圓角另外平滑過渡 */}
       <motion.div
-        layout
+        initial={false}
+        animate={{ borderRadius: expanded ? 28 : follow ? 22 : 24 }}
         transition={SPRING}
         onClick={expanded ? undefined : toggle}
         ref={pillRef}
@@ -245,13 +249,11 @@ export function DynamicIsland() {
         onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setHold(false); }}
         onKeyDown={(e) => { if (!expanded && !e.nativeEvent.isComposing && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggle(); } }}
         className={`pointer-events-auto overflow-hidden bg-black/90 text-white shadow-[0_10px_40px_rgba(0,0,0,0.45)] ring-1 ring-white/10 ${LITE ? "" : "backdrop-blur-xl"} ${
-          expanded ? 'w-[min(94vw,540px)] cursor-default' : 'w-[min(92vw,430px)] cursor-pointer'
-        }`}
-        // 跟隨動物時動態島會長高：膠囊形的超大圓角會切掉四個角的字（時間、最後一行），改用一般圓角
-        style={{ borderRadius: expanded ? 30 : follow ? 26 : 999 }}
+          expanded ? 'cursor-default' : 'cursor-pointer'
+        } w-[min(94vw,480px)]`}
       >
         {/* 收合列（展開時也留在最上面） */}
-        <motion.div layout="position" className="flex items-center gap-2.5 px-3 py-2">
+        <div className="flex items-center gap-2.5 px-3 py-2">
           <img src={EMBLEM} alt="暨大校徽" className="h-8 w-8 shrink-0 rounded-full bg-white object-contain p-0.5" draggable={false} />
           <div className="min-w-0 flex-1">
             <div className="truncate text-[0.8125rem] font-medium leading-tight">國立暨南國際大學</div>
@@ -275,7 +277,7 @@ export function DynamicIsland() {
           {expanded && (
             <button ref={closeRef} type="button" onClick={toggle} aria-label="收合" className="ml-1 flex h-7 w-7 items-center justify-center rounded-full bg-white/10 text-sm hover:bg-white/20">✕</button>
           )}
-        </motion.div>
+        </div>
 
         {/* 跟隨動物時（面板收起、不擋住畫面中央的動物）：動態島裡顯示這隻動物的簡短生態介紹 */}
         <AnimatePresence initial={false}>
@@ -297,9 +299,8 @@ export function DynamicIsland() {
             <motion.div
               key="panel"
               initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: 'auto' }}
-              exit={{ opacity: 0, height: 0 }}
-              transition={SPRING}
+              animate={{ opacity: 1, height: 'auto', transition: { height: SPRING, opacity: { duration: 0.22, delay: 0.06 } } }}
+              exit={{ opacity: 0, height: 0, transition: { height: { type: 'spring', stiffness: 420, damping: 40 }, opacity: { duration: 0.12 } } }}
               className="max-h-[calc(100dvh-96px)] overflow-y-auto overscroll-contain"
             >
               <div className="space-y-4 px-4 pb-4 pt-1">

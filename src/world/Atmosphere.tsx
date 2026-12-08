@@ -16,7 +16,7 @@ import { createFog, stepAtmosphere } from './AtmosphereSystem';
 import { dampHour, skyAt } from './sky';
 import { skyNow } from './skyNow';
 
-const PLAY_SPEED = 0.4; // 自動播放：每秒 0.4 小時（一天約 1 分鐘）
+const PLAY_SPEED = 0.1; // 自動播放：每秒 0.1 小時（一天約 4 分鐘，光影慢慢移動看得清楚）
 const smoothstep = (a: number, b: number, x: number) => {
   const t = THREE.MathUtils.clamp((x - a) / (b - a), 0, 1);
   return t * t * (3 - 2 * t);

@@ -17,6 +17,14 @@ import { labelItems } from './Labels';
 const { ACTION } = CameraControlsImpl;
 
 /** 畫面越窄（直式手機）鏡頭拉越遠，全島才放得下；橫的電腦螢幕不變 */
+/** 全島剛好入鏡的距離倍率：島（含擴出去的山坡、台21線、底下的岩石）半徑約 96 場景單位，照畫面直橫比算（2026-12-08 使用者：一進來看到整座島） */
+function overviewScale() {
+  const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+  const vf = THREE.MathUtils.degToRad(38 / 2), hf = Math.atan(Math.tan(vf) * aspect);
+  const need = 96 / Math.sin(Math.min(vf, hf));
+  return need / OVERVIEW_CAM.distanceTo(OVERVIEW_TARGET);
+}
+
 function fitScale() {
   const aspect = window.innerWidth / Math.max(1, window.innerHeight);
   return aspect >= 1.3 ? 1 : Math.min(2.6, Math.pow(1.3 / aspect, 1.0));
@@ -111,7 +119,7 @@ export function CameraRig() {
     const c = ref.current;
     if (!c) return;
     {
-      const f = fitScale(), o = OVERVIEW_CAM.clone().sub(OVERVIEW_TARGET).multiplyScalar(f).add(OVERVIEW_TARGET);
+      const f = overviewScale(), o = OVERVIEW_CAM.clone().sub(OVERVIEW_TARGET).multiplyScalar(f).add(OVERVIEW_TARGET);
       c.setLookAt(o.x, o.y, o.z, OVERVIEW_TARGET.x, OVERVIEW_TARGET.y, OVERVIEW_TARGET.z, false);
     }
     // 平移不要把島拖出畫面：鏡頭看的那一點限制在島的範圍內
@@ -140,7 +148,7 @@ export function CameraRig() {
       const t = tmp.current.copy(sp.target);
       t.y += live.floatY;
       c.smoothTime = 0.85;
-      const f = s.fly.key === 'overview' ? fitScale() : 1; // 全島：直式手機拉遠一點才放得下
+      const f = s.fly.key === 'overview' ? overviewScale() : 1; // 全島：直式手機拉遠一點才放得下
       c.setLookAt(t.x + sp.offset.x * f, t.y + sp.offset.y * f, t.z + sp.offset.z * f, t.x, t.y, t.z, !reducedMotion());
       if (s.follow) store.set({ follow: null });
       following.current = null;

@@ -66,7 +66,8 @@ export function extraPads(): ExtraPad[] {
 export function noTreePolys(): P2[][] {
   const sheep: P2[] = [];
   for (let i = 0; i < 16; i++) { const t = (i / 16) * PI * 2; sheep.push([SHEEP_SPOT[0] + Math.cos(t) * 16, SHEEP_SPOT[1] + Math.sin(t) * 10]); }
-  return [rect(-14, 38, 0, CROSS_B1 + 14), sheep, ...techLots().moto, ...techLots().cars];
+  const bus: P2[] = [[BUS_STOP.x - 8, BUS_STOP.z - 8], [BUS_STOP.x + 8, BUS_STOP.z - 8], [BUS_STOP.x + 8, BUS_STOP.z + 8], [BUS_STOP.x - 8, BUS_STOP.z + 8]];
+  return [rect(-14, 38, 0, CROSS_B1 + 14), sheep, bus, ...techLots().moto, ...techLots().cars];
 }
 
 /** 科技學院周圍的停車場（照 OSM 的範圍，用位置挑出來） */
@@ -89,6 +90,7 @@ export function techLots() {
 export const TECH_LOT_LABELS: Array<{ text: string; at: [number, number] }> = [
   { text: '科院三館機車停車場', at: [-273, -638] },
   { text: '科院二館機車停車場', at: [-311, -355] },
+  { text: '學人會館公車站', at: [524, 122] },
 ];
 
 /** 小羊拍照區：兩小群白色小羊（照片：左邊三隻、右邊三隻），公尺座標＋朝向 */
@@ -101,3 +103,6 @@ export const SHEEP: Array<{ x: number; z: number; rot: number; s: number }> = [
   { x: 5, z: -0.5, rot: 0.2, s: 1 },
   { x: 5.5, z: 2.2, rot: -0.2, s: 1.05 },
 ];
+
+/** 學人會館公車站：迴車道內側、學人會館東北角（公尺座標）；yaw＝候車亭正面朝東（迴車道、大學路） */
+export const BUS_STOP = { x: 521, z: 127, yaw: Math.PI / 2 };
