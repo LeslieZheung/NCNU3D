@@ -269,6 +269,9 @@ function buildGate() {
     box(A.granite, 0, -0.05, 5.75, 0.36, 0.95, 2.5, 0.015);
     box(A.maroon, 0, -0.05, 5.55, 0.38, 1.12, 2.33, 0.008);
     texts.push((() => { const p = xz(0, -0.05 + 0.384); return { pos: new THREE.Vector3(p[0], y0 + 1.725 * K, p[1]), yaw, w: 11.0 * K, h: 1.18 * K, kind: 'band' as const }; })());
+    // 碑頂：藍色立體英文校名（正面看得到；2026-12-08 使用者：上面還要有 National Chi Nan University）
+    box(A.granite, 0, 0.12, 5.4, 0.12, 2.5, 2.56, 0.01);
+    { const p = xz(0.1, 0.25); texts.push({ pos: new THREE.Vector3(p[0], y0 + 3.02 * K, p[1]), yaw, w: 10.8 * K, h: 1.0 * K, kind: 'en' }); }
     // 背面：藍色英文校名
     { const p = xz(0, -0.05 - 0.384); texts.push({ pos: new THREE.Vector3(p[0], y0 + 1.725 * K, p[1]), yaw: yaw + Math.PI, w: 10.6 * K, h: 1.0 * K, kind: 'en' }); }
 
