@@ -1001,6 +1001,28 @@ function buildBuildings(): BuildingBuild {
     }
 
     /**
+     * 管理學院中庭側中間那一段（2026-12-08 使用者附照片）：牆是平的，一～四樓是一整片方格玻璃帷幕（略凸出牆面、外框灰白），五樓才是一般窗戶。
+     */
+    function mgmtCurtain(at: [number, number]) {
+      const fe = frontEdge(poly, at[0], at[1]);
+      const u = fe.u, n = fe.n;
+      const P = (a: number, bb: number, y: number): V3 => [fe.x + u[0] * a + n[0] * bb, y, fe.z + u[1] * a + n[1] * bb];
+      const HW = 0.42, OUT = 0.07;
+      const y0 = baseY + 0.08, y1 = baseY + 4 * FLOOR_H - 0.04;
+      const frame = A('trim');
+      // 外框（左右直框＋上下橫框），略凸出牆面
+      for (const s of [-1, 1]) block(frame, rectAt(fe.x + u[0] * s * HW + n[0] * OUT / 2, fe.z + u[1] * s * HW + n[1] * OUT / 2, u, n, 0.035, OUT / 2 + 0.01), y0, y1, 0.01);
+      block(frame, rectAt(fe.x + n[0] * OUT / 2, fe.z + n[1] * OUT / 2, u, n, HW + 0.035, OUT / 2 + 0.01), y1, y1 + 0.06, 0.01);
+      // 玻璃面
+      quad(A('glass'), [P(-HW, OUT, y0), P(HW, OUT, y0), P(HW, OUT, y1), P(-HW, OUT, y1)], [n[0], 0, n[1]]);
+      // 方格分隔：直的 6 格、橫的每層 3 格
+      const NC = 6;
+      for (let i = 1; i < NC; i++) { const a = -HW + (2 * HW * i) / NC; tube(frame, P(a, OUT + 0.008, y0), P(a, OUT + 0.008, y1), 0.008, 0.008, 4); }
+      const NR = 12;
+      for (let j = 1; j < NR; j++) { const y = y0 + ((y1 - y0) * j) / NR; tube(frame, P(-HW, OUT + 0.008, y), P(HW, OUT + 0.008, y), 0.008, 0.008, 4); }
+    }
+
+    /**
      * 體育健康中心的大弧形金屬屋頂（空拍：主館是一片往兩端彎下來的淺灰金屬屋頂，上面一條條太陽能板，端部一道白色弧形簷）。
      * rect：主館範圍（OSM 公尺 x0..x1、z0..z1）；弧線跨長邊。
      */
@@ -1114,7 +1136,8 @@ function buildBuildings(): BuildingBuild {
     if (isMgmt) {
       solarRoof(poly, wallTop + 0.09);
       top = Math.max(top, mgmtFront(tf(-160, -98)));
-      // 中庭那一側是平的牆，沒有凸出來的圓筒（2026-12-08 使用者）
+      // 中庭那一側是平的牆，沒有凸出來的圓筒；中間一～四樓是玻璃帷幕（2026-12-08 使用者）
+      mgmtCurtain(tf(-176, -137));
     }
     if (isGym) top = Math.max(top, gymVault(-356, -255, 266, 308));
     if (isAdmin) sweep(A('wall:stone'), poly, [[0.003, wallTop - FLOOR_H + 0.06, 1, 0], [0.003, wallTop - 0.16, 1, 0]]);
