@@ -6,6 +6,7 @@
 //  - 地表高度不再量化成一層一層，而是真實高程模糊兩次後的平滑曲面；島緣往下捲成大圓角（RIM_M）
 
 import { campus, type Area } from '../data/types';
+import { CAFE_COURT } from './campusExtras';
 import { BASE_ELEV, BUILDING_EXAG, CELL, CELL_M, FLOOR_M, M, Q_WIDEN, RIM_M, TERRAIN_EXAG } from '../lib/config';
 import { bbox, centroid, distToSeg, pointInPoly, type P2 } from '../lib/geo';
 import elevGate21 from '../data/elevGate21.json';
@@ -628,6 +629,27 @@ function buildGrid(): Grid {
         const ww = w * w * (3 - 2 * w);
         const dy = (target - h[id]) * ww;
         h[id] += dy; hr[id] += dy;
+      }
+    }
+  }
+
+  // 7e. 學生餐廳半弧形翼裡面的下沉廣場（地下室那一層）：弧心半徑 r 內整片往下降一層樓，外圍 6 公尺緩緩接回原地面
+  {
+    const cf = campus.buildings.find((b) => b.name === '學生餐廳');
+    const cc = cf ? cellsIn(cf.poly) : [];
+    if (cc.length) {
+      const base = cc.reduce((s2, id) => s2 + h[id], 0) / cc.length;
+      const DROP = FLOOR_M * BUILDING_EXAG * M;
+      const [qx, qz] = CAFE_COURT.c, R = CAFE_COURT.r;
+      for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) {
+        const id = k * nx + i;
+        if (!inside[id] || cover[id] === C.Building) continue;
+        const d = Math.hypot(cx(i) - qx, cz(k) - qz);
+        if (d > R + 7) continue;
+        const t = d <= R + 1 ? 1 : 1 - (d - R - 1) / 6;
+        const tt = t * t * (3 - 2 * t);
+        const y = h[id] + (base - DROP - h[id]) * tt;
+        if (y < h[id]) { const dy = y - h[id]; h[id] += dy; hr[id] += dy; }
       }
     }
   }

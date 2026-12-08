@@ -69,7 +69,9 @@ export function noTreePolys(): P2[][] {
   const bus: P2[] = [[BUS_STOP.x - 8, BUS_STOP.z - 8], [BUS_STOP.x + 8, BUS_STOP.z - 8], [BUS_STOP.x + 8, BUS_STOP.z + 8], [BUS_STOP.x - 8, BUS_STOP.z + 8]];
   const plaza: P2[] = [];
   for (let i = 0; i < 16; i++) { const t = (i / 16) * PI * 2; plaza.push([TECH_PLAZA.c[0] + Math.cos(t) * TECH_PLAZA.r, TECH_PLAZA.c[1] + Math.sin(t) * TECH_PLAZA.r]); }
-  return [...extraPads().map((p) => p.poly), sheep, bus, plaza, ...techLots().moto, ...techLots().cars];
+  const cafe: P2[] = [];
+  for (let i = 0; i < 20; i++) { const t = (i / 20) * PI * 2; cafe.push([CAFE_COURT.c[0] + Math.cos(t) * (CAFE_COURT.outer + 2), CAFE_COURT.c[1] + Math.sin(t) * (CAFE_COURT.outer + 2)]); }
+  return [...extraPads().map((p) => p.poly), sheep, bus, plaza, cafe, ...techLots().moto, ...techLots().cars];
 }
 
 /** 科技學院周圍的停車場（照 OSM 的範圍，用位置挑出來） */
@@ -158,3 +160,10 @@ export const HUM_TREES: P2[] = [HQ(0.42, 0.42), HQ(0.6, 0.5), HQ(0.47, 0.62)];
 export const TECH_PLAZA = { c: [-287.2, -488] as P2, r: 9 };
 /** 大草原上彎彎曲曲的小水溝（空拍，長滿草的淺溝；OSM 公尺） */
 export const LAWN_DITCH: P2[] = [[-246, -60], [-236, -48], [-226, -44], [-214, -50], [-202, -46], [-194, -32], [-198, -18], [-188, -8], [-172, -12], [-160, -4], [-152, 10], [-138, 14], [-126, 6]];
+
+/**
+ * 學生餐廳（2026-12-08 使用者：「學生餐廳是半弧形建築、有地下室」，附照片）：L 形主樓的內角有一道半弧形的翼，
+ * 弧內是下沉一層樓的廣場（紅磚擋土牆、一道樓梯往下），弧形翼面向廣場是紅磚柱廊＋綠色鏤空欄杆，頂樓是架空鐵皮棚。
+ * c：弧心（OSM 公尺）；r：下沉廣場半徑；outer：弧形翼外緣；a0..a1：弧形翼的角度範圍（x 東、z 南）
+ */
+export const CAFE_COURT = { c: [-347, 86] as P2, r: 13, outer: 22, a0: Math.PI, a1: Math.PI * 1.5 };

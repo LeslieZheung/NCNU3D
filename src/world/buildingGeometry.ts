@@ -452,6 +452,7 @@ function buildBuildings(): BuildingBuild {
     // 教育學院、綜合教學大樓是白牆＋紅磚、平屋頂上一道道階梯狀的白色馬頭牆，屋頂也有太陽能板
     const isTech = /^科技[一二三四]館$/.test(name);
     const isEduGroup = isEdu || name === '綜合教學大樓';
+    const isCafe = name === '學生餐廳'; // 照片：頂樓也是架空鐵皮棚（細鋼柱撐著）
     const widen = Q_WIDEN[name] ?? 1;
     const [wcx, wcz] = centroid(poly);
     /** OSM 公尺座標 → 這棟（加寬後）的場景座標 */
@@ -1181,9 +1182,9 @@ function buildBuildings(): BuildingBuild {
       sweep(A('roof:metal'), over, [[0, y - 0.03, 1, -0.3], [0, y + 0.03, 1, 0.3]]);
       capPoly(A('roof:metal'), over, y + 0.03);
       capPoly(A('roof:metal'), over, y - 0.03, false);
-      solarRoof(offsetPoly(poly, -0.05), y + 0.06);
+      if (isTech) solarRoof(offsetPoly(poly, -0.05), y + 0.06);
       let t = y + 0.12;
-      for (const k of corners(rawPoly)) {
+      for (const k of isTech ? corners(rawPoly) : []) {
         if (!k.convex || Math.min(k.la, k.lc) > 2.4 || Math.min(k.la, k.lc) < 0.6) continue;
         const ux = (k.c[0] - k.v[0]) / k.lc, uz = (k.c[1] - k.v[1]) / k.lc;
         const bx = (k.a[0] - k.v[0]) / k.la, bz = (k.a[1] - k.v[1]) / k.la;
@@ -1326,14 +1327,14 @@ function buildBuildings(): BuildingBuild {
     }
 
     // 圖資大樓、管理學院、體育健康中心、學生活動中心是平屋頂（行政大樓兩翼是灰藍瓦屋頂，照使用者附的正面照片）（街景、空拍）；其他照 OSM
-    if (!isLib && !isMgmt && !isGym && !isSAC && !isTech && !isEduGroup && (b.roof === 'hip' || b.roof === 'gable')) top = tiledRoof(poly, top, b.style === 'gym' ? 5 : small ? 3 : 4, 0.15, roofTone, bi);
+    if (!isLib && !isMgmt && !isGym && !isSAC && !isTech && !isEduGroup && !isCafe && (b.roof === 'hip' || b.roof === 'gable')) top = tiledRoof(poly, top, b.style === 'gym' ? 5 : small ? 3 : 4, 0.15, roofTone, bi);
     else if (b.style !== 'utility') {
       // 平屋頂：奶油白女兒牆（圓頂）
       const inner = offsetPoly(poly, 0.06);
       sweep(A('trim'), inner, [[0, top, 1, 0], [0, top + 0.12, 1, 0], [-0.03, top + 0.16, 0.4, 1], [-0.07, top + 0.12, -1, 0.3]]);
       top += 0.16;
     }
-    if (isTech) top = Math.max(top, techRoof());
+    if (isTech || isCafe) top = Math.max(top, techRoof());
     if (isEduGroup) top = Math.max(top, eduRoof());
     // 空拍：人文學院灰瓦斜屋頂的兩端也是一道道白色馬頭牆
     if (name === '人文學院') top = Math.max(top, mahouWalls(wallTop - 0.05, [0.55, 0.8, 1.05, 0.8, 0.55]));
