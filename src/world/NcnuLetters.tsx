@@ -79,6 +79,18 @@ export function ncnuSpot(): { x: number; z: number; yaw: number } | null {
   return { x, z, yaw: Math.atan2(x - lx, z - lz) };
 }
 
+/**
+ * 字旁邊那棵超大的樹（2026-12-08 使用者附照片：大草原上 NCNU 旁邊一棵超大樹，是特色）：
+ * 站在字前面看，樹在字的右邊（U 那一端）再往外、稍微後面一點。公尺座標。
+ */
+export function giantTreeSpot(): { x: number; z: number } | null {
+  const s = ncnuSpot();
+  if (!s) return null;
+  const rx = Math.cos(s.yaw), rz = -Math.sin(s.yaw); // 字排列的方向（I → U）
+  const fx = Math.sin(s.yaw), fz = Math.cos(s.yaw); // 字面朝向
+  return { x: s.x + rx * 34 - fx * 3, z: s.z + rz * 34 - fz * 3 };
+}
+
 export function NcnuLetters() {
   const items = useMemo(() => {
     const spot = ncnuSpot();

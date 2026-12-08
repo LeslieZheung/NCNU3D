@@ -13,6 +13,7 @@ import { Clouds, FloatingIsland, SkyDome, SkyLight, Stars, SunLight, TimeDriver 
 import { Island } from './Island';
 import { Labels } from './Labels';
 import { LibraryDome } from './LibraryDome';
+import { CampusArt } from './CampusArt';
 import { NcnuLetters } from './NcnuLetters';
 import { Roads } from './Roads';
 import { RockBase } from './RockBase';
@@ -60,6 +61,7 @@ export function Scene() {
         <Roads />
         <Buildings />
         <LibraryDome />
+        <CampusArt />
         <CampusGate />
         <HiddenSpots />
         <CampusInn />

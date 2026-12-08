@@ -15,7 +15,7 @@ import { CELL_M, CLAY, M, MAX_TREES, TREE_EXAG } from '../lib/config';
 import { mulberry32, valueNoise } from '../lib/rng';
 import { useStore } from '../state/store';
 import { C, cellOf, getGrid, groundY } from './grid';
-import { ncnuSpot } from './NcnuLetters';
+import { giantTreeSpot, ncnuSpot } from './NcnuLetters';
 import { CANOPY, registerTreeGeometry } from './season';
 import { broadTree, cherryTree, pineTree } from './treeGeometry';
 
@@ -46,6 +46,8 @@ function placeTrees(): Record<Species, Placement[]> {
   // 大草原的 I ♥ NCNU 打卡點周圍不種樹（字長約 42 公尺），前方留空地給鏡頭看
   const spot = ncnuSpot();
   const sx = spot ? spot.x + Math.sin(spot.yaw) * 12 : 1e9, sz = spot ? spot.z + Math.cos(spot.yaw) * 12 : 1e9;
+  // 字旁邊的大樹（CampusArt.tsx）樹冠底下不再種別的樹
+  const big = giantTreeSpot();
   const rowCells = new Set<string>(); // 已經種了行道樹的 5 公尺格（全校行道樹不重複種）
   let trackRows = true; // 只記指定的樹列；全校行道樹自己不記（不然路對面那一棵會被當成重複）
   const rowNear = (xm: number, zm: number) => {
@@ -55,6 +57,7 @@ function placeTrees(): Record<Species, Placement[]> {
   };
   const put = (sp: Species, xm: number, zm: number, row = false) => {
     if ((xm - sx) ** 2 + (zm - sz) ** 2 < 36 * 36) return;
+    if (big && (xm - big.x) ** 2 + (zm - big.z) ** 2 < 22 * 22) return;
     // 圖資大樓、行政大樓正門前不種樹（照片上正門前是開闊的廣場、草坪，樹會擋住雨庇與門廊）
     for (const [ex, ez, er] of ENTRANCE_CLEAR) if ((xm - ex) ** 2 + (zm - ez) ** 2 < er * er) return;
     // 棒球場、農場、咖啡園、狗舍裡面不種（樹列照種，櫻花在路邊）

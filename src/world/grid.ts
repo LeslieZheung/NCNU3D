@@ -6,11 +6,23 @@
 //  - 地表高度不再量化成一層一層，而是真實高程模糊兩次後的平滑曲面；島緣往下捲成大圓角（RIM_M）
 
 import { campus, type Area } from '../data/types';
-import { BASE_ELEV, CELL, CELL_M, M, Q_WIDEN, RIM_M, TERRAIN_EXAG } from '../lib/config';
+import { BASE_ELEV, BUILDING_EXAG, CELL, CELL_M, FLOOR_M, M, Q_WIDEN, RIM_M, TERRAIN_EXAG } from '../lib/config';
 import { bbox, centroid, distToSeg, pointInPoly, type P2 } from '../lib/geo';
 import elevGate21 from '../data/elevGate21.json';
 import { GATE21_PENINSULAS, GATE21_ROADS } from './spotsGate21';
 import { BALL_CLEARING, BALLFIELD, LIB_CAR_LOT, LIB_MOTO_LOT, LIB_PLAZA_N, OUTDOOR, RESERVE_POLY, SEISMIC_POLY, STAR_PLAZA, stadium, TRACK, TRI_POLY } from './spotsHidden';
+
+/** 勵學坡兩側的學院大門（OSM 公尺；f＝門面朝外的方向，朝勵學坡）。CampusArt.tsx 畫門，這裡鋪步道 */
+export const HUM_GATE = { x: -16.6, z: -31, fx: 0, fz: -1, text: '人文學院', en: 'COLLEGE OF HUMANITIES' };
+export const GEN_GATE = { x: -6.3, z: -77.6, fx: 0, fz: 1, text: '綜合教學大樓', en: 'GENERAL CLASSROOM BUILDING' };
+/** 人院戶外劇場：南北長約 36、東西寬約 21 公尺的腰果形鋪面 */
+export const THEATER = { x: -52, z: 13, rx: 10.5, rz: 18 };
+export const THEATER_POLY: P2[] = Array.from({ length: 20 }, (_, i) => {
+  const t = (i / 20) * Math.PI * 2;
+  // 西側中段往內收一點（腰果形）
+  const pinch = 1 - 0.16 * Math.max(0, -Math.cos(t)) * Math.cos(Math.sin(t) * 1.6) ** 2;
+  return [THEATER.x + THEATER.rx * Math.cos(t) * pinch, THEATER.z + THEATER.rz * Math.sin(t)] as P2;
+});
 
 /** 地表覆蓋種類（數字小的先畫、會被後面的蓋掉） */
 export const C = {
@@ -210,6 +222,25 @@ export const OUTLINE = chaikin(campus.boundary, 3);
       }
       campus.roads = campus.roads.filter((r) => !(r.kind === 'foot' && near(r, 151, -37) && near(r, 156, -37)));
     }
+  }
+  // 勵學坡兩側的學院大門（2026-12-08 使用者附照片；大門、裝置藝術在 CampusArt.tsx）：
+  // 人文學院大門在人文學院主樓與西側觀景台之間那條南北向通道的北口，綜合教學大樓大門在綜合教學大樓與教育學院之間通道的南口，
+  // 兩座門隔著勵學坡相望（衛星：同一條南北向步道穿過勵學坡）。
+  {
+    // 人文學院西側那棟沒名字的兩層樓＝觀景台（使用者：凸出來的平台是觀景台，下面沒東西）→ buildingGeometry 畫成架空平台
+    const deck = campus.buildings.find((b) => !b.name && b.poly.some((q) => Math.abs(q[0] + 24.7) < 0.6 && Math.abs(q[1] + 23.8) < 0.6));
+    if (deck) deck.name = '人文學院觀景台';
+    // OSM 教育學院往西伸到綜合教學大樓的那一條（寬 6 公尺）剛好堵住通道口，衛星上是空的 → 切到通道東側
+    const edu = campus.buildings.find((b) => b.name === '教育學院');
+    if (edu) {
+      const i = edu.poly.findIndex((q) => Math.abs(q[0] + 15.4) < 0.6 && Math.abs(q[1] + 81.6) < 0.6);
+      const nx = edu.poly[i + 1];
+      if (i >= 0 && nx && Math.abs(nx[0] + 14.5) < 0.6) edu.poly.splice(i, 2, [1.8, -80.1]);
+    }
+    campus.roads.push({ kind: 'foot', name: '人文學院大門步道', w: 4, pts: [[HUM_GATE.x, HUM_GATE.z - 1], [-12, -45], [-8, -56.5]] });
+    campus.roads.push({ kind: 'foot', name: '綜合教學大樓大門步道', w: 4, pts: [[GEN_GATE.x, GEN_GATE.z + 1], [-7.2, -70], [-7.5, -61.5]] });
+    // 人院戶外劇場（觀景台西邊草地上的不規則鋪面，照衛星量）
+    campus.areas.push({ kind: 'plaza', name: '人院戶外劇場', poly: THEATER_POLY });
   }
   // 圖書資訊大樓：正門前的緩坡廣場在 buildingGeometry（libraryFront）；這裡是北側小廣場、兩個停車場（樹圍著，南邊靠大樓那側不種）
   campus.areas.push(
@@ -457,6 +488,35 @@ function buildGrid(): Grid {
     hr[id] = hT[id] * M;
     h[id] = (hT[id] - rimDrop(sdf[id])) * M;
     hw[id] = (hBase[id] - 0.9) * M;
+  }
+
+  // 7b. 人文學院西側（大草原那一側）地面高一層樓（2026-12-08 使用者：人文學院其中一層從大草原會被蓋住，要從另外一側才看得到）：
+  //     平滑之後才墊（一格 6 公尺，先墊再平滑會被削掉一半）。貼牆一層樓高、往外 8 公尺持平、再 8 公尺降回原地面；
+  //     樓底下靠西牆那一排格子也墊（藏在牆裡看不到，牆腳那一段地面才會剛好一層高）。北端大門前的通道口不墊
+  {
+    const hu = campus.buildings.find((b) => b.name === '人文學院');
+    const deck = campus.buildings.find((b) => b.name === '人文學院觀景台');
+    const hc = hu ? cellsIn(hu.poly) : [];
+    if (hu && hc.length) {
+      const base = hc.reduce((s2, id) => s2 + h[id], 0) / hc.length;
+      const RISE = FLOOR_M * BUILDING_EXAG * M, W = 16, FULL = 8;
+      const ax = -8.6, az = -29.4, bx = -15.9, bz = 40; // 西牆
+      for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) {
+        const id = k * nx + i;
+        if (!inside[id] || cover[id] === C.Water) continue;
+        const x = cx(i), z = cz(k);
+        if (z < -22 || z > 46) continue;
+        const inHu = cover[id] === C.Building && pointInPoly(x, z, hu.poly);
+        // 觀景台底下也墊（它是架空平台，buildingGeometry 照墊高後的地面把平台抬高），其他建築不動
+        if (cover[id] === C.Building && !inHu && !(deck && pointInPoly(x, z, deck.poly))) continue;
+        const lx = ax + ((bx - ax) * (z - az)) / (bz - az); // 西牆在這個 z 的 x
+        const d = distToSeg(x, z, ax, az, bx, bz);
+        if (x >= lx ? !inHu || d > CELL_M * 1.2 : d > W) continue;
+        const t = x >= lx || d <= FULL ? 1 : 1 - (d - FULL) / (W - FULL);
+        const y = base + RISE * t * t * (3 - 2 * t);
+        if (y > h[id]) { const dy = y - h[id]; h[id] += dy; hr[id] += dy; }
+      }
+    }
   }
 
   // 8. 離島嶼邊緣的距離（chamfer，格）
