@@ -173,7 +173,10 @@ function flagText(kind: 'roc' | 'school') {
 /** 放置點（OSM 公尺）。yaw＝正面朝向（0＝朝 +z 南方） */
 export const CAR_MONUMENT = { x: 825.5, z: 182, yaw: 1.12 };
 export const LOOP_TREE = { x: 671, z: 27 };
-export const MOTO_STELE = { x: 117, z: 683, yaw: -Math.PI * 0.2 };
+/** 機車道校門（2026-12-08 使用者：改到機車道往上一段、桃米警衛室旁；碑在路西側、面向上山的來車） */
+export const MOTO_STELE = { x: 221.6, z: 391.7, yaw: -0.38 };
+/** 桃米警衛室（路東側，正面朝路） */
+export const MOTO_GUARD = { x: 240, z: 399, yaw: -1.95 };
 /** 汽車道校門（兩根白柱的中間，OSM 公尺）；街景拍攝點 23.950615, 120.935877＝(659, 20) */
 export const CAR_GATE = { x: 645, z: 23.2 };
 /** 校門那一段路的方向（往外＝往東） */
@@ -185,6 +188,7 @@ export const GATE_CLEAR: Array<[number, number, number]> = [
   [CAR_MONUMENT.x, CAR_MONUMENT.z, 24],
   [LOOP_TREE.x, LOOP_TREE.z, 14],
   [MOTO_STELE.x, MOTO_STELE.z, 15],
+  [MOTO_GUARD.x, MOTO_GUARD.z, 10],
   [641, 21, 17],
   ...GATE_MEDIAN_LAMPS.map(([x, z]) => [x, z, 4] as [number, number, number]),
 ];

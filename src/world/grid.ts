@@ -152,6 +152,8 @@ export const OUTLINE = chaikin(campus.boundary, 3);
     const b = campus.buildings.find((bb) => !bb.name && bb.poly.some((q) => Math.abs(q[0] - 10.3) < 0.5 && Math.abs(q[1] - 310.4) < 0.5));
     if (b) b.name = '污水處理廠';
   }
+  // 機車道校門旁往右的小路：實際上沒有（2026-12-08 使用者）
+  campus.roads = campus.roads.filter((r) => !(r.kind === 'foot' && r.pts.some((q) => Math.abs(q[0] - 322) < 1 && Math.abs(q[1] - 372) < 1)));
   campus.roads.push({ kind: 'service', name: '污水處理廠聯絡道', w: 5, pts: [[14, 245], [9, 270], [4, 304]] });
   // 咖啡園西側往北那條服務道路：再往北是校外（2026-12-08 使用者：路到一半截掉），只留到咖啡園北端
   for (const r of campus.roads) {
@@ -562,6 +564,32 @@ function buildGrid(): Grid {
         const lx = ax + ((bx - ax) * (z - az)) / (bz - az); // 西牆在這個 z 的 x
         const d = distToSeg(x, z, ax, az, bx, bz);
         if (x >= lx ? !inHu || d > CELL_M * 1.2 : d > W) continue;
+        const t = x >= lx || d <= FULL ? 1 : 1 - (d - FULL) / (W - FULL);
+        const y = base + RISE * t * t * (3 - 2 * t);
+        if (y > h[id]) { const dy = y - h[id]; h[id] += dy; hr[id] += dy; }
+      }
+    }
+  }
+
+  // 7c. 管理學院西側（靠大學路那一側）地面高一層樓（2026-12-08 使用者：靠馬路那側只看得到 2～5 樓，靠勵學坡才看得到 1～5 樓）：
+  //     做法同人文學院：貼西牆一層樓高、往外 8 公尺持平、再 8 公尺降回原地面
+  {
+    const mg = campus.buildings.find((b) => b.name === '管理學院');
+    const mc = mg ? cellsIn(mg.poly) : [];
+    if (mg && mc.length) {
+      const base = mc.reduce((s2, id) => s2 + h[id], 0) / mc.length;
+      const RISE = FLOOR_M * BUILDING_EXAG * M, W = 16, FULL = 8;
+      const ax = -228.4, az = -116, bx = -220.6, bz = -206; // 西牆
+      for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) {
+        const id = k * nx + i;
+        if (!inside[id] || cover[id] === C.Water) continue;
+        const x = cx(i), z = cz(k);
+        if (z < -212 || z > -110) continue;
+        const inMg = cover[id] === C.Building && pointInPoly(x, z, mg.poly);
+        if (cover[id] === C.Building && !inMg) continue;
+        const lx = ax + ((bx - ax) * (z - az)) / (bz - az);
+        const d = distToSeg(x, z, ax, az, bx, bz);
+        if (x >= lx ? !inMg || d > CELL_M * 1.2 : d > W) continue;
         const t = x >= lx || d <= FULL ? 1 : 1 - (d - FULL) / (W - FULL);
         const y = base + RISE * t * t * (3 - 2 * t);
         if (y > h[id]) { const dy = y - h[id]; h[id] += dy; hr[id] += dy; }

@@ -7,6 +7,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { CLAY, M } from '../lib/config';
 import { BUS_STOP, SEWAGE_GATE } from './campusExtras';
 import { FLOOR_H, getBuildings, MGMT_SIGN } from './buildingGeometry';
+import { MOTO_GUARD } from './CampusGate';
 import { getGrid, groundY } from './grid';
 
 const K = M * 1.6;
@@ -143,4 +144,64 @@ export function MgmtSign() {
   }, []);
   if (!built) return null;
   return <mesh geometry={built.geo} material={built.mat} position={built.pos} rotation={[0, built.yaw, 0]} />;
+}
+
+/**
+ * 桃米警衛室（2026-12-08 使用者附 Google 街景 2024/7）：一層樓白牆小屋、深灰瓦雙坡屋頂、牆腳一圈暗紅磁磚，
+ * 正面一道綠色木格棚架，門口幾階台階，路邊兩塊黃色塑膠路障。
+ */
+export function MotoGuardHouse() {
+  const built = useMemo(() => {
+    const g = getGrid();
+    const y = groundY(g, MOTO_GUARD.x, MOTO_GUARD.z) ?? 0;
+    const K3 = M * 1.5;
+    const groups: Record<string, THREE.BufferGeometry[]> = { white: [], maroon: [], roof: [], green: [], dark: [], yellow: [], grey: [] };
+    const box = (k: string, w: number, h: number, d: number, x: number, yy: number, z: number) => groups[k].push(new THREE.BoxGeometry(w * K3, h * K3, d * K3).translate(x * K3, yy * K3, z * K3));
+    // 局部：x＝沿屋脊（平行道路）、z＝朝路（正面）
+    box('white', 6, 2.8, 4, 0, 1.4 + 0.3, 0);
+    box('maroon', 6.06, 0.75, 4.06, 0, 0.37 + 0.3, 0);
+    box('grey', 7.2, 0.3, 6.5, 0, 0.15, 0.8); // 地坪
+    // 雙坡屋頂（屋脊沿 x）＋山牆三角
+    const W = 3.3, Hr = 1.3, L = 3.6, y0 = 3.1;
+    const roofGeo = new THREE.BufferGeometry();
+    const v = (a: number, b: number, c: number) => [a * K3, b * K3, c * K3];
+    const pos = [
+      ...v(-L, y0, W), ...v(L, y0, W), ...v(L, y0 + Hr, 0), ...v(-L, y0 + Hr, 0),
+      ...v(L, y0, -W), ...v(-L, y0, -W), ...v(-L, y0 + Hr, 0), ...v(L, y0 + Hr, 0),
+    ];
+    roofGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    roofGeo.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7, 0, 2, 1, 0, 3, 2, 4, 6, 5, 4, 7, 6]);
+    roofGeo.computeVertexNormals();
+    groups.roof.push(roofGeo.toNonIndexed());
+    for (const sx of [-3, 3]) {
+      const tri = new THREE.BufferGeometry();
+      tri.setAttribute('position', new THREE.Float32BufferAttribute([...v(sx, y0, 2), ...v(sx, y0, -2), ...v(sx, y0 + Hr * 0.62, 0)], 3));
+      tri.setIndex([0, 1, 2, 0, 2, 1]);
+      tri.computeVertexNormals();
+      groups.white.push(tri.toNonIndexed());
+    }
+    // 門、窗
+    box('dark', 0.9, 2.0, 0.05, -0.6, 1.3, 2.03);
+    box('dark', 1.6, 0.9, 0.05, 1.4, 2.0, 2.03);
+    box('dark', 0.9, 0.6, 0.05, 0, 2.2, -2.03);
+    // 綠色木格棚架（正面往外 2 公尺）
+    for (const sx of [-2.6, 0, 2.6]) box('white', 0.18, 2.6, 0.18, sx, 1.6, 3.8);
+    box('green', 6.2, 0.12, 0.2, 0, 2.95, 3.8);
+    for (let i = 0; i < 9; i++) box('green', 0.12, 0.1, 2.2, -2.8 + i * 0.7, 3.05, 2.9);
+    // 台階
+    for (let k = 0; k < 3; k++) box('grey', 1.6, 0.18, 0.4, -0.6, 0.3 + k * 0.18 - 0.36, 2.5 + (2 - k) * 0.35);
+    // 黃色路障
+    for (const sx of [-1.4, 0.2]) box('yellow', 1.5, 0.9, 0.5, sx, 0.45, 6.6);
+    const colors: Record<string, string> = { white: '#F2EFE8', maroon: '#7E3A45', roof: '#4A4D52', green: '#5E9A78', dark: '#3E4650', yellow: '#F2C230', grey: '#B9B7B2' };
+    const meshes = Object.entries(groups).filter(([, l]) => l.length).map(([k, l]) => ({
+      geo: mergeGeometries(l.map((q) => (q.index ? q.toNonIndexed() : q)).map((q) => { q.deleteAttribute('uv'); return q; }))!,
+      mat: new THREE.MeshStandardMaterial({ color: colors[k], ...CLAY, side: k === 'roof' ? THREE.DoubleSide : THREE.FrontSide }),
+    }));
+    return { pos: [MOTO_GUARD.x * M, y, MOTO_GUARD.z * M] as [number, number, number], meshes };
+  }, []);
+  return (
+    <group position={built.pos} rotation={[0, MOTO_GUARD.yaw, 0]}>
+      {built.meshes.map((m, i) => <mesh key={i} geometry={m.geo} material={m.mat} castShadow receiveShadow />)}
+    </group>
+  );
 }

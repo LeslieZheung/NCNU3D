@@ -95,6 +95,7 @@ export const TECH_LOT_LABELS: Array<{ text: string; at: [number, number] }> = [
   // 2026-12-08 使用者指出：學生餐廳、學生活動中心
   { text: '學生餐廳', at: [-372, 82] },
   { text: '污水處理廠', at: [2, 330] },
+  { text: '桃米警衛室', at: [242, 400] },
   { text: '學生活動中心', at: [-250, 168] },
 ];
 

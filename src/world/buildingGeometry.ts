@@ -461,7 +461,7 @@ function buildBuildings(): BuildingBuild {
       if (m > -Infinity) baseY = Math.max(baseY, m + 0.3);
     }
     // 人文學院：西側（大草原那一側）地面墊高一層（grid.ts），一樓從東側才看得到 → 地基照低的那一側
-    if (name === '人文學院') baseY = Math.min(...ys);
+    if (name === '人文學院' || name === '管理學院') baseY = Math.min(...ys); // 管理學院西側（靠大學路）地面也墊高一層
     const footY = Math.min(...ys) - 0.3;
     const levels = b.levels;
     // 2026-12-08 使用者：教育學院、管理學院、人文學院、圖書館都是五樓，科技一～四館、行政大樓四樓 → 這幾棟照實際樓層，不壓扁
