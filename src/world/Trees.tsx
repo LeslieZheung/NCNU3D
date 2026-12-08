@@ -17,7 +17,7 @@ import { mulberry32, valueNoise } from '../lib/rng';
 import { useStore } from '../state/store';
 import { C, cellOf, getGrid, groundY } from './grid';
 import { giantTreeSpot, ncnuSpot } from './NcnuLetters';
-import { COURT_RECT, courtyardCherries, noTreePolys } from './campusExtras';
+import { COURT_RECT, courtyardCherries, HUM_TREES, noTreePolys } from './campusExtras';
 import { CANOPY, registerTreeGeometry } from './season';
 import { broadTree, cherryTree, pineTree } from './treeGeometry';
 
@@ -147,6 +147,8 @@ function placeTrees(): Record<Species, Placement[]> {
 
   // 管理學院中庭：步道兩旁的草地都是櫻花
   for (const [x, z] of courtyardCherries()) put('cherry', x, z, true);
+  // 人文學院中庭：兩三棵大樹
+  for (const [x, z] of HUM_TREES) put('broad', x, z, true);
 
   // OSM 的「暨大櫻花樹」樹列：每 10 公尺一棵，兩側各一排
   for (const row of campus.treeRows) {

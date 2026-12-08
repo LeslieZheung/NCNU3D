@@ -19,6 +19,7 @@ import { BUILDING_EXAG, FLOOR_M, M, Q_HEIGHT, Q_WIDEN } from '../lib/config';
 import { centroid, offsetPoly, pointInPoly, signedArea, type P2 } from '../lib/geo';
 import { hash2 } from '../lib/rng';
 import { getGrid, groundY } from './grid';
+import { HUM_WINGS } from './campusExtras';
 
 export type MatKey =
   | 'wall:coral' | 'wall:cream' | 'wall:salmon' | 'wall:utility' | 'wall:wood' | 'wall:temple' | 'wall:white'
@@ -413,7 +414,9 @@ function buildBuildings(): BuildingBuild {
     return top;
   };
 
-  campus.buildings.forEach((b, bi) => {
+  // 人文學院拆成四翼、中間留中庭（campusExtras.ts）；地基高度照整棟外框算
+  const BLIST: Array<Building & { full?: P2[] }> = campus.buildings.flatMap((b) => (b.name === '人文學院' ? HUM_WINGS.map((w) => ({ ...b, poly: w, full: b.poly })) : [b]));
+  BLIST.forEach((b, bi) => {
     curB = bi;
     // 原點．暨大行旅：一層樓的ㄈ字形長屋，CampusInn.tsx 照相片另外畫（這裡只留在清單裡給網格整地、不長樹）
     if (b.name === '暨大行旅') { centers.push(0, 0, 0, 0); return; }
@@ -438,7 +441,7 @@ function buildBuildings(): BuildingBuild {
     const small = signedArea(poly) < 6;
     poly = fillet(poly, small ? 0.16 : 0.32, small ? 3 : 4);
 
-    const ys = b.poly.map(([x, z]) => groundY(g, x, z) ?? 0);
+    const ys = (b.full ?? b.poly).map(([x, z]) => groundY(g, x, z) ?? 0);
     let baseY = ys.reduce((s, y) => s + y, 0) / ys.length;
     // 圖資大樓坐在高台上（街景：大學路往上一大片寬階梯才到門廊）。地形資料太粗，門前地面反而比樓高，
     // 所以把整棟抬到「門前到馬路之間最高的地面」再高 0.3（勒腳一路補到地面，看起來就是一座基座）
@@ -464,7 +467,7 @@ function buildBuildings(): BuildingBuild {
     const wall: MatKey = isLib ? 'wall:stone' : isGrad || isSAC ? 'wall:white' : isAdmin ? 'wall:coral' : WALL[b.style];
     const isDorm = b.style === 'band' || isGrad;
     const lineKey: MatKey = isGrad || isLib ? 'band:grey' : isDorm ? 'band:coral' : 'trim';
-    const roofTone = isAdmin ? 2 : isGrad ? 1 : 0;
+    const roofTone = isAdmin || name === '人文學院' ? 2 : isGrad ? 1 : 0;
 
     // 圖資大樓正面兩翼：OSM 兩翼長度不一樣（北翼約 25.6、南翼約 19.6 公尺），各自照長度切開間會變成左三右二
     // （2026-12-08 使用者：「圖書館窗戶不對稱 左三右二 修改成一樣數量」）→ 門廊兩側朝外的牆，開間數一律取兩翼平均

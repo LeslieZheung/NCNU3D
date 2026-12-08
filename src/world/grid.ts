@@ -10,6 +10,7 @@ import { BASE_ELEV, BUILDING_EXAG, CELL, CELL_M, FLOOR_M, M, Q_WIDEN, RIM_M, TER
 import { bbox, centroid, distToSeg, pointInPoly, type P2 } from '../lib/geo';
 import elevGate21 from '../data/elevGate21.json';
 import { GATE21_PENINSULAS, GATE21_ROADS } from './spotsGate21';
+import { HUM_COURT } from './campusExtras';
 import { BALL_CLEARING, BALLFIELD, LIB_CAR_LOT, LIB_MOTO_LOT, LIB_PLAZA_N, OUTDOOR, RESERVE_POLY, SEISMIC_POLY, STAR_PLAZA, stadium, TRACK, TRI_POLY } from './spotsHidden';
 
 /** 勵學坡兩側的學院大門（OSM 公尺；f＝門面朝外的方向，朝勵學坡）。CampusArt.tsx 畫門，這裡鋪步道 */
@@ -141,6 +142,8 @@ export const OUTLINE = chaikin(campus.boundary, 3);
     ...GATE21_PENINSULAS,
   );
   campus.roads.push(...GATE21_ROADS);
+  // 綜合教學大樓與教育學院之間的通道：整條鋪白色瓷磚、不種樹（2026-12-08 使用者）
+  campus.areas.push({ kind: 'plaza', name: '綜合教學大樓與教育學院之間通道', poly: [[-10.6, -146], [2.6, -138], [4, -120], [0.6, -88], [-13.8, -90], [-13.6, -115.6]] });
   // 污水處理廠（2026-12-08 使用者）：旁邊那塊米色鋪面拿掉；從機車道接一條小路到房子前，路口有閘門（BusStop.tsx 的 SewageGate）
   campus.areas = campus.areas.filter((a) => a.name !== '汙水處理廠');
   {
@@ -493,6 +496,8 @@ function buildGrid(): Grid {
     const mean = cells.reduce((s, id) => s + hm[id], 0) / cells.length;
     for (const id of cells) { hm[id] = mean; cover[id] = C.Building; }
   }
+  // 人文學院中間是中庭（campusExtras.ts 的 HUM_COURT）：地面照整平後的高度，但算草地（可以種樹）
+  for (const id of cellsIn(HUM_COURT)) if (cover[id] === C.Building) cover[id] = C.Lawn;
 
   // 6. 平滑兩次（黏土感：沒有梯田台階）
   const blur = (src: Float32Array, passes: number) => {

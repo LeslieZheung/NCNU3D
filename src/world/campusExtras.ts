@@ -134,3 +134,19 @@ export const SUN_POND: P2 = [-305, -268];
 
 /** 污水處理廠聯絡道上的閘門（公尺）；yaw＝閘門橫跨的方向垂直於道路 */
 export const SEWAGE_GATE = { x: 6, z: 292, dir: [-0.163, 0.987] as P2 };
+
+/**
+ * 人文學院（2026-12-08 使用者附空拍：中間是空的中庭、種兩三棵樹；四周屋簷都是斜的屋瓦）：
+ * 把 OSM 一整塊的外框拆成四翼（北、南全寬，東、西夾在中間），中間留中庭。
+ */
+const HA: P2 = [-8.6, -29.4], HB: P2 = [75.7, -17.2], HC: P2 = [67.2, 49.8], HD: P2 = [-15.9, 40];
+const HQ = (s2: number, t: number): P2 => [
+  (1 - t) * ((1 - s2) * HA[0] + s2 * HB[0]) + t * ((1 - s2) * HD[0] + s2 * HC[0]),
+  (1 - t) * ((1 - s2) * HA[1] + s2 * HB[1]) + t * ((1 - s2) * HD[1] + s2 * HC[1]),
+];
+const HW = 0.27;
+const hq = (s0: number, s1: number, t0: number, t1: number): P2[] => [HQ(s0, t0), HQ(s1, t0), HQ(s1, t1), HQ(s0, t1)];
+export const HUM_WINGS: P2[][] = [hq(0, 1, 0, HW), hq(0, 1, 1 - HW, 1), hq(0, HW, HW, 1 - HW), hq(1 - HW, 1, HW, 1 - HW)];
+/** 中庭（比四翼內緣再縮 2 公尺） */
+export const HUM_COURT: P2[] = hq(HW + 0.03, 1 - HW - 0.03, HW + 0.03, 1 - HW - 0.03);
+export const HUM_TREES: P2[] = [HQ(0.42, 0.42), HQ(0.6, 0.5), HQ(0.47, 0.62)];
