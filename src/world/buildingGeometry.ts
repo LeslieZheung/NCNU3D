@@ -68,6 +68,17 @@ const WALL: Record<Building['style'], MatKey> = {
   brick: 'wall:coral', stone: 'wall:coral', gym: 'wall:coral', salmon: 'wall:salmon', band: 'wall:cream',
   cream: 'wall:cream', utility: 'wall:utility', wood: 'wall:wood', temple: 'wall:temple',
 };
+/** 用半平面 d(q) ≥ 0 切多邊形 */
+function clipPoly(src: P2[], d: (q: P2) => number): P2[] {
+  const out: P2[] = [];
+  for (let i = 0; i < src.length; i++) {
+    const P0 = src[i], P1 = src[(i + 1) % src.length];
+    const d0 = d(P0), d1 = d(P1);
+    if (d0 >= 0) out.push(P0);
+    if ((d0 >= 0) !== (d1 >= 0)) { const t = d0 / (d0 - d1); out.push([P0[0] + (P1[0] - P0[0]) * t, P0[1] + (P1[1] - P0[1]) * t]); }
+  }
+  return out;
+}
 const NO_WINDOWS = new Set<Building['style']>(['temple', 'utility']);
 
 export const FLOOR_H = FLOOR_M * M * BUILDING_EXAG;
@@ -437,6 +448,10 @@ function buildBuildings(): BuildingBuild {
     const isMgmt = name === '管理學院';
     const isGym = name === '體育健康中心';
     const isSAC = name === '學生活動中心';
+    // 空拍（2026-12-08 使用者附 YouTube 空拍截圖）：科技一～四館是灰色金屬屋頂鋪滿太陽能板、翼端有方形樓梯塔；
+    // 教育學院、綜合教學大樓是白牆＋紅磚、平屋頂上一道道階梯狀的白色馬頭牆，屋頂也有太陽能板
+    const isTech = /^科技[一二三四]館$/.test(name);
+    const isEduGroup = isEdu || name === '綜合教學大樓';
     const widen = Q_WIDEN[name] ?? 1;
     const [wcx, wcz] = centroid(poly);
     /** OSM 公尺座標 → 這棟（加寬後）的場景座標 */
@@ -445,7 +460,11 @@ function buildBuildings(): BuildingBuild {
     poly = simplify(poly, 0.12);
     if (poly.length < 3) { centers.push(0, 0, 0, 0); return; }
     const small = signedArea(poly) < 6;
+    const rawPoly = poly; // 倒圓角之前（找凸角用：倒圓角會把角切成很多小段）
     poly = fillet(poly, small ? 0.16 : 0.32, small ? 3 : 4);
+    // 教育學院北端那個圓頭其實是一棟獨立的兩層樓紅磚圓筒（空拍），主體只蓋到圓筒前面
+    const DRUM = { c: tf(13.7, -128.5), r: 10.4 * M * widen };
+    if (isEdu) poly = clipPoly(poly, (q) => q[1] - tf(0, -118.8)[1]);
 
     const ys = (b.full ?? b.poly).map(([x, z]) => groundY(g, x, z) ?? 0);
     let baseY = ys.reduce((s, y) => s + y, 0) / ys.length;
@@ -470,7 +489,7 @@ function buildBuildings(): BuildingBuild {
     const H = floors * FLOOR_H;
     const wallTop = baseY + H;
     // 行政大樓兩翼：街景（2026 年 10 月）是跟其他學院一樣的紅磚、頂樓一圈灰白；學生活動中心：上層白色、一樓紅磚
-    const wall: MatKey = isLib ? 'wall:stone' : isGrad || isSAC ? 'wall:white' : isAdmin ? 'wall:coral' : WALL[b.style];
+    const wall: MatKey = isLib ? 'wall:stone' : isGrad || isSAC || isEduGroup ? 'wall:white' : isAdmin ? 'wall:coral' : WALL[b.style];
     const isDorm = b.style === 'band' || isGrad;
     const lineKey: MatKey = isGrad || isLib ? 'band:grey' : isDorm ? 'band:coral' : 'trim';
     const roofTone = isAdmin || name === '人文學院' ? 2 : isGrad ? 1 : 0;
@@ -1132,6 +1151,109 @@ function buildBuildings(): BuildingBuild {
       for (let j = 1; j < NR; j++) { const y = y0 + ((y1 - y0) * j) / NR; tube(frame, P(-HW, OUT + 0.008, y), P(HW, OUT + 0.008, y), 0.008, 0.008, 4); }
     }
 
+    /** 多邊形每個頂點：是不是凸角、兩側邊長 */
+    function corners(p: P2[]) {
+      const sg = Math.sign(signedArea(p));
+      return p.map((v, i) => {
+        const a = p[(i + p.length - 1) % p.length], c = p[(i + 1) % p.length];
+        const cr = (v[0] - a[0]) * (c[1] - v[1]) - (v[1] - a[1]) * (c[0] - v[0]);
+        return { v, a, c, convex: cr * sg > 0, la: Math.hypot(v[0] - a[0], v[1] - a[1]), lc: Math.hypot(c[0] - v[0], c[1] - v[1]) };
+      });
+    }
+
+    /** 科技一～四館：淺灰金屬屋頂＋整片太陽能板；每一翼的端頭兩角是凸出屋頂的方形樓梯塔（紅磚、白色壓頂） */
+    function techRoof() {
+      const y = wallTop + 0.06;
+      capPoly(A('roof:metal'), offsetPoly(poly, 0.03), y);
+      solarRoof(offsetPoly(poly, -0.08), y + 0.03);
+      let t = y + 0.1;
+      for (const k of corners(rawPoly)) {
+        if (!k.convex || Math.min(k.la, k.lc) > 2.4 || Math.min(k.la, k.lc) < 0.6) continue;
+        const ux = (k.c[0] - k.v[0]) / k.lc, uz = (k.c[1] - k.v[1]) / k.lc;
+        const bx = (k.a[0] - k.v[0]) / k.la, bz = (k.a[1] - k.v[1]) / k.la;
+        const S = 0.26;
+        const cx = k.v[0] + (ux + bx) * S, cz = k.v[1] + (uz + bz) * S;
+        const r = rectAt(cx, cz, [ux, uz], [-uz, ux], S + 0.02, S + 0.02);
+        block(A(wall), r, wallTop - 0.1, wallTop + 0.5, 0.02);
+        block(A('trim'), offsetPoly(r, 0.04), wallTop + 0.5, wallTop + 0.6, 0.03);
+        t = Math.max(t, wallTop + 0.6);
+      }
+      return t;
+    }
+
+    /** 階梯狀的白色馬頭牆（灰瓦壓頂）：每一翼的端牆（邊長 0.9～2.8）從 y 往上一階一階疊 */
+    function mahouWalls(y: number, steps: number[]) {
+      let t = y + 0.1;
+      for (let e = 0; e < poly.length; e++) {
+        const [ax, az] = poly[e], [bx, bz] = poly[(e + 1) % poly.length];
+        const L = Math.hypot(bx - ax, bz - az);
+        if (L < 0.9 || L > 2.8) continue;
+        const ux = (bx - ax) / L, uz = (bz - az) / L;
+        const nx = uz, nz = -ux; // 朝外
+        for (let i = 0; i < steps.length; i++) {
+          const t0 = (i / steps.length) * L, t1 = ((i + 1) / steps.length) * L, h = steps[i];
+          const cx = ax + ux * (t0 + t1) / 2 - nx * 0.06, cz = az + uz * (t0 + t1) / 2 - nz * 0.06;
+          const r = rectAt(cx, cz, [ux, uz], [nx, nz], (t1 - t0) / 2 + 0.005, 0.06);
+          block(A('wall:white'), r, y - 0.05, y + h, 0.01);
+          block(A('roof:slate'), offsetPoly(r, 0.035), y + h, y + h + 0.05, 0.015);
+          t = Math.max(t, y + h + 0.05);
+        }
+      }
+      return t;
+    }
+
+    /** 圖資大樓屋頂（空拍）：四周凸角一座座方形小塔（四面開口、平頂），屋頂中間一群白色衛星天線 */
+    function libraryRoof() {
+      const y = wallTop + 0.03;
+      let t = y;
+      const stone = A('wall:stone');
+      for (const k of corners(rawPoly)) {
+        if (!k.convex || Math.min(k.la, k.lc) < 0.5) continue;
+        const ux = (k.c[0] - k.v[0]) / k.lc, uz = (k.c[1] - k.v[1]) / k.lc;
+        const bx = (k.a[0] - k.v[0]) / k.la, bz = (k.a[1] - k.v[1]) / k.la;
+        const S = 0.22, H = 0.55;
+        const cx = k.v[0] + (ux + bx) * (S + 0.05), cz = k.v[1] + (uz + bz) * (S + 0.05);
+        const uu: P2 = [ux, uz], nn: P2 = [-uz, ux];
+        // 四根角柱＋平頂（中間空的，看起來像開口的小亭）
+        for (const [sa, sb] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+          block(stone, rectAt(cx + (ux * sa + nn[0] * sb) * (S - 0.05), cz + (uz * sa + nn[1] * sb) * (S - 0.05), uu, nn, 0.05, 0.05), y - 0.05, y + H, 0.01);
+        }
+        block(stone, rectAt(cx, cz, uu, nn, S + 0.03, S + 0.03), y + H, y + H + 0.08, 0.02);
+        t = Math.max(t, y + H + 0.08);
+      }
+      const [cx, cz] = centroid(poly);
+      const dish = A('wall:white');
+      for (let i = 0; i < 7; i++) {
+        const x = cx + ((i % 4) - 1.5) * 0.32, z = cz + (Math.floor(i / 4) - 0.5) * 0.36 - 0.3;
+        if (!pointInPoly(x, z, offsetPoly(poly, -0.4))) continue;
+        tube(dish, [x, y, z], [x, y + 0.08, z], 0.015, 0.015, 5);
+        tube(dish, [x, y + 0.08, z], [x + 0.02, y + 0.16, z - 0.04], 0.03, 0.12, 12);
+      }
+      return t;
+    }
+
+    /**
+     * 教育學院、綜合教學大樓：下面兩層紅磚、上面白牆；平屋頂鋪太陽能板；每一翼的端牆是一道階梯狀的白色馬頭牆（灰瓦壓頂）。
+     * 教育學院另外在北端加一座兩層樓的紅磚圓筒（平屋頂、白色簷口）。
+     */
+    function eduRoof() {
+      sweep(A('wall:coral'), poly, [[0.003, baseY + 0.22, 1, 0], [0.003, baseY + 2 * FLOOR_H - 0.03, 1, 0]]);
+      const y = wallTop + 0.03;
+      solarRoof(offsetPoly(poly, -0.15), y + 0.03);
+      const t = mahouWalls(y, [0.2, 0.36, 0.52, 0.36, 0.2]);
+      if (isEdu) {
+        const N = 32, ring: P2[] = [];
+        for (let i = 0; i < N; i++) { const a = (i / N) * Math.PI * 2; ring.push([DRUM.c[0] + Math.cos(a) * DRUM.r, DRUM.c[1] + Math.sin(a) * DRUM.r]); }
+        if (signedArea(ring) < 0) ring.reverse();
+        const dTop = baseY + 2 * FLOOR_H + 0.2;
+        sweep(A('trim'), ring, [[0.05, footY, 1, 0], [0.05, baseY + 0.15, 1, 0], [0, baseY + 0.2, 0.2, 1]]);
+        sweep(A('wall:coral'), ring, [[0, baseY + 0.2, 1, 0], [0, dTop, 1, 0]]);
+        sweep(A('trim'), ring, [[0, dTop, 1, -0.2], [0.06, dTop + 0.04, 1, 0], [0.04, dTop + 0.1, 0.5, 1], [-0.12, dTop + 0.1, 0, 1]]);
+        capPoly(A('roof:slate'), offsetPoly(ring, -0.1), dTop + 0.04);
+      }
+      return t;
+    }
+
     /**
      * 體育健康中心的大弧形金屬屋頂（空拍：主館是一片往兩端彎下來的淺灰金屬屋頂，上面一條條太陽能板，端部一道白色弧形簷）。
      * rect：主館範圍（OSM 公尺 x0..x1、z0..z1）；弧線跨長邊。
@@ -1165,26 +1287,24 @@ function buildBuildings(): BuildingBuild {
           tri(A(wall), [pt(t1, s * 0.99, -0.05), [pt(t1, s * 0.99)[0], y0, pt(t1, s * 0.99)[2]], [pt(t0, s * 0.99)[0], y0, pt(t0, s * 0.99)[2]]], false, [v[0] * s, 0, v[1] * s]);
         }
       }
-      // 屋面上兩條太陽能板帶
-      const pv = A('pv');
-      for (const band of [-0.55, 0.25]) for (let i = 0; i < 6; i++) {
-        const t0 = band + i * 0.05, t1 = t0 + 0.045;
-        for (let k = -4; k < 4; k++) {
-          const s0 = (k + 0.08) / 4.2, s1 = (k + 0.92) / 4.2;
-          plate(pv, [pt(t0, s0, 0.03), pt(t1, s0, 0.03), pt(t1, s1, 0.03), pt(t0, s1, 0.03)], 0.02);
-        }
-      }
+      // 空拍：主館屋頂是素面的淺灰金屬板（沒有太陽能板）
       return y0 + rise + 0.05;
     }
 
     // 圖資大樓、管理學院、體育健康中心、學生活動中心是平屋頂（行政大樓兩翼是灰藍瓦屋頂，照使用者附的正面照片）（街景、空拍）；其他照 OSM
-    if (!isLib && !isMgmt && !isGym && !isSAC && (b.roof === 'hip' || b.roof === 'gable')) top = tiledRoof(poly, top, b.style === 'gym' ? 5 : small ? 3 : 4, 0.15, roofTone, bi);
+    if (!isLib && !isMgmt && !isGym && !isSAC && !isTech && !isEduGroup && (b.roof === 'hip' || b.roof === 'gable')) top = tiledRoof(poly, top, b.style === 'gym' ? 5 : small ? 3 : 4, 0.15, roofTone, bi);
     else if (b.style !== 'utility') {
       // 平屋頂：奶油白女兒牆（圓頂）
       const inner = offsetPoly(poly, 0.06);
       sweep(A('trim'), inner, [[0, top, 1, 0], [0, top + 0.12, 1, 0], [-0.03, top + 0.16, 0.4, 1], [-0.07, top + 0.12, -1, 0.3]]);
       top += 0.16;
     }
+    if (isTech) top = Math.max(top, techRoof());
+    if (isEduGroup) top = Math.max(top, eduRoof());
+    // 空拍：人文學院灰瓦斜屋頂的兩端也是一道道白色馬頭牆
+    if (name === '人文學院') top = Math.max(top, mahouWalls(wallTop - 0.05, [0.55, 0.8, 1.05, 0.8, 0.55]));
+    if (isLib) top = Math.max(top, libraryRoof());
+    if (isSAC) capPoly(A('brick:paving'), offsetPoly(poly, 0.065), wallTop + 0.05); // 空拍：屋頂是一大片紅褐色地磚的露台
 
     // 窗戶、陽台
     if (!NO_WINDOWS.has(b.style)) {

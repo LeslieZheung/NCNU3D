@@ -302,6 +302,8 @@ export const OUTLINE = chaikin(campus.boundary, 3);
     campus.treeRows.push({ species: 'broadleaf', name: nm, off: 1.6, step: 6, pts: [[x0, z1], [x0, z0], [x1, z0], [x1, z1]] });
   }
   // 管理學院四周都是樹（2026-12-08 使用者）：外面繞一圈
+  // 勵學坡兩側一路密密排著兩道高高的柏樹（空拍 2026-12-08）：圖書館前路口 → 大草原東端
+  campus.treeRows.push({ species: 'cypress', name: '勵學坡柏樹', off: 8.5, step: 3.2, pts: [[-268, -85.5], [-215, -82.5], [-141.5, -74], [-97, -67.6], [-60, -63]] });
   campus.treeRows.push({ species: 'broadleaf', name: '管理學院周圍的樹', off: 2.5, step: 7, pts: [[-235, -210], [-99, -210], [-99, -103], [-235, -103], [-235, -210]] });
   // 暨大原住民保留地：一片整平的草地（IndigenousReserve.tsx）
   campus.areas.push({ kind: 'lawn', name: '原住民保留地', flat: true, poly: RESERVE_POLY });

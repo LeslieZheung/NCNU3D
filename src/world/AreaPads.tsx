@@ -20,7 +20,7 @@ const PAD: Record<PadKind, { color: string; tiles: boolean }> = {
   plaza: { color: '#F2EFE9', tiles: true },
   paved: { color: '#EEE7DC', tiles: true },
   parking: { color: '#F1F0EC', tiles: false },
-  court: { color: '#86CDB8', tiles: false },
+  court: { color: '#B0584A', tiles: false },
   track: { color: '#E8866F', tiles: false },
   infield: { color: '#86C25E', tiles: false }, // 跑道中間的草地（疊在跑道上）
   lines: { color: '#8E929A', tiles: false }, // 停車格線

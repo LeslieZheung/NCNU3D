@@ -46,7 +46,7 @@ export interface Peninsula {
   poly?: P2[];
 }
 /** off＝離路中心幾公尺（兩側各一排，預設 4）、step＝每幾公尺一棵（預設 10） */
-export interface TreeRow { species: 'cherry' | 'broadleaf'; name: string; pts: P2[]; off?: number; step?: number }
+export interface TreeRow { species: 'cherry' | 'broadleaf' | 'cypress'; name: string; pts: P2[]; off?: number; step?: number }
 export interface Poi { kind: 'fountain' | 'artwork'; name: string; x: number; z: number }
 export interface Label { text: string; at: P2; dy: number }
 

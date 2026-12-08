@@ -2,6 +2,7 @@
 // 靠戶外中心有高低差，需要有樓梯走下來以及斜坡」）。
 //  - 每塊 OSM 球場（4 點的矩形）裡照實際尺寸排幾面球場：上色的場地＋白線＋籃框／球網，外圍一圈綠色圍網
 //  - 東側（往機車道、戶外探索教育中心）是長草、種樹的坡，一座樓梯、一條斜坡往下走到路邊；北端靠體育館是機車騎上去的水泥斜坡
+// 空拍（2026-12-08）：籃球、排球場是綠色場地、外圍紅褐色；羽球場是藍色
 // AreaPads 畫的淺藍底留著當外圍；這裡算同一個高度（top），場地和線疊在上面。
 
 import { useMemo } from 'react';
@@ -16,9 +17,9 @@ import { MOTO_RAMP, stadium, TRACK } from './spotsHidden';
 const K = M * 1.6;
 type Sport = 'basketball' | 'volleyball' | 'badminton';
 const SPEC: Record<Sport, { cl: number; cw: number; gap: number; color: string }> = {
-  basketball: { cl: 28, cw: 15, gap: 3, color: '#3F78B5' },
-  volleyball: { cl: 18, cw: 9, gap: 5, color: '#D9773F' },
-  badminton: { cl: 13.4, cw: 6.1, gap: 2.4, color: '#3F8F5A' },
+  basketball: { cl: 28, cw: 15, gap: 3, color: '#3E7C63' },
+  volleyball: { cl: 18, cw: 9, gap: 5, color: '#3E7C63' },
+  badminton: { cl: 13.4, cw: 6.1, gap: 2.4, color: '#3E86C8' },
 };
 
 /** 東側坡面上的樓梯、斜坡（OSM 公尺；坡面是草皮＋樹，沒有擋土牆）：牆沿球場群東緣；樓梯在籃球場東邊正中往東下、斜坡在南段沿牆往南下 */
@@ -243,7 +244,7 @@ function build() {
   }
 
   const colors: Record<(typeof keys)[number], string> = {
-    line: '#FFFFFF', basketball: '#3F78B5', volleyball: '#D9773F', badminton: '#3F8F5A', key: '#C9553F', post: '#3B4A5A', board: '#F4F4F2', rim: '#E8742E',
+    line: '#FFFFFF', basketball: '#3E7C63', volleyball: '#3E7C63', badminton: '#3E86C8', key: '#B5503F', post: '#3B4A5A', board: '#F4F4F2', rim: '#E8742E',
     net: '#2C3B33', fence: '#3E6B4C', wall: '#B8B4AC', step: '#D3CFC7', rail: '#6F7B86',
   };
   return keys.map((k) => ({ k, geo: A[k].geometry(), color: colors[k] }));

@@ -166,7 +166,7 @@ function placeTrees(): Record<Species, Placement[]> {
       const off = row.off ?? 4, step = row.step ?? 10;
       for (let d = 0; d < L; d += step) {
         const t = d / L;
-        for (const side of [-off, off]) put(row.species === 'cherry' ? 'cherry' : 'broad', ax + (bx - ax) * t + nx * side, az + (bz - az) * t + nz * side, true);
+        for (const side of [-off, off]) put(row.species === 'cherry' ? 'cherry' : row.species === 'cypress' ? 'pine' : 'broad', ax + (bx - ax) * t + nx * side, az + (bz - az) * t + nz * side, true);
       }
     }
   }
