@@ -82,7 +82,9 @@ function buildRoads(): THREE.BufferGeometry {
           triUp(v0, v1, v2); triUp(v1, v3, v2);
         }
       }
-      // 兩端圓頭
+      // 兩端圓頭（2026-12-08 使用者回報校門口、路口「破圖」：圓頭的頂點 v 全是 0.5，著色器把整個圓頭當成中線虛線塗成白色
+      // → 圓頭一律用「無虛線」樣式，路緣暗邊照實際橫向位置給 v）
+      const capStyle = style === 0 ? 2 : style === 1 ? 2 : style;
       for (const end of [0, P.length - 1]) {
         const [x, y, z] = P[end];
         const o = P[end === 0 ? 1 : P.length - 2];
@@ -90,14 +92,14 @@ function buildRoads(): THREE.BufferGeometry {
         const dl = Math.hypot(dx, dz) || 1;
         dx /= dl; dz /= dl;
         const n = normalAt(x, z);
-        const c0 = add(x * M, y, z * M, n, color, end === 0 ? 0 : u, 0.5, style === 1 ? 2 : style);
+        const c0 = add(x * M, y, z * M, n, color, end === 0 ? 0 : u, 0.5, capStyle);
         const SEG = 6;
         let prev = -1;
         for (let s = 0; s <= SEG; s++) {
           const ang = -Math.PI / 2 + (s / SEG) * Math.PI;
           // 以行進方向 (dx,dz) 為中心的半圓
           const cx = Math.cos(ang) * dx - Math.sin(ang) * dz, cz = Math.sin(ang) * dx + Math.cos(ang) * dz;
-          const v = add((x + cx * (w / 2)) * M, y, (z + cz * (w / 2)) * M, n, color, end === 0 ? 0 : u, 0.5, style === 1 ? 2 : style);
+          const v = add((x + cx * (w / 2)) * M, y, (z + cz * (w / 2)) * M, n, color, end === 0 ? 0 : u, 0.5 - 0.5 * Math.sin(ang) * (end === 0 ? -1 : 1), capStyle);
           if (prev >= 0) triUp(c0, prev, v);
           prev = v;
         }
