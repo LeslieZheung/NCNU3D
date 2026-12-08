@@ -6,7 +6,9 @@
 //  - 地表高度不再量化成一層一層，而是真實高程模糊兩次後的平滑曲面；島緣往下捲成大圓角（RIM_M）
 
 import { campus, type Area } from '../data/types';
-import { CAFE_COURT } from './campusExtras';
+import { CAFE_COURT, DORM_YARDS } from './campusExtras';
+/** 中庭判定：圍牆內縮 1.5 公尺以內也算（步道停在牆外） */
+const offsetYard = (y: Array<[number, number]>, _q: [number, number]) => y;
 import { BASE_ELEV, BUILDING_EXAG, CELL, CELL_M, FLOOR_M, M, Q_WIDEN, RIM_M, TERRAIN_EXAG } from '../lib/config';
 import { bbox, centroid, distToSeg, pointInPoly, type P2 } from '../lib/geo';
 import elevGate21 from '../data/elevGate21.json';
@@ -157,6 +159,27 @@ export const OUTLINE = chaikin(campus.boundary, 3);
   campus.roads = campus.roads.filter((r) => !(r.kind === 'foot' && r.pts.some((q) => Math.abs(q[0] - 322) < 1 && Math.abs(q[1] - 372) < 1)));
   campus.roads.push({ kind: 'service', name: '污水處理廠聯絡道', w: 5, pts: [[14, 245], [9, 270], [4, 304]] });
   // 咖啡園西側往北那條服務道路：再往北是校外（2026-12-08 使用者：路到一半截掉），只留到咖啡園北端
+  // 宿舍中庭只有草皮（2026-12-08 使用者）：步道進到中庭裡的那一段拿掉，只留圍牆外面的部分
+  {
+    const out: typeof campus.roads = [];
+    for (const r of campus.roads) {
+      if (r.kind !== 'foot' || !DORM_YARDS.some((d) => r.pts.some(([x, z]) => pointInPoly(x, z, d.yard)) || r.pts.some((p, i) => i > 0 && DORM_YARDS.some((d) => pointInPoly((p[0] + r.pts[i - 1][0]) / 2, (p[1] + r.pts[i - 1][1]) / 2, d.yard))))) { out.push(r); continue; }
+      const dense: P2[] = [];
+      for (let i = 1; i < r.pts.length; i++) {
+        const [ax, az] = r.pts[i - 1], [bx, bz] = r.pts[i];
+        const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 1.5));
+        for (let k = 0; k < n; k++) dense.push([ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n]);
+      }
+      dense.push(r.pts[r.pts.length - 1]);
+      let cur: P2[] = [];
+      const inYard = (q: P2) => DORM_YARDS.some((d) => pointInPoly(q[0], q[1], offsetYard(d.yard, q)));
+      for (const q of dense) {
+        if (inYard(q)) { if (cur.length > 1) out.push({ ...r, pts: cur }); cur = []; } else cur.push(q);
+      }
+      if (cur.length > 1) out.push({ ...r, pts: cur });
+    }
+    campus.roads = out;
+  }
   for (const r of campus.roads) {
     const i = r.pts.findIndex((q) => Math.abs(q[0] + 574) < 1.5 && Math.abs(q[1] + 499) < 1.5);
     if (i > 0 && r.pts.some((q) => Math.abs(q[0] + 614) < 1.5 && Math.abs(q[1] + 559) < 1.5)) r.pts = r.pts.slice(0, i + 1);

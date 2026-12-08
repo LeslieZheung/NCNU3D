@@ -281,38 +281,59 @@ function build() {
     }
   }
 
-  // ── 宿舍中庭開口：紅磚圍牆＋紅磚門柱、綠瓦門頂、黑色鐵門 ──
+  // ── 宿舍中庭開口：紅磚圍牆（一道連續的牆、順著地形）＋紅磚門柱、綠瓦門頂、黑色鐵門 ──
   for (const d of DORM_YARDS) for (const [[ax, az], [bx, bz]] of d.walls) {
     const L = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / L, uz = (bz - az) / L, nx = -uz, nz = ux;
     const at = (t: number, off = 0): [number, number] => [ax + ux * t + nx * off, az + uz * t + nz * off];
-    const H = 0.22, G = 2.6; // 牆高、門半寬（公尺）
-    const NSEG = Math.ceil(L / 2);
-    for (let k = 0; k < NSEG; k++) {
-      const t0 = (k * L) / NSEG, t1 = ((k + 1) * L) / NSEG, tm = (t0 + t1) / 2;
-      if (Math.abs(tm - L / 2) < G + 0.6) continue;
-      const [cx2, cz2] = at(tm), y0 = gy(cx2, cz2);
-      // 照片：紅磚段和灰色水泥板段交錯
-      block(k % 3 === 1 ? A.cap : A.brick, rectAt(cx2 * M, cz2 * M, [ux, uz], [nx, nz], ((t1 - t0) / 2) * M + 0.002, 0.025), y0 - 0.1, y0 + H, 0.005);
-      block(A.cap, rectAt(cx2 * M, cz2 * M, [ux, uz], [nx, nz], ((t1 - t0) / 2) * M + 0.004, 0.035), y0 + H, y0 + H + 0.02, 0.005);
-    }
+    const H = FLOOR_H * 0.55, T = 0.35, G = 2.2; // 牆高（場景）、半厚、門半寬（公尺）
+    const run = (t0: number, t1: number) => {
+      const n = Math.max(1, Math.ceil((t1 - t0) / 1));
+      const pts = Array.from({ length: n + 1 }, (_, k) => { const t = t0 + ((t1 - t0) * k) / n; const [x, z] = at(t); return { t, x, z, y: gy(x, z) }; });
+      for (let k = 0; k < n; k++) {
+        const a = pts[k], b = pts[k + 1];
+        for (const sd of [-1, 1]) {
+          const o = sd * T;
+          const v = (q: typeof a, y: number): V3 => [(q.x + nx * o) * M, y, (q.z + nz * o) * M];
+          const nn: V3 = [nx * sd, 0, nz * sd];
+          quad(A.brick, sd > 0 ? [v(a, a.y - 0.12), v(b, b.y - 0.12), v(b, b.y + H), v(a, a.y + H)] : [v(b, b.y - 0.12), v(a, a.y - 0.12), v(a, a.y + H), v(b, b.y + H)], nn);
+          // 照片：牆面上一塊塊灰色水泥板
+          if (Math.floor(a.t / 3) % 3 === 1) {
+            const o2 = sd * (T + 0.03);
+            const w = (q: typeof a, y: number): V3 => [(q.x + nx * o2) * M, y, (q.z + nz * o2) * M];
+            quad(A.cap, sd > 0 ? [w(a, a.y + 0.04), w(b, b.y + 0.04), w(b, b.y + H - 0.05), w(a, a.y + H - 0.05)] : [w(b, b.y + 0.04), w(a, a.y + 0.04), w(a, a.y + H - 0.05), w(b, b.y + H - 0.05)], nn);
+          }
+        }
+        // 壓頂
+        const c = (q: typeof a, o: number): V3 => [(q.x + nx * o) * M, q.y + H + 0.02, (q.z + nz * o) * M];
+        quad(A.cap, [c(a, -T - 0.1), c(b, -T - 0.1), c(b, T + 0.1), c(a, T + 0.1)], [0, 1, 0]);
+      }
+      // 兩端封口
+      for (const q of [pts[0], pts[n]]) {
+        const sg = q === pts[0] ? -1 : 1;
+        const v = (o: number, y: number): V3 => [(q.x + nx * o) * M, y, (q.z + nz * o) * M];
+        quad(A.brick, [v(-T, q.y - 0.12), v(T, q.y - 0.12), v(T, q.y + H), v(-T, q.y + H)], [ux * sg, 0, uz * sg]);
+      }
+    };
+    run(0, L / 2 - G - 0.8);
+    run(L / 2 + G + 0.8, L);
     const [gx, gz] = at(L / 2), yg = gy(gx, gz);
+    const PH = FLOOR_H * 1.15, GH = FLOOR_H * 0.75;
     for (const sd of [-1, 1]) {
       const [px, pz] = at(L / 2 + sd * (G + 0.4));
-      block(A.brick, rectAt(px * M, pz * M, [ux, uz], [nx, nz], 0.05, 0.05), yg - 0.1, yg + 0.42, 0.01);
-      block(A.cap, rectAt(px * M, pz * M, [ux, uz], [nx, nz], 0.06, 0.06), yg + 0.42, yg + 0.45, 0.01);
+      block(A.brick, rectAt(px * M, pz * M, [ux, uz], [nx, nz], 0.07, 0.07), yg - 0.12, yg + PH, 0.01);
+      block(A.cap, rectAt(px * M, pz * M, [ux, uz], [nx, nz], 0.085, 0.085), yg + PH, yg + PH + 0.04, 0.01);
     }
-    // 綠瓦雙坡門頂
+    // 綠瓦雙坡門頂（門楣在門柱頂下方）
     const Q = (t: number, o: number, y: number): V3 => { const [x, z] = at(L / 2 + t, o); return [x * M, y, z * M]; };
-    const W = G + 0.9, yr = yg + 0.36;
-    quad(A.greenTile, [Q(-W, -1.0, yr), Q(W, -1.0, yr), Q(W, 0, yr + 0.08), Q(-W, 0, yr + 0.08)], [-nx * 0.6, 0.8, -nz * 0.6]);
-    quad(A.greenTile, [Q(W, 1.0, yr), Q(-W, 1.0, yr), Q(-W, 0, yr + 0.08), Q(W, 0, yr + 0.08)], [nx * 0.6, 0.8, nz * 0.6]);
-    quad(A.cap, [Q(-G, 0.05, yr - 0.08), Q(G, 0.05, yr - 0.08), Q(G, 0.05, yr), Q(-G, 0.05, yr)], [nx, 0, nz]);
+    const W = G + 1.2, yr = yg + PH - 0.08;
+    quad(A.greenTile, [Q(-W, -1.3, yr), Q(W, -1.3, yr), Q(W, 0, yr + 0.1), Q(-W, 0, yr + 0.1)], [-nx * 0.6, 0.8, -nz * 0.6]);
+    quad(A.greenTile, [Q(W, 1.3, yr), Q(-W, 1.3, yr), Q(-W, 0, yr + 0.1), Q(W, 0, yr + 0.1)], [nx * 0.6, 0.8, nz * 0.6]);
+    block(A.cap, rectAt(...(at(L / 2).map((v) => v * M) as [number, number]), [ux, uz], [nx, nz], G * M + 0.05, 0.04), yr - 0.1, yr, 0.005);
     // 門楣正中一塊灰色石匾
-    for (const o of [0.08, -0.08]) quad(A.cap, [Q(-1.1, o, yr - 0.1), Q(1.1, o, yr - 0.1), Q(1.1, o, yr + 0.02), Q(-1.1, o, yr + 0.02)], [nx * Math.sign(o), 0, nz * Math.sign(o)]);
-    // 黑色鐵門（關著）：外框＋直條
-    quad(A.iron, [Q(-G, 0, yg), Q(G, 0, yg), Q(G, 0, yg + 0.03), Q(-G, 0, yg + 0.03)], [nx, 0, nz]);
-    quad(A.iron, [Q(-G, 0, yg + 0.23), Q(G, 0, yg + 0.23), Q(G, 0, yg + 0.26), Q(-G, 0, yg + 0.26)], [nx, 0, nz]);
-    for (let k = 0; k <= 16; k++) { const t = -G + (2 * G * k) / 16; tube(A.iron, Q(t, 0, yg), Q(t, 0, yg + 0.26), 0.005, 0.005, 3); }
+    for (const o of [0.45, -0.45]) quad(A.stone, [Q(-1.0, o, yr - 0.13), Q(1.0, o, yr - 0.13), Q(1.0, o, yr + 0.01), Q(-1.0, o, yr + 0.01)], [nx * Math.sign(o), 0, nz * Math.sign(o)]);
+    // 黑色鐵門（關著）：上下框＋直條＋中間一道橫條
+    for (const y of [yg + 0.02, yg + GH * 0.5, yg + GH]) tube(A.iron, Q(-G, 0, y), Q(G, 0, y), 0.008, 0.008, 4);
+    for (let k = 0; k <= 22; k++) { const t = -G + (2 * G * k) / 22; tube(A.iron, Q(t, 0, yg), Q(t, 0, yg + GH), 0.005, 0.005, 3); }
   }
 
   // 四棵椰子樹（在十字步道之間的四塊草地上）
