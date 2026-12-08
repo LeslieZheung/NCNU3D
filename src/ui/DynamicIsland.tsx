@@ -29,6 +29,8 @@ const LANDMARKS: Array<{ key: FlyKey; label: string; icon: string }> = [
   { key: 'library', label: '圖書館', icon: '📚' },
   { key: 'gradDorm', label: '研究生宿舍', icon: '🏠' },
   { key: 'cherry', label: '櫻花林', icon: '🌸' },
+  { key: 'sheep', label: '小羊拍照區', icon: '🐑' },
+  { key: 'motoGate', label: '桃米坑機車道校門口', icon: '🛵' },
   { key: 'overview', label: '全島', icon: '🏝️' },
 ];
 const WEATHERS: Array<{ key: Weather; label: string; icon: string }> = [

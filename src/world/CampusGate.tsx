@@ -184,7 +184,7 @@ export const GATE_MEDIAN_LAMPS: Array<[number, number]> = [[624, 20], [611, 18.5
 export const GATE_CLEAR: Array<[number, number, number]> = [
   [CAR_MONUMENT.x, CAR_MONUMENT.z, 24],
   [LOOP_TREE.x, LOOP_TREE.z, 14],
-  [MOTO_STELE.x, MOTO_STELE.z, 9],
+  [MOTO_STELE.x, MOTO_STELE.z, 15],
   [641, 21, 17],
   ...GATE_MEDIAN_LAMPS.map(([x, z]) => [x, z, 4] as [number, number, number]),
 ];
