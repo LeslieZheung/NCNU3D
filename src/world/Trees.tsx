@@ -5,7 +5,7 @@
 //  - 換季：樹冠那幾段頂點登記到 season.ts（顏色 × 每個頂點的明暗），只改這份幾何的頂點顏色
 
 import { GATE_CLEAR } from './CampusGate';
-import { LIB_FRONT, NO_TREE_POLYS, SHED_POLYS } from './spotsHidden';
+import { COFFEE_POLY, HIDDEN_FOREST, LIB_FRONT, NO_TREE_POLYS, SHED_POLYS } from './spotsHidden';
 import { pointInPoly } from '../lib/geo';
 import { useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
@@ -80,6 +80,19 @@ function placeTrees(): Record<Species, Placement[]> {
     return u < wc ? 'cherry' : u < wc + wp ? 'pine' : 'broad';
   };
 
+  // 離主環道的距離（公尺）
+  const mainSegs: number[][] = [];
+  for (const r of campus.roads) if (r.kind === 'main') for (let q = 1; q < r.pts.length; q++) mainSegs.push([r.pts[q - 1][0], r.pts[q - 1][1], r.pts[q][0], r.pts[q][1]]);
+  const mainDist = (x: number, z: number) => {
+    let d = Infinity;
+    for (const [ax, az, bx, bz] of mainSegs) {
+      if (Math.abs(x - ax) > 80 && Math.abs(x - bx) > 80 && Math.sign(x - ax) === Math.sign(x - bx)) continue;
+      const ex = bx - ax, ez = bz - az, L2 = ex * ex + ez * ez || 1;
+      const t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / L2));
+      d = Math.min(d, Math.hypot(x - ax - ex * t, z - az - ez * t));
+    }
+    return d;
+  };
   for (let k = 0; k < g.nz; k++) for (let i = 0; i < g.nx; i++) {
     const id = k * g.nx + i;
     if (!g.inside[id]) continue;
@@ -103,6 +116,15 @@ function placeTrees(): Record<Species, Placement[]> {
     else if (cv === C.Park) { p = 0.12; wc = 0.35; wp = 0.15; }
     else if (cv === C.Residential) { p = 0.06; wc = 0.3; wp = 0.2; }
     else if (cv === C.Field) { p = 0.003; wc = 0.2; wp = 0.2; }
+    // 科院後方的咖啡園、狗舍一帶是森林（2026-12-08 使用者：樹木茂密點）；咖啡園裡面樹稀一點，跟咖啡樹穿插
+    const wild = cv === C.Forest || cv === C.Green || cv === C.Outside;
+    if ((wild || cv === C.Lawn || cv === C.Park) && pointInPoly(xm, zm, HIDDEN_FOREST)) {
+      if (pointInPoly(xm, zm, COFFEE_POLY)) { p = 0.16; wc = 0; wp = 0.25; }
+      else { p = 0.6; wc = 0.03; wp = 0.35; }
+    } else if (wild && !nearRoad && (xm < -430 || mainDist(xm, zm) < 55)) {
+      // 西半邊（農場、福安宮、宿舍區、研究生宿舍）、主環道兩側：後面都是森林（2026-12-08 使用者）
+      p = Math.max(p, 0.5); wc = Math.min(wc, 0.06); wp = Math.max(wp, 0.3);
+    }
     if (p && rnd() < p) put(pick(wc, wp), xm + jx, zm + jz);
   }
 

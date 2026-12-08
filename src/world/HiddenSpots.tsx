@@ -9,7 +9,7 @@ import { mulberry32 } from '../lib/rng';
 import { drapePad } from './AreaPads';
 import { Acc, block, quad, rectAt, tube, type V3 } from './buildingGeometry';
 import { getGrid, groundY } from './grid';
-import { ARCHERY, BALL, BALL_ARC, BALL_SHEDS, COFFEE, DOG, FARM, GOLF_NET, TEMPLE } from './spotsHidden';
+import { ARCHERY, BALL, BALL_ARC, BALL_SHEDS, COFFEE, COFFEE_POLY, DOG, FARM, GOLF_NET, TEMPLE } from './spotsHidden';
 
 const K = M * 1.6; // Q 版公尺（跟校門、校碑一樣）
 
@@ -26,7 +26,7 @@ function build() {
   const gy = (x: number, z: number, fb = 0) => groundY(g, x, z) ?? fb;
   const keys = ['outfield', 'dirt', 'infield', 'white', 'fence', 'yellow', 'concrete', 'blueRoof', 'grey', 'litter', 'soil', 'crop', 'fallow', 'house', 'roof', 'dark', 'yard', 'post', 'shedRoof',
     'granite', 'templeRed', 'tile', 'brickRed', 'gold', 'tileWhite', 'steel', 'shedGrey', 'shedRoof2', 'plaza', 'parapet',
-    'wall', 'wRoof', 'rRoof', 'bRoof', 'turf', 'straw', 'tgtW', 'tgtK', 'tgtB', 'tgtR', 'tgtY'] as const;
+    'wall', 'wRoof', 'rRoof', 'bRoof', 'turf', 'straw', 'tgtW', 'tgtK', 'tgtB', 'tgtR', 'tgtY', 'slab'] as const;
   const A = Object.fromEntries(keys.map((k) => [k, new Acc()])) as Record<(typeof keys)[number], Acc>;
   for (const a of Object.values(A)) a.b = -1;
   const net = new Acc(); net.b = -1;
@@ -211,26 +211,31 @@ function build() {
     }
   }
 
-  // ---------- 暨大咖啡園：遮蔭樹底下一排排咖啡樹（深綠灌木＋紅色咖啡果）----------
+  // ---------- 暨大咖啡園：森林裡散種的咖啡樹（深綠灌木＋紅色咖啡果），一叢叢散落、中間穿插大樹（大樹在 Trees.tsx）----------
   {
-    const u = COFFEE.u, n: P2 = [-u[1], u[0]];
     const c: P2 = [COFFEE.x, COFFEE.z];
-    drapePad(A.litter, toScene(rectAt(c[0], c[1], u, n, COFFEE.hu, COFFEE.hn)), 0.03, gy(c[0], c[1]));
-    for (let b = -COFFEE.hn + 2; b <= COFFEE.hn - 2; b += 2.8) {
-      for (let a = -COFFEE.hu + 2; a <= COFFEE.hu - 2; a += 2.3) {
-        const p = add(add(c, u, a + (rnd() - 0.5) * 0.5), n, b);
-        const y = gy(p[0], p[1]);
-        const r = 0.7 * K * (0.85 + rnd() * 0.3);
-        shrubs.push({ pos: new THREE.Vector3(p[0] * M, y + r * 0.95, p[1] * M), scale: new THREE.Vector3(r, r * 1.2, r) });
-        for (let k = 0; k < 3; k++) {
-          const t = rnd() * Math.PI * 2, e = 0.2 + rnd() * 0.6;
-          berries.push({ pos: new THREE.Vector3(p[0] * M + Math.cos(t) * r * 0.95 * Math.cos(e), y + r * 0.95 + Math.sin(e) * r * 1.1, p[1] * M + Math.sin(t) * r * 0.95 * Math.cos(e)), scale: new THREE.Vector3(1, 1, 1).multiplyScalar(0.11 * K) });
+    drapePad(A.litter, toScene(COFFEE_POLY), 0.03, gy(c[0], c[1]));
+    // 一叢一叢：先撒幾十個叢心，每叢 3～7 棵
+    const N = 46;
+    for (let q = 0; q < N; q++) {
+      let cx = 0, cz = 0;
+      for (let tries = 0; tries < 20; tries++) {
+        cx = c[0] + (rnd() * 2 - 1) * COFFEE.hu; cz = c[1] + (rnd() * 2 - 1) * COFFEE.hn;
+        if (pointInPoly(cx, cz, COFFEE_POLY)) break;
+      }
+      const cnt = 3 + Math.floor(rnd() * 5);
+      for (let k = 0; k < cnt; k++) {
+        const t = rnd() * Math.PI * 2, d = 1 + rnd() * 3.2;
+        const px = cx + Math.cos(t) * d, pz = cz + Math.sin(t) * d;
+        if (!pointInPoly(px, pz, COFFEE_POLY)) continue;
+        const y = gy(px, pz);
+        const r = 0.65 * K * (0.8 + rnd() * 0.4);
+        shrubs.push({ pos: new THREE.Vector3(px * M, y + r * 0.95, pz * M), scale: new THREE.Vector3(r, r * 1.2, r) });
+        for (let b2 = 0; b2 < 3; b2++) {
+          const tt = rnd() * Math.PI * 2, e = 0.2 + rnd() * 0.6;
+          berries.push({ pos: new THREE.Vector3(px * M + Math.cos(tt) * r * 0.95 * Math.cos(e), y + r * 0.95 + Math.sin(e) * r * 1.1, pz * M + Math.sin(tt) * r * 0.95 * Math.cos(e)), scale: new THREE.Vector3(1, 1, 1).multiplyScalar(0.11 * K) });
         }
       }
-    }
-    for (const [a, b] of [[-11, -5], [2, 6], [12, -4], [-3, -9]]) {
-      const p = add(add(c, u, a), n, b);
-      shade.push({ pos: new THREE.Vector3(p[0] * M, gy(p[0], p[1]) + 5.2 * K, p[1] * M), scale: new THREE.Vector3(3.2, 2.0, 3.2).multiplyScalar(K) });
     }
   }
 
@@ -258,20 +263,26 @@ function build() {
     box(A.shedRoof, -556, -200, u, 2.8, 2.2, 2.4, 2.6, 0.01);
   }
 
-  // ---------- 暨大狗舍：約 300 坪的柵欄、兩棟一層樓白色長方形房子、幾隻狗 ----------
+  // ---------- 暨大狗舍：一圈柵欄，前後兩棟一層樓白色長房子，中間一條石板棧道（一片片石板、中間留縫），幾隻狗 ----------
   {
-    const { x, z, half } = DOG;
-    const u: P2 = [1, 0];
-    drapePad(A.yard, toScene(rectAt(x, z, u, [0, 1], half, half)), 0.03, gy(x, z));
-    fence([[x - half, z - half], [x + half, z - half], [x + half, z + half], [x - half, z + half]], 1.6, 3, true, A.post, A.post);
-    for (const hx of [x - 7.5, x + 7.5]) {
-      const hz = z - 9;
-      box(A.house, hx, hz, u, 6, 3, 0, 3.0, 0.012);
-      box(A.roof, hx, hz, u, 6.4, 3.4, 3.0, 3.2, 0.012);
-      box(A.dark, hx - 2.5, hz + 3.02, u, 0.6, 0.04, 0.05, 2.0, 0.003);
-      for (const wx of [hx + 0.5, hx + 3.5]) box(A.dark, wx, hz + 3.02, u, 0.7, 0.04, 1.2, 2.2, 0.003);
+    const { x, z, hx, hz } = DOG;
+    const u: P2 = [1, 0], nn: P2 = [0, 1];
+    drapePad(A.yard, toScene(rectAt(x, z, u, nn, hx, hz)), 0.03, gy(x, z));
+    fence([[x - hx, z - hz], [x + hx, z - hz], [x + hx, z + hz], [x - hx, z + hz]], 1.6, 3, true, A.post, A.post);
+    // 前棟（南）、後棟（北）：沿東西向的長房子
+    for (const [hz0, door] of [[z + hz - 6, -1], [z - hz + 6, 1]] as const) {
+      box(A.house, x, hz0, u, 14, 3.2, 0, 3.0, 0.012);
+      box(A.roof, x, hz0, u, 14.5, 3.7, 3.0, 3.25, 0.012);
+      const face = hz0 + door * 3.22;
+      for (const dx of [-10, -4, 2, 8]) box(A.dark, x + dx, face, u, 0.6, 0.04, 0.05, 2.0, 0.003);
+      for (const dx of [-7, -1, 5, 11]) box(A.dark, x + dx, face, u, 0.8, 0.04, 1.2, 2.2, 0.003);
     }
-    for (const [dx, dz] of [[-6, 3], [2, 6], [8, -1], [-1, 10], [10, 9]]) {
+    // 兩棟中間：南北向的石板棧道（一片片灰色石板），兩頭接到兩棟的門前
+    const z0 = z - hz + 10, z1 = z + hz - 10;
+    for (let zz = z0; zz <= z1; zz += 1.5) drapePad(A.slab, toScene(rectAt(x, zz, u, nn, 1.8, 0.6)), 0.06, gy(x, zz));
+    // 兩棟門前各一條東西向的石板走道
+    for (const zz of [z0 - 0.5, z1 + 0.5]) for (let xx = x - 12; xx <= x + 12; xx += 1.5) drapePad(A.slab, toScene(rectAt(xx, zz, u, nn, 0.6, 1.1)), 0.06, gy(xx, zz));
+    for (const [dx, dz] of [[-9, -3], [6, 4], [12, -6], [-4, 8], [14, 9], [-14, 2], [3, -9]]) {
       dogs.push({ pos: new THREE.Vector3((x + dx) * M, gy(x + dx, z + dz), (z + dz) * M), scale: new THREE.Vector3(1, 1, 1).multiplyScalar(K), });
     }
   }
@@ -392,7 +403,7 @@ function build() {
     granite: '#B8B5AE', templeRed: '#C23A2E', tile: '#CC5A34', brickRed: '#A9472F', gold: '#D9A93A', tileWhite: '#EEECE6',
     steel: '#B3B9BF', shedGrey: '#BABEC1', shedRoof2: '#9E4A36', plaza: '#C9C4BA', parapet: '#EDEAE3',
     wall: '#EDEBE5', wRoof: '#E4E8EB', rRoof: '#C4553E', bRoof: '#8A5A3C', turf: '#4FA34A', straw: '#D9B86A',
-    tgtW: '#F7F7F2', tgtK: '#2E2E33', tgtB: '#3E8FD8', tgtR: '#D9443A', tgtY: '#F2CF3A',
+    tgtW: '#F7F7F2', tgtK: '#2E2E33', tgtB: '#3E8FD8', tgtR: '#D9443A', tgtY: '#F2CF3A', slab: '#A9A7A1',
   };
   return {
     parts: keys.map((k) => ({ geo: A[k].geometry(), color: colors[k] })),

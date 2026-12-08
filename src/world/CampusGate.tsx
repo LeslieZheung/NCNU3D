@@ -17,7 +17,6 @@ import { useFrame } from '@react-three/fiber';
 import { useMemo } from 'react';
 import * as THREE from 'three';
 import { CLAY, M } from '../lib/config';
-import { drapePad } from './AreaPads';
 import { Acc, block, capPoly, quad, rectAt, tube, type V3 } from './buildingGeometry';
 import { getGrid, groundY } from './grid';
 import { glowTexture } from './materials';
@@ -160,11 +159,13 @@ function flagText(kind: 'roc' | 'school') {
     ctx.fillStyle = '#123E8C'; ctx.beginPath(); ctx.arc(48, 32, 11, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#FFFFFF'; ctx.beginPath(); ctx.arc(48, 32, 9, 0, Math.PI * 2); ctx.fill();
   } else {
-    ctx.fillStyle = '#2E62B0'; ctx.fillRect(0, 0, 192, 128);
-    ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 6;
-    ctx.beginPath(); ctx.arc(96, 64, 40, 0, Math.PI * 2); ctx.stroke();
-    ctx.beginPath(); ctx.ellipse(96, 64, 18, 40, 0, 0, Math.PI * 2); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(56, 64); ctx.lineTo(136, 64); ctx.stroke();
+    // 校旗（街景：白底、中間藍色校徽）
+    ctx.fillStyle = '#F7F8FA'; ctx.fillRect(0, 0, 192, 128);
+    ctx.fillStyle = '#2E62B0'; ctx.beginPath(); ctx.arc(96, 64, 44, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.arc(96, 64, 34, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(96, 64, 15, 34, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(62, 64); ctx.lineTo(130, 64); ctx.stroke();
   }
   return canvasTex(c);
 }
@@ -181,7 +182,7 @@ const GATE_DIR: [number, number] = [0.994, 0.11];
 export const GATE_MEDIAN_LAMPS: Array<[number, number]> = [[624, 20], [611, 18.5], [598, 17.5], [585, 16.5], [572, 15.5]];
 /** 路燈、樹要讓開的範圍（公尺） */
 export const GATE_CLEAR: Array<[number, number, number]> = [
-  [CAR_MONUMENT.x, CAR_MONUMENT.z, 18],
+  [CAR_MONUMENT.x, CAR_MONUMENT.z, 24],
   [LOOP_TREE.x, LOOP_TREE.z, 14],
   [MOTO_STELE.x, MOTO_STELE.z, 9],
   [641, 21, 17],
@@ -206,6 +207,7 @@ function buildGate() {
     lawn: new Acc(), curbGrey: new Acc(), curbYellow: new Acc(), hedge: new Acc(), trunk: new Acc(),
     pole: new Acc(), brick: new Acc(), lamp: new Acc(),
     white: new Acc(), brick2: new Acc(), roofGrey: new Acc(), glass: new Acc(), red: new Acc(),
+    ufo: new Acc(), palmTrunk: new Acc(), palmLeaf: new Acc(),
   };
   for (const a of Object.values(A)) a.b = -1;
   const texts: TextPlane[] = [];
@@ -213,65 +215,131 @@ function buildGate() {
   const lamps: THREE.Vector3[] = [];
   const whiteLamps: THREE.Vector3[] = [];
   const caps: Cap[] = [];
+  /** 新校碑周圍的草叢：圓圓的矮灌木（位置、半徑；場景單位） */
+  const bushes: Array<[number, number, number, number]> = [];
 
-  // ---------- 台21 汽車道入口：橫式校碑 ----------
+  // ---------- 台21 汽車道入口：橫式校碑（2026-12-08 使用者附 Google 街景 2026/10 重做） ----------
+  // 正面朝另一側（街景拍攝的那條路）；周圍沒有橢圓路緣，整片種草叢；碑後面幾棵椰子樹；右前方一支超高的「飛碟燈」。
   {
     const m = CAR_MONUMENT;
+    const yaw = m.yaw + Math.PI;
     const y0 = groundY(g, m.x, m.z) ?? 0;
-    const n: [number, number] = [Math.sin(m.yaw), Math.cos(m.yaw)], u: [number, number] = [n[1], -n[0]];
+    const n: [number, number] = [Math.sin(yaw), Math.cos(yaw)], u: [number, number] = [n[1], -n[0]];
     const cx = m.x * M, cz = m.z * M;
-    // a＝沿碑長方向（真實公尺）、b＝前後（往前為正）
+    // a＝沿碑長方向（真實公尺，正面看過去往右為正）、b＝前後（往前為正）
     const xz = (a: number, b: number): [number, number] => [cx + (u[0] * a + n[0] * b) * K, cz + (u[1] * a + n[1] * b) * K];
+    const gyAt = (a: number, b: number) => { const q = xz(a, b); return groundY(g, q[0] / M, q[1] / M) ?? y0; };
     const P = (a: number, b: number, y: number): V3 => { const p = xz(a, b); return [p[0], y0 + y * K, p[1]]; };
     const box = (acc: Acc, a: number, b: number, ha: number, hb: number, ya: number, yb: number, r = 0.012) =>
       block(acc, rectAt(...xz(a, b), u, n, ha * K, hb * K), ya <= 0 ? y0 - 0.8 : y0 + ya * K, y0 + yb * K, r);
+    const rnd = (() => { let t = 2112; return () => { t = (t * 16807) % 2147483647; return t / 2147483647; }; })();
 
-    // 橢圓形草地安全島（灰色路緣）
-    // 安全島夾在兩條路中間（中心線相距約 34 公尺），前後窄一點
-    // 路口在往台21線下坡的山坡上：路緣、草地貼著地形（平的一塊會在坡下那側翹起來）
-    drapePad(A.curbGrey, ellipse(cx, cz, u, n, 13 * K, 6.6 * K), 0.07, y0);
-    drapePad(A.lawn, ellipse(cx, cz, u, n, 12.4 * K, 6.0 * K), 0.085, y0);
+    // Λ 形鋼架（碑後面偏左）：頂點約 6 公尺高、頂上一小段平的
+    const top = 5.9, back = -1.2;
+    tube(A.steel, P(-3.3, back, 0), P(-1.95, back, top), 0.16 * K, 0.16 * K, 4);
+    tube(A.steel, P(2.4, back, 0), P(-1.35, back, top), 0.16 * K, 0.16 * K, 4);
+    tube(A.steel, P(-2.05, back, top), P(-1.25, back, top), 0.18 * K, 0.18 * K, 4);
 
-    // Λ 形鋼架（在碑的後面）：兩支斜腳＋頂上一小段平的
-    const top = 7.2, ta = -1.6, tb = -0.9, back = -1.4;
-    tube(A.steel, P(-4.6, back, 0), P(ta - 0.25, back, top), 0.22 * K, 0.22 * K, 4);
-    tube(A.steel, P(2.2, back, 0), P(tb + 0.25, back, top), 0.22 * K, 0.22 * K, 4);
-    tube(A.steel, P(ta - 0.35, back, top), P(tb + 0.35, back, top), 0.24 * K, 0.24 * K, 4);
-
-    // 藍色斜板（左後方，上緣往右上斜，順著鋼架左腳）
+    // 藍色山形板（碑後面左半邊）：左邊一道直邊、上緣像山稜往右下降，左上角一個白色校徽
     {
-      const bb = -0.75, th = 0.12;
-      const a0 = -5.6, a1 = -2.3, yb = 2.3, yl = 3.5, yr = 5.4;
-      quad(A.blue, [P(a0, bb + th, yb), P(a1, bb + th, yb), P(a1, bb + th, yr), P(a0, bb + th, yl)], [n[0], 0, n[1]]);
-      quad(A.blue, [P(a1, bb - th, yb), P(a0, bb - th, yb), P(a0, bb - th, yl), P(a1, bb - th, yr)], [-n[0], 0, -n[1]]);
-      quad(A.blue, [P(a0, bb + th, yl), P(a1, bb + th, yr), P(a1, bb - th, yr), P(a0, bb - th, yl)], [0, 1, 0]);
-      quad(A.blue, [P(a0, bb - th, yb), P(a0, bb + th, yb), P(a0, bb + th, yl), P(a0, bb - th, yl)], [-u[0], 0, -u[1]]);
-      quad(A.blue, [P(a1, bb + th, yb), P(a1, bb - th, yb), P(a1, bb - th, yr), P(a1, bb + th, yr)], [u[0], 0, u[1]]);
-      const ep = xz(-4.5, bb + th + 0.02);
-      texts.push({ pos: new THREE.Vector3(ep[0], y0 + 3.05 * K, ep[1]), yaw: m.yaw, w: 1.5 * K, h: 1.5 * K, kind: 'emblem' });
+      const bb = -0.7, th = 0.1;
+      const outline: Array<[number, number]> = [[-4.1, 1.9], [0.9, 1.9], [0.9, 2.55], [-0.6, 3.2], [-2.0, 3.35], [-3.0, 4.3], [-4.1, 4.3]];
+      const tris = THREE.ShapeUtils.triangulateShape(outline.map(([x, y]) => new THREE.Vector2(x, y)), []);
+      for (const sd of [1, -1]) {
+        const nn: V3 = [n[0] * sd, 0, n[1] * sd];
+        for (const [i, j, k] of tris) {
+          const q = [outline[i], outline[j], outline[k]].map(([a2, y2]) => P(a2, bb + sd * th, y2));
+          quad(A.blue, [q[0], q[1], q[2], q[2]], nn);
+        }
+      }
+      for (let i = 0; i < outline.length; i++) {
+        const [a0, ya] = outline[i], [a1, yb] = outline[(i + 1) % outline.length];
+        const dx = a1 - a0, dy = yb - ya, l = Math.hypot(dx, dy) || 1;
+        const on = [dy / l, -dx / l];
+        quad(A.blue, [P(a0, bb + th, ya), P(a1, bb + th, yb), P(a1, bb - th, yb), P(a0, bb - th, ya)], [u[0] * on[0], on[1], u[1] * on[0]]);
+      }
+      const ep = xz(-3.25, bb + th + 0.02);
+      texts.push({ pos: new THREE.Vector3(ep[0], y0 + 3.72 * K, ep[1]), yaw, w: 1.05 * K, h: 1.05 * K, kind: 'emblem' });
     }
 
-    // 淺灰水泥長座＋前面可以坐的矮台＋右端較矮的一截
-    box(A.concrete, 0, 0, 5.9, 0.75, 0, 1.0, 0.03);
-    box(A.concrete, 0, 1.0, 5.4, 0.35, 0, 0.45, 0.02);
-    box(A.concrete, 6.4, -0.1, 0.8, 0.55, 0, 0.7, 0.03);
-    // 紅褐色石板＋灰色壓頂
-    box(A.maroon, 0, -0.05, 5.6, 0.32, 0.95, 2.3, 0.01);
-    box(A.concrete, 0, -0.05, 5.75, 0.4, 2.3, 2.45, 0.02);
-    for (const side of [1, -1]) {
-      const p = xz(0, -0.05 + side * (0.32 + 0.004));
-      texts.push({ pos: new THREE.Vector3(p[0], y0 + 1.62 * K, p[1]), yaw: m.yaw + (side < 0 ? Math.PI : 0), w: 11.1 * K, h: 1.28 * K, kind: 'band' });
+    // 白色水泥長座（低、寬）＋前面一階
+    box(A.concrete, 0, 0, 6.0, 0.8, 0, 1.0, 0.03);
+    box(A.concrete, 0, 1.05, 5.2, 0.3, 0, 0.4, 0.02);
+    // 淺灰石框＋紅褐色石板（金字）
+    box(A.granite, 0, -0.05, 5.75, 0.36, 0.95, 2.5, 0.015);
+    box(A.maroon, 0, -0.05, 5.55, 0.38, 1.12, 2.33, 0.008);
+    texts.push((() => { const p = xz(0, -0.05 + 0.384); return { pos: new THREE.Vector3(p[0], y0 + 1.725 * K, p[1]), yaw, w: 11.0 * K, h: 1.18 * K, kind: 'band' as const }; })());
+    // 背面：藍色英文校名
+    { const p = xz(0, -0.05 - 0.384); texts.push({ pos: new THREE.Vector3(p[0], y0 + 1.725 * K, p[1]), yaw: yaw + Math.PI, w: 10.6 * K, h: 1.0 * K, kind: 'en' }); }
+
+    // 旗桿兩根（碑後面偏右）：國旗、校旗
+    for (const [a, kind] of [[1.4, 'roc'], [2.6, 'school']] as const) {
+      const tip = P(a, -3.0, 10.3);
+      tube(A.pole, P(a, -3.0, 0), tip, 0.07 * K, 0.05 * K, 8);
+      tube(A.pole, tip, [tip[0], tip[1] + 0.15 * K, tip[2]], 0.1 * K, 0.1 * K, 8);
+      flags.push({ pos: new THREE.Vector3(tip[0], tip[1] - 0.85 * K, tip[2]), yaw, kind });
     }
-    // 藍色英文立在壓頂上（正反面都有）
-    for (const side of [1, -1]) {
-      const p = xz(0.2, -0.05 + side * 0.02);
-      texts.push({ pos: new THREE.Vector3(p[0], y0 + 2.92 * K, p[1]), yaw: m.yaw + (side < 0 ? Math.PI : 0), w: 11 * K, h: 1.03 * K, kind: 'en' });
+
+    // 飛碟燈：右前方一支超高的燈桿，頂上一個扁扁的圓盤（底面一圈投光燈）
+    {
+      const fa = 12, fb = 1.5, H = 30;
+      const yb = (gyAt(fa, fb) - y0) / K;
+      tube(A.pole, P(fa, fb, yb - 0.5), P(fa, fb, yb + H * 0.55), 0.42 * K, 0.34 * K, 12);
+      tube(A.pole, P(fa, fb, yb + H * 0.55), P(fa, fb, yb + H - 0.6), 0.34 * K, 0.26 * K, 12);
+      const ufo = A.ufo;
+      tube(ufo, P(fa, fb, yb + H - 1.0), P(fa, fb, yb + H - 0.25), 0.45 * K, 3.1 * K, 28);
+      tube(ufo, P(fa, fb, yb + H - 0.25), P(fa, fb, yb + H + 0.05), 3.25 * K, 3.25 * K, 28);
+      tube(ufo, P(fa, fb, yb + H + 0.05), P(fa, fb, yb + H + 0.55), 3.0 * K, 0.6 * K, 28);
+      tube(A.pole, P(fa, fb, yb + H + 0.55), P(fa, fb, yb + H + 1.6), 0.05 * K, 0.03 * K, 6);
+      for (let i = 0; i < 8; i++) {
+        const t = (i / 8) * Math.PI * 2;
+        const q = P(fa + Math.cos(t) * 2.0, fb + Math.sin(t) * 2.0, yb + H - 0.55);
+        lamps.push(new THREE.Vector3(q[0], q[1], q[2]));
+      }
     }
-    // 旗桿兩根（右後方）
-    for (const [a, kind] of [[3.6, 'roc'], [5.0, 'school']] as const) {
-      const tip = P(a, -3.2, 10);
-      tube(A.pole, P(a, -3.2, 0), tip, 0.07 * K, 0.05 * K, 8);
-      flags.push({ pos: new THREE.Vector3(tip[0], tip[1] - 0.9 * K, tip[2]), yaw: m.yaw, kind });
+
+    // 碑後面的椰子樹：彎彎的灰褐樹幹＋一圈往下垂的羽狀葉
+    for (const [pa, pb, h] of [[-7.5, -4.6, 8.5], [-4, -5.6, 10], [0.2, -4.8, 9], [4.8, -5.7, 10.5], [8.5, -4.5, 8]] as const) {
+      const lean = rnd() * Math.PI * 2, lx = Math.cos(lean) * 0.9, lz = Math.sin(lean) * 0.9;
+      const yb = (gyAt(pa, pb) - y0) / K;
+      let prev = P(pa, pb, yb - 0.3);
+      for (let i = 1; i <= 5; i++) {
+        const t = i / 5;
+        const cur = P(pa + lx * t * t, pb + lz * t * t, yb + h * t);
+        tube(A.palmTrunk, prev, cur, (0.26 - 0.06 * t) * K, (0.26 - 0.06 * t) * K, 7);
+        prev = cur;
+      }
+      const crown = prev;
+      const NF = 9;
+      for (let f = 0; f < NF; f++) {
+        const ang = (f / NF) * Math.PI * 2 + rnd() * 0.4;
+        const dx = Math.cos(ang), dz = Math.sin(ang);
+        const L = 3.6 + rnd() * 0.8;
+        const pts: V3[] = [];
+        for (let k = 0; k <= 4; k++) {
+          const t = k / 4, r = L * t * K, drop = (Math.sin(t * Math.PI * 0.5) * 0.6 - t * t * 2.0) * K;
+          pts.push([crown[0] + (u[0] * dx + n[0] * dz) * r, crown[1] + drop, crown[2] + (u[1] * dx + n[1] * dz) * r]);
+        }
+        const sx = -(u[1] * dx + n[1] * dz), sz = u[0] * dx + n[0] * dz; // 葉子的寬度方向（水平、垂直於葉軸）
+        for (let k = 0; k < 4; k++) {
+          const w0 = Math.sin(((k) / 4) * Math.PI) * 0.55 * K + 0.05 * K, w1 = Math.sin(((k + 1) / 4) * Math.PI) * 0.55 * K + 0.02 * K;
+          const a0 = pts[k], a1 = pts[k + 1];
+          const q: V3[] = [[a0[0] - sx * w0, a0[1], a0[2] - sz * w0], [a1[0] - sx * w1, a1[1], a1[2] - sz * w1], [a1[0] + sx * w1, a1[1], a1[2] + sz * w1], [a0[0] + sx * w0, a0[1], a0[2] + sz * w0]];
+          quad(A.palmLeaf, q, [0, 1, 0]);
+          quad(A.palmLeaf, q, [0, -1, 0]);
+        }
+      }
+    }
+
+    // 整片草叢：碑的前面、兩側一叢叢低矮灌木（讓開碑座、旗桿、燈桿）
+    for (let i = 0; i < 70; i++) {
+      const a = (rnd() * 2 - 1) * 12.5, b = -6 + rnd() * 11.5;
+      if (Math.abs(a) < 7 && b > -4 && b < 2.2) continue;
+      if (Math.hypot(a - 12, b - 1.5) < 2) continue;
+      const r = 0.5 + rnd() * 0.5;
+      const yb = (gyAt(a, b) - y0) / K;
+      const q = P(a, b, yb);
+      bushes.push([q[0], q[1], q[2], r * K]);
     }
   }
 
@@ -481,6 +549,9 @@ function buildGate() {
       { geo: A.roofGrey.geometry(), color: '#8F9397', metal: false },
       { geo: A.glass.geometry(), color: '#55687C', metal: false },
       { geo: A.red.geometry(), color: '#D2483C', metal: false },
+      { geo: A.ufo.geometry(), color: '#4E5B57', metal: true },
+      { geo: A.palmTrunk.geometry(), color: '#8E7B66', metal: false },
+      { geo: A.palmLeaf.geometry(), color: '#4E9A3E', metal: false },
     ],
     texts,
     flags,
@@ -488,7 +559,30 @@ function buildGate() {
     whiteLamps,
     caps,
     treeAt,
+    bushes,
   };
+}
+
+/** 新校碑周圍的草叢：一叢叢壓扁的圓球（一個 InstancedMesh） */
+function Bushes({ list }: { list: Array<[number, number, number, number]> }) {
+  const mesh = useMemo(() => {
+    const geo = new THREE.IcosahedronGeometry(1, 2);
+    const mat = new THREE.MeshStandardMaterial({ color: '#4F9A45', ...CLAY, flatShading: false });
+    const m = new THREE.InstancedMesh(geo, mat, list.length);
+    const o = new THREE.Object3D(), c = new THREE.Color();
+    list.forEach(([x, y, z, r], i) => {
+      o.position.set(x, y + r * 0.15, z);
+      o.scale.set(r, r * 0.62, r);
+      o.rotation.set(0, i * 1.7, 0);
+      o.updateMatrix();
+      m.setMatrixAt(i, o.matrix);
+      m.setColorAt(i, c.set(i % 3 === 0 ? '#5AA84C' : i % 3 === 1 ? '#4A9140' : '#63B356'));
+    });
+    m.castShadow = true;
+    m.receiveShadow = true;
+    return m;
+  }, [list]);
+  return <primitive object={mesh} />;
 }
 
 /** 旗子：一片有 10 段的平面，用頂點位置做波浪（每幀只動 22 個頂點） */
@@ -564,6 +658,7 @@ export function CampusGate() {
   });
   return (
     <group>
+      <Bushes list={built.bushes} />
       {built.parts.map((p, i) => (
         <mesh key={i} geometry={p.geo} material={mats[i]} castShadow receiveShadow />
       ))}

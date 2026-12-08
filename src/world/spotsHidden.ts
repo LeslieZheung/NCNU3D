@@ -186,8 +186,11 @@ export const ARCHERY = { shoot: [-574, 660] as P2, target: [-530, 632] as P2 };
 export const GOLF_NET: P2[] = [[-518.6, 642.1], [-530.7, 624.7], [-503, 605.7], [-491, 623]];
 SHED_POLYS.push(GOLF_NET, TRI_POLY, STAR_PLAZA_POLY, SEISMIC_POLY, MOTO_RAMP_POLY, STAND_POLY, ...DIRT_PATH_POLYS, OUTDOOR.site, OUTDOOR.low, LIB_PLAZA_E, LIB_PLAZA_S, LIB_PLAZA_N, LIB_CAR_LOT, LIB_MOTO_LOT);
 
-/** 咖啡園：沿大學路南側的長方形（u＝沿路方向） */
-export const COFFEE = { x: -523, z: -383, hu: 17, hn: 11, u: [1, 0] as P2 };
+/**
+ * 咖啡園（2026-12-08 使用者圈出範圍：比原本大很多，從大學路旁一路往北到狗舍前）：
+ * 林下散種——咖啡樹一叢叢散落在森林裡，中間穿插大樹。hu＝東西半寬、hn＝南北半長（公尺）。
+ */
+export const COFFEE = { x: -520, z: -427, hu: 27, hn: 50 };
 
 /** 農場範圍（空拍上的空地） */
 export const FARM: P2[] = [
@@ -200,8 +203,8 @@ export const FARM: P2[] = [
  */
 export const TEMPLE = { x: -604, z: -79, f: [-0.5, 0.866] as P2 };
 
-/** 狗舍：約 300 坪（32 × 32 公尺）的柵欄 */
-export const DOG = { x: -500, z: -532, half: 16 };
+/** 狗舍（2026-12-08 使用者：放大、前後兩棟房子、中間石板棧道、周圍柵欄）：hx＝東西半寬、hz＝南北半長（公尺） */
+export const DOG = { x: -502, z: -541, hx: 22, hz: 25 };
 
 const rect = (x: number, z: number, hu: number, hn: number, u: P2): P2[] => {
   const n: P2 = [-u[1], u[0]];
@@ -213,8 +216,14 @@ const rect = (x: number, z: number, hu: number, hn: number, u: P2): P2[] => {
   ];
 };
 
-export const COFFEE_POLY = rect(COFFEE.x, COFFEE.z, COFFEE.hu, COFFEE.hn, COFFEE.u);
-export const DOG_POLY = rect(DOG.x, DOG.z, DOG.half + 2, DOG.half + 2, [1, 0]);
+/** 咖啡園外框：上寬下窄的蛋形（照使用者圈的形狀） */
+export const COFFEE_POLY: P2[] = Array.from({ length: 28 }, (_, i) => {
+  const t = (i / 28) * Math.PI * 2, s = Math.sin(t);
+  return [COFFEE.x + Math.cos(t) * COFFEE.hu * (s > 0 ? 1 : 1 + 0.45 * s), COFFEE.z + s * COFFEE.hn] as P2;
+});
+export const DOG_POLY = rect(DOG.x, DOG.z, DOG.hx + 2, DOG.hz + 2, [1, 0]);
+/** 咖啡園、狗舍一帶都是森林（樹種密一點）；農場、狗舍不算 */
+export const HIDDEN_FOREST: P2[] = [[-610, -365], [-455, -365], [-450, -590], [-615, -590]];
 
 /** 樹不要種在這些範圍（棒球場、農場、咖啡園、狗舍；咖啡園的遮蔭樹 HiddenSpots 自己畫） */
 /**
@@ -231,7 +240,7 @@ export const RESERVE_POLY: P2[] = (() => {
   return out;
 })();
 
-export const NO_TREE_POLYS: P2[][] = [SEISMIC_POLY, MOTO_RAMP_POLY, STAND_POLY, ...DIRT_PATH_POLYS, BALL_CLEARING, BALLFIELD, TRI_POLY, STAR_PLAZA_POLY, FARM, COFFEE_POLY, DOG_POLY, RESERVE_POLY, OUTDOOR.site, OUTDOOR.low, LIB_PLAZA_E, LIB_PLAZA_S, LIB_PLAZA_N, LIB_CAR_LOT, LIB_MOTO_LOT];
+export const NO_TREE_POLYS: P2[][] = [SEISMIC_POLY, MOTO_RAMP_POLY, STAND_POLY, ...DIRT_PATH_POLYS, BALL_CLEARING, BALLFIELD, TRI_POLY, STAR_PLAZA_POLY, FARM, DOG_POLY, RESERVE_POLY, OUTDOOR.site, OUTDOOR.low, LIB_PLAZA_E, LIB_PLAZA_S, LIB_PLAZA_N, LIB_CAR_LOT, LIB_MOTO_LOT];
 
 /** 標籤 */
 export const HIDDEN_LABELS: Array<{ text: string; at: [number, number] }> = [
