@@ -71,7 +71,7 @@ export function noTreePolys(): P2[][] {
   for (let i = 0; i < 16; i++) { const t = (i / 16) * PI * 2; plaza.push([TECH_PLAZA.c[0] + Math.cos(t) * TECH_PLAZA.r, TECH_PLAZA.c[1] + Math.sin(t) * TECH_PLAZA.r]); }
   const cafe: P2[] = [];
   for (let i = 0; i < 20; i++) { const t = (i / 20) * PI * 2; cafe.push([CAFE_COURT.c[0] + Math.cos(t) * (CAFE_COURT.outer + 2), CAFE_COURT.c[1] + Math.sin(t) * (CAFE_COURT.outer + 2)]); }
-  return [...extraPads().map((p) => p.poly), sheep, bus, plaza, cafe, ...techLots().moto, ...techLots().cars];
+  return [...extraPads().map((p) => p.poly), sheep, bus, plaza, cafe, ...DORM_YARDS.map((d) => d.yard), ...techLots().moto, ...techLots().cars];
 }
 
 /** 科技學院周圍的停車場（照 OSM 的範圍，用位置挑出來） */
@@ -167,3 +167,34 @@ export const LAWN_DITCH: P2[] = [[-246, -60], [-236, -48], [-226, -44], [-214, -
  * c：弧心（OSM 公尺）；r：下沉廣場半徑；outer：弧形翼外緣；a0..a1：弧形翼的角度範圍（x 東、z 南）
  */
 export const CAFE_COURT = { c: [-347, 86] as P2, r: 13, outer: 22, a0: Math.PI, a1: Math.PI * 1.5 };
+
+/** 凸包（OSM 公尺） */
+function hull(pts: P2[]): P2[] {
+  const p = [...pts].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const cr = (o: P2, a: P2, b: P2) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lo: P2[] = [], up: P2[] = [];
+  for (const q of p) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); }
+  for (const q of [...p].reverse()) { while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], q) <= 0) up.pop(); up.push(q); }
+  return [...lo.slice(0, -1), ...up.slice(0, -1)];
+}
+/**
+ * 宿舍中庭（2026-12-08 使用者附照片）：男、女生宿舍圍出來的中庭只有草皮、沒有樹；
+ * 開口那一側用紅磚牆圍起來，中間一座紅磚門柱、綠瓦門頂的黑色鐵門（關著）。
+ * yard：中庭範圍（宿舍外框的凸包）；walls：凸包上不貼著大樓的長邊（開口），要砌牆
+ */
+export const DORM_YARDS: Array<{ yard: P2[]; walls: Array<[P2, P2]> }> = campus.buildings
+  .filter((b) => b.name === '男生宿舍' || b.name === '女生宿舍')
+  .map((b) => {
+    const h = hull(b.poly);
+    const idx = (q: P2) => b.poly.findIndex((v) => v[0] === q[0] && v[1] === q[1]);
+    const walls: Array<[P2, P2]> = [];
+    for (let i = 0; i < h.length; i++) {
+      const a = h[i], c = h[(i + 1) % h.length];
+      const ia = idx(a), ic = idx(c), n = b.poly.length;
+      const adjacent = Math.abs(ia - ic) === 1 || Math.abs(ia - ic) === n - 1;
+      if (!adjacent && Math.hypot(c[0] - a[0], c[1] - a[1]) > 12) walls.push([a, c]);
+    }
+    // 只留最長的那一段（真正的開口）；其他是外框上的小凹口
+    walls.sort((p, q) => Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]) - Math.hypot(p[1][0] - p[0][0], p[1][1] - p[0][1]));
+    return { yard: h, walls: walls.slice(0, 1) };
+  });

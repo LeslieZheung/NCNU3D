@@ -6,13 +6,13 @@ import { useMemo } from 'react';
 import * as THREE from 'three';
 import { CLAY, M } from '../lib/config';
 import { Acc, block, FLOOR_H, quad, rectAt, tube, type V3 } from './buildingGeometry';
-import { CAFE_COURT, LAWN_DITCH, TECH_PLAZA } from './campusExtras';
+import { CAFE_COURT, DORM_YARDS, LAWN_DITCH, TECH_PLAZA } from './campusExtras';
 import { getGrid, groundY } from './grid';
 
 function build() {
   const g = getGrid();
   const gy = (x: number, z: number) => groundY(g, x, z) ?? 0;
-  const A = { curb: new Acc(), soil: new Acc(), path: new Acc(), trunk: new Acc(), leaf: new Acc(), ditch: new Acc(), brick: new Acc(), dark: new Acc(), lattice: new Acc(), band: new Acc(), metal: new Acc(), post: new Acc(), court: new Acc(), red: new Acc(), step: new Acc(), stone: new Acc(), whiteTile: new Acc(), tile: new Acc(), cap: new Acc(), sign: new Acc(), shrub: new Acc(), canopy: new Acc(), table: new Acc(), chair: new Acc() };
+  const A = { curb: new Acc(), soil: new Acc(), path: new Acc(), trunk: new Acc(), leaf: new Acc(), ditch: new Acc(), brick: new Acc(), dark: new Acc(), lattice: new Acc(), band: new Acc(), metal: new Acc(), post: new Acc(), court: new Acc(), red: new Acc(), step: new Acc(), stone: new Acc(), greenTile: new Acc(), iron: new Acc(), whiteTile: new Acc(), tile: new Acc(), cap: new Acc(), sign: new Acc(), shrub: new Acc(), canopy: new Acc(), table: new Acc(), chair: new Acc() };
   for (const a of Object.values(A)) a.b = -1;
 
   // 圓形花台
@@ -281,6 +281,37 @@ function build() {
     }
   }
 
+  // ── 宿舍中庭開口：紅磚圍牆＋紅磚門柱、綠瓦門頂、黑色鐵門 ──
+  for (const d of DORM_YARDS) for (const [[ax, az], [bx, bz]] of d.walls) {
+    const L = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / L, uz = (bz - az) / L, nx = -uz, nz = ux;
+    const at = (t: number, off = 0): [number, number] => [ax + ux * t + nx * off, az + uz * t + nz * off];
+    const H = 0.22, G = 2.6; // 牆高、門半寬（公尺）
+    const NSEG = Math.ceil(L / 2);
+    for (let k = 0; k < NSEG; k++) {
+      const t0 = (k * L) / NSEG, t1 = ((k + 1) * L) / NSEG, tm = (t0 + t1) / 2;
+      if (Math.abs(tm - L / 2) < G + 0.6) continue;
+      const [cx2, cz2] = at(tm), y0 = gy(cx2, cz2);
+      block(A.brick, rectAt(cx2 * M, cz2 * M, [ux, uz], [nx, nz], ((t1 - t0) / 2) * M + 0.002, 0.025), y0 - 0.1, y0 + H, 0.005);
+      block(A.cap, rectAt(cx2 * M, cz2 * M, [ux, uz], [nx, nz], ((t1 - t0) / 2) * M + 0.004, 0.035), y0 + H, y0 + H + 0.02, 0.005);
+    }
+    const [gx, gz] = at(L / 2), yg = gy(gx, gz);
+    for (const sd of [-1, 1]) {
+      const [px, pz] = at(L / 2 + sd * (G + 0.4));
+      block(A.brick, rectAt(px * M, pz * M, [ux, uz], [nx, nz], 0.05, 0.05), yg - 0.1, yg + 0.42, 0.01);
+      block(A.cap, rectAt(px * M, pz * M, [ux, uz], [nx, nz], 0.06, 0.06), yg + 0.42, yg + 0.45, 0.01);
+    }
+    // 綠瓦雙坡門頂
+    const Q = (t: number, o: number, y: number): V3 => { const [x, z] = at(L / 2 + t, o); return [x * M, y, z * M]; };
+    const W = G + 0.9, yr = yg + 0.36;
+    quad(A.greenTile, [Q(-W, -1.0, yr), Q(W, -1.0, yr), Q(W, 0, yr + 0.08), Q(-W, 0, yr + 0.08)], [-nx * 0.6, 0.8, -nz * 0.6]);
+    quad(A.greenTile, [Q(W, 1.0, yr), Q(-W, 1.0, yr), Q(-W, 0, yr + 0.08), Q(W, 0, yr + 0.08)], [nx * 0.6, 0.8, nz * 0.6]);
+    quad(A.cap, [Q(-G, 0.05, yr - 0.08), Q(G, 0.05, yr - 0.08), Q(G, 0.05, yr), Q(-G, 0.05, yr)], [nx, 0, nz]);
+    // 黑色鐵門（關著）：外框＋直條
+    quad(A.iron, [Q(-G, 0, yg), Q(G, 0, yg), Q(G, 0, yg + 0.03), Q(-G, 0, yg + 0.03)], [nx, 0, nz]);
+    quad(A.iron, [Q(-G, 0, yg + 0.23), Q(G, 0, yg + 0.23), Q(G, 0, yg + 0.26), Q(-G, 0, yg + 0.26)], [nx, 0, nz]);
+    for (let k = 0; k <= 16; k++) { const t = -G + (2 * G * k) / 16; tube(A.iron, Q(t, 0, yg), Q(t, 0, yg + 0.26), 0.005, 0.005, 3); }
+  }
+
   // 四棵椰子樹（在十字步道之間的四塊草地上）
   for (let k = 0; k < 4; k++) {
     const ang = Math.PI / 4 + (k * Math.PI) / 2;
@@ -324,13 +355,13 @@ function build() {
     quad(A.ditch, [v(ax - nx * HW, az - nz * HW), v(bx - nx * HW, bz - nz * HW), v(bx + nx * HW, bz + nz * HW), v(ax + nx * HW, az + nz * HW)], [0, 1, 0]);
   }
 
-  const colors: Record<keyof typeof A, string> = { curb: '#D8D3C9', soil: '#6FA35A', path: '#B9B3A8', trunk: '#8E7B66', leaf: '#4E8F3E', ditch: '#4F8040', brick: '#C9654F', dark: '#5A4A44', lattice: '#5E9C86', band: '#A9A49C', metal: '#9AA3AB', post: '#7D858C', court: '#B8B2A7', red: '#B5584A', step: '#D3CFC7', stone: '#B9B6B0', whiteTile: '#E6E2DA', tile: '#C9C7C2', cap: '#A8A39B', sign: '#C9B6DA', shrub: '#4F8A3C', canopy: '#5E9C45', table: '#2F4A40', chair: '#2A2D31' };
+  const colors: Record<keyof typeof A, string> = { curb: '#D8D3C9', soil: '#6FA35A', path: '#B9B3A8', trunk: '#8E7B66', leaf: '#4E8F3E', ditch: '#4F8040', brick: '#C9654F', dark: '#5A4A44', lattice: '#5E9C86', band: '#A9A49C', metal: '#9AA3AB', post: '#7D858C', court: '#B8B2A7', red: '#B5584A', step: '#D3CFC7', stone: '#B9B6B0', greenTile: '#5F7D72', iron: '#1F2226', whiteTile: '#E6E2DA', tile: '#C9C7C2', cap: '#A8A39B', sign: '#C9B6DA', shrub: '#4F8A3C', canopy: '#5E9C45', table: '#2F4A40', chair: '#2A2D31' };
   return (Object.keys(A) as Array<keyof typeof A>).map((k) => ({ k, geo: A[k].geometry(), color: colors[k] }));
 }
 
 export function CampusDetails() {
   const parts = useMemo(build, []);
-  const mats = useMemo(() => parts.map((p) => new THREE.MeshStandardMaterial({ color: p.color, ...CLAY, side: p.k === 'leaf' || p.k === 'metal' || p.k === 'lattice' || p.k === 'brick' || p.k === 'step' ? THREE.DoubleSide : THREE.FrontSide, polygonOffset: true, polygonOffsetFactor: -2 })), [parts]);
+  const mats = useMemo(() => parts.map((p) => new THREE.MeshStandardMaterial({ color: p.color, ...CLAY, side: p.k === 'leaf' || p.k === 'greenTile' || p.k === 'iron' || p.k === 'metal' || p.k === 'lattice' || p.k === 'brick' || p.k === 'step' ? THREE.DoubleSide : THREE.FrontSide, polygonOffset: true, polygonOffsetFactor: -2 })), [parts]);
   return (
     <group>
       {parts.map((p, i) => <mesh key={p.k} geometry={p.geo} material={mats[i]} castShadow={p.k === 'trunk' || p.k === 'leaf'} receiveShadow frustumCulled={false} />)}
