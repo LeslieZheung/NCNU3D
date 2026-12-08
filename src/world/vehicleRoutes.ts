@@ -13,31 +13,66 @@ import { getGrid, groundY } from './grid';
 interface Graph { pts: P2[]; adj: Array<Array<[number, number]>> }
 
 let GRAPH: Graph | null = null;
+/**
+ * 道路圖。OSM 的路在路口不一定共用同一個節點（座標差一點點、或丁字路口接在別條路的中段），
+ * 之前只靠座標完全相同來接，圖會斷成好幾塊，校車找不到路就直接直線穿過草地（2026-12-08 使用者回報）。
+ * 現在：1.5 公尺內的點併成同一個節點；路的端點離別條路 5 公尺內，就把那一段切開接上去。
+ */
 function graph(): Graph {
   if (GRAPH) return GRAPH;
-  const key = new Map<string, number>();
   const pts: P2[] = [];
-  const adj: Array<Array<[number, number]>> = [];
+  const bucket = new Map<string, number[]>();
+  const CELL = 3, MERGE = 1.5;
   const node = (p: P2) => {
-    const k = `${Math.round(p[0] * 2)},${Math.round(p[1] * 2)}`;
-    let i = key.get(k);
-    if (i === undefined) {
-      i = pts.length;
-      key.set(k, i);
-      pts.push(p);
-      adj.push([]);
+    const cx = Math.floor(p[0] / CELL), cz = Math.floor(p[1] / CELL);
+    for (let i = -1; i <= 1; i++) for (let k = -1; k <= 1; k++) {
+      for (const id of bucket.get(`${cx + i},${cz + k}`) ?? []) if (Math.hypot(pts[id][0] - p[0], pts[id][1] - p[1]) < MERGE) return id;
     }
-    return i;
+    const id = pts.length;
+    pts.push([p[0], p[1]]);
+    const kk = `${cx},${cz}`;
+    if (!bucket.has(kk)) bucket.set(kk, []);
+    bucket.get(kk)!.push(id);
+    return id;
   };
+  let edges: Array<[number, number]> = [];
   for (const r of campus.roads) {
     if (r.kind !== 'main' && r.kind !== 'service') continue;
     for (let i = 1; i < r.pts.length; i++) {
       const a = node(r.pts[i - 1]), b = node(r.pts[i]);
-      if (a === b) continue;
-      const d = Math.hypot(pts[a][0] - pts[b][0], pts[a][1] - pts[b][1]);
-      adj[a].push([b, d]);
-      adj[b].push([a, d]);
+      if (a !== b) edges.push([a, b]);
     }
+  }
+  // 丁字路口：度數 1 的端點，接到最近的一段路上（切開那一段）
+  const deg = new Map<number, number>();
+  for (const [a, b] of edges) { deg.set(a, (deg.get(a) ?? 0) + 1); deg.set(b, (deg.get(b) ?? 0) + 1); }
+  for (const [end, d] of deg) {
+    if (d !== 1) continue;
+    const p = pts[end];
+    let best = -1, bd = 5, bt = 0;
+    edges.forEach(([a, b], ei) => {
+      if (a === end || b === end) return;
+      const ax = pts[a][0], az = pts[a][1], ex = pts[b][0] - ax, ez = pts[b][1] - az, L2 = ex * ex + ez * ez || 1;
+      const t = Math.max(0, Math.min(1, ((p[0] - ax) * ex + (p[1] - az) * ez) / L2));
+      const dd = Math.hypot(p[0] - ax - ex * t, p[1] - az - ez * t);
+      if (dd < bd) { bd = dd; best = ei; bt = t; }
+    });
+    if (best < 0) continue;
+    const [a, b] = edges[best];
+    const L = Math.hypot(pts[b][0] - pts[a][0], pts[b][1] - pts[a][1]);
+    if (bt * L < MERGE) { if (a !== end) edges.push([end, a]); continue; }
+    if ((1 - bt) * L < MERGE) { if (b !== end) edges.push([end, b]); continue; }
+    const m = pts.length;
+    pts.push([pts[a][0] + (pts[b][0] - pts[a][0]) * bt, pts[a][1] + (pts[b][1] - pts[a][1]) * bt]);
+    edges[best] = [a, m];
+    edges.push([m, b], [end, m]);
+  }
+  edges = edges.filter(([a, b]) => a !== b);
+  const adj: Array<Array<[number, number]>> = pts.map(() => []);
+  for (const [a, b] of edges) {
+    const d = Math.hypot(pts[a][0] - pts[b][0], pts[a][1] - pts[b][1]);
+    adj[a].push([b, d]);
+    adj[b].push([a, d]);
   }
   GRAPH = { pts, adj };
   return GRAPH;
@@ -83,7 +118,9 @@ function chain(way: P2[], closed: boolean): P2[] {
   const used = new Set<number>();
   const path: number[] = [];
   for (let i = 1; i < ids.length; i++) {
-    const seg = shortest(ids[i - 1], ids[i], used);
+    let seg = shortest(ids[i - 1], ids[i], used);
+    // 避開走過的路之後找不到 → 允許重複走（總比穿過草地好）
+    if (seg.length === 2 && !graph().adj[ids[i - 1]].some(([v]) => v === ids[i])) seg = shortest(ids[i - 1], ids[i], new Set());
     for (let k = path.length ? 1 : 0; k < seg.length; k++) path.push(seg[k]);
     for (const v of seg) if (v !== ids[0]) used.add(v);
   }
