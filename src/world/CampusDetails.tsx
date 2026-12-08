@@ -12,7 +12,7 @@ import { getGrid, groundY } from './grid';
 function build() {
   const g = getGrid();
   const gy = (x: number, z: number) => groundY(g, x, z) ?? 0;
-  const A = { curb: new Acc(), soil: new Acc(), path: new Acc(), trunk: new Acc(), leaf: new Acc(), ditch: new Acc(), brick: new Acc(), dark: new Acc(), lattice: new Acc(), band: new Acc(), metal: new Acc(), post: new Acc(), court: new Acc(), red: new Acc(), step: new Acc(), stone: new Acc(), greenTile: new Acc(), iron: new Acc(), whiteTile: new Acc(), tile: new Acc(), cap: new Acc(), sign: new Acc(), shrub: new Acc(), canopy: new Acc(), table: new Acc(), chair: new Acc() };
+  const A = { curb: new Acc(), soil: new Acc(), path: new Acc(), trunk: new Acc(), leaf: new Acc(), ditch: new Acc(), brick: new Acc(), dark: new Acc(), lattice: new Acc(), band: new Acc(), metal: new Acc(), post: new Acc(), court: new Acc(), red: new Acc(), step: new Acc(), stone: new Acc(), pv: new Acc(), greenTile: new Acc(), iron: new Acc(), whiteTile: new Acc(), tile: new Acc(), cap: new Acc(), sign: new Acc(), shrub: new Acc(), canopy: new Acc(), table: new Acc(), chair: new Acc() };
   for (const a of Object.values(A)) a.b = -1;
 
   // 圓形花台
@@ -151,6 +151,12 @@ function build() {
       quad(A.metal, [P(a0, r0, rAt(r0)), P(a0, r1, rAt(r1)), P(a1, r1, rAt(r1)), P(a1, r0, rAt(r0))], [0, 1, 0]);
       quad(A.metal, [P(a1, r0, rAt(r0) - 0.04), P(a1, r1, rAt(r1) - 0.04), P(a0, r1, rAt(r1) - 0.04), P(a0, r0, rAt(r0) - 0.04)], [0, -1, 0]);
       if (i % 2 === 0) tube(A.post, P(a0, r0, rAt(r0) + 0.01), P(a0, r1, rAt(r1) + 0.01), 0.01, 0.01, 3);
+      // 太陽能板（2026-12-09 使用者）：每一格鋪兩排深藍色板
+      for (let k = 0; k < 3; k++) {
+        const ra = r0 + 0.6 + k * ((r1 - r0 - 1.2) / 3), rb = ra + (r1 - r0 - 1.2) / 3 - 0.25;
+        const a2 = a0 + da * 0.06, a3 = a1 - da * 0.06;
+        quad(A.pv, [P(a2, ra, rAt(ra) + 0.025), P(a2, rb, rAt(rb) + 0.025), P(a3, rb, rAt(rb) + 0.025), P(a3, ra, rAt(ra) + 0.025)], [0, 1, 0]);
+      }
     }
 
     // 下沉廣場地面（灰色地磚）＋沿擋土牆的大葉植栽
@@ -385,7 +391,7 @@ function build() {
     quad(A.ditch, [v(ax - nx * HW, az - nz * HW), v(bx - nx * HW, bz - nz * HW), v(bx + nx * HW, bz + nz * HW), v(ax + nx * HW, az + nz * HW)], [0, 1, 0]);
   }
 
-  const colors: Record<keyof typeof A, string> = { curb: '#D8D3C9', soil: '#6FA35A', path: '#B9B3A8', trunk: '#8E7B66', leaf: '#4E8F3E', ditch: '#4F8040', brick: '#C9654F', dark: '#5A4A44', lattice: '#5E9C86', band: '#A9A49C', metal: '#9AA3AB', post: '#7D858C', court: '#B8B2A7', red: '#B5584A', step: '#D3CFC7', stone: '#B9B6B0', greenTile: '#5F7D72', iron: '#1F2226', whiteTile: '#E6E2DA', tile: '#C9C7C2', cap: '#A8A39B', sign: '#C9B6DA', shrub: '#4F8A3C', canopy: '#5E9C45', table: '#2F4A40', chair: '#2A2D31' };
+  const colors: Record<keyof typeof A, string> = { curb: '#D8D3C9', soil: '#6FA35A', path: '#B9B3A8', trunk: '#8E7B66', leaf: '#4E8F3E', ditch: '#4F8040', brick: '#C9654F', dark: '#5A4A44', lattice: '#5E9C86', band: '#A9A49C', metal: '#9AA3AB', post: '#7D858C', court: '#B8B2A7', red: '#B5584A', step: '#D3CFC7', stone: '#B9B6B0', pv: '#24406E', greenTile: '#5F7D72', iron: '#1F2226', whiteTile: '#E6E2DA', tile: '#C9C7C2', cap: '#A8A39B', sign: '#C9B6DA', shrub: '#4F8A3C', canopy: '#5E9C45', table: '#2F4A40', chair: '#2A2D31' };
   return (Object.keys(A) as Array<keyof typeof A>).map((k) => ({ k, geo: A[k].geometry(), color: colors[k] }));
 }
 
