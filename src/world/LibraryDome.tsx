@@ -1,5 +1,5 @@
 // 圖資大樓正對面、勵學坡起點的裝置藝術（使用者提供的 Google 街景截圖 2026-12-07）：
-// 大學路東側一座方形石台，上面一顆灰色半圓球、朝圖書館那一面一個凸起的「+」（2026-12-08 使用者：原本畫的玻璃遮罩改成灰色半球）；
+// 大學路東側一座方形石台，上面圓形底座＋鏡面玻璃半球（鋼拱、裡面小拱）、三根白色方柱（2026-12-08 使用者附照片）；
 // 石台前角一塊黑色石碑，靠馬路那一側一排方形石樁。
 // 跟街景比放大約 1.6 倍（Q 版：不放大的話鳥瞰時只有一個小點）。
 
@@ -8,7 +8,7 @@ import { useMemo } from 'react';
 import * as THREE from 'three';
 import { campus } from '../data/types';
 import { CLAY, M } from '../lib/config';
-import { Acc, block, capPoly, fillet, rectAt, type V3 } from './buildingGeometry';
+import { Acc, block, capPoly, fillet, rectAt } from './buildingGeometry';
 import { getGrid, groundY } from './grid';
 import { skyNow } from './skyNow';
 
@@ -41,21 +41,46 @@ function buildDome() {
   // 石台上緣淺色收邊
   capPoly(white, fillet(rectAt(cx, cz, u, n, hw * S - 0.04, hd * S - 0.04), 0.04, 3), top + 0.004);
 
-  // 灰色半圓球（2026-12-08 使用者：先改成金屬色圓盤＋「+」，再改成「半弧形圓球灰色」）：
-  // 石台中央略偏北一顆實心灰色半球，朝圖書館與大學路（-u）那一面留著凸起的「+」
-  const R = 0.27 * S;
-  const dc = xz(0.05 * S, 0.06 * S);
+  // 鏡面玻璃半球（2026-12-08 使用者附街景照：金屬圓盤、灰色半球都不對，改成照片那樣）：
+  // 圓形深色底座＋石材收邊環，上面一座鏡面玻璃半球；正面一道半圓鋼拱、頂上一道鋼骨往後，
+  // 裡面一個小拱，底座左側（-n）三根白色方柱
+  const R = 0.3 * S;
+  const dc = xz(0.05 * S, 0.04 * S);
+  const RB = R * 1.18; // 底座半徑
+  const ring = (r: number, k = 48): [number, number][] =>
+    Array.from({ length: k }, (_, i) => {
+      const t = (i / k) * Math.PI * 2;
+      return [dc[0] + Math.cos(t) * r, dc[1] + Math.sin(t) * r];
+    });
+  block(stone, ring(RB), top, top + 0.035, 0);
+  capPoly(dark, ring(RB - 0.03), top + 0.038);
+  const yb = top + 0.038;
   const dome = new THREE.SphereGeometry(R, 48, 18, 0, Math.PI * 2, 0, Math.PI / 2);
-  dome.translate(dc[0], top, dc[1]);
-  const el = 0.55; // 「+」在半球上的仰角
-  const nrm: V3 = [-u[0] * Math.cos(el), Math.sin(el), -u[1] * Math.cos(el)];
-  const plus: THREE.BufferGeometry[] = [];
-  for (const [ly, lz] of [[R * 0.2, R * 0.75], [R * 0.75, R * 0.2]]) {
-    const bx = new THREE.BoxGeometry(0.025, ly, lz);
-    bx.rotateZ(el);
-    bx.rotateY(Math.atan2(u[1], -u[0]));
-    bx.translate(dc[0] + nrm[0] * R, top + nrm[1] * R, dc[1] + nrm[2] * R);
-    plus.push(bx);
+  dome.translate(dc[0], yb, dc[1]);
+  // 鋼拱：沿半圓排一串細方塊（tube 用不到曲線，這樣比較省）
+  const arc = (r: number, ax: [number, number], y: number, w: number) => {
+    const K = 20;
+    for (let i = 0; i < K; i++) {
+      const t0 = (i / K) * Math.PI, t1 = ((i + 1) / K) * Math.PI;
+      const p0: [number, number, number] = [dc[0] + ax[0] * Math.cos(t0) * r, y + Math.sin(t0) * r, dc[1] + ax[1] * Math.cos(t0) * r];
+      const p1: [number, number, number] = [dc[0] + ax[0] * Math.cos(t1) * r, y + Math.sin(t1) * r, dc[1] + ax[1] * Math.cos(t1) * r];
+      const d = new THREE.Vector3(p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]);
+      const bx = new THREE.BoxGeometry(w, d.length() + w * 0.6, w);
+      bx.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()));
+      bx.translate((p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2, (p0[2] + p1[2]) / 2);
+      ribs.push(bx);
+    }
+  };
+  const ribs: THREE.BufferGeometry[] = [];
+  arc(R * 1.01, n, yb, 0.035); // 正面那道（跨在 n 方向，面向圖書館與大學路）
+  arc(R * 1.01, u, yb, 0.022); // 頂上往後那道
+  arc(R * 0.42, n, yb, 0.02); // 裡面的小拱
+  const inner = new THREE.SphereGeometry(R * 0.42, 24, 8, 0, Math.PI * 2, 0, Math.PI / 2);
+  inner.translate(dc[0], yb, dc[1]);
+  // 三根白色方柱：底座左前方，前高後低
+  for (const [k, hgt] of [[0, 0.62], [1, 0.55], [2, 0.5]] as const) {
+    const [px, pz] = xz(-R * 0.55 + k * 0.1, -RB - 0.07 + k * 0.02);
+    block(white, rectAt(px, pz, u, n, 0.035, 0.035), top, top + hgt * R * 1.6, 0.006);
   }
 
   // 黑色石碑（石台前角，上面斜斜的）
@@ -77,8 +102,8 @@ function buildDome() {
       { geo: steel.geometry(), color: '#8E9BA8' },
       { geo: dark.geometry(), color: '#3B3C42' },
     ],
-    metal: [dome],
-    plus,
+    glass: [dome, inner],
+    ribs,
   };
 }
 
@@ -91,9 +116,12 @@ export function LibraryDome() {
       ),
     [built],
   );
-  // 灰色半球（霧面石材感）、「+」淺一點的灰
-  const metalMat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#9A9EA3', ...CLAY }), []);
-  const plusMat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#C9CCD0', ...CLAY }), []);
+  // 鏡面玻璃（半透明、帶一點金屬反光，看得到裡面的小拱）、不鏽鋼拱
+  const glassMat = useMemo(
+    () => new THREE.MeshStandardMaterial({ color: '#A9B6C0', metalness: 0.3, roughness: 0.1, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false }),
+    [],
+  );
+  const ribMat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#C3C8CD', metalness: 0.3, roughness: 0.35 }), []);
   useFrame(() => {
     // 夜裡石柱微微亮（像館前的投射燈）
     mats[1].emissiveIntensity = 0.55 * skyNow.night;
@@ -103,11 +131,11 @@ export function LibraryDome() {
       {built.parts.map((p, i) => (
         <mesh key={i} geometry={p.geo} material={mats[i]} castShadow receiveShadow />
       ))}
-      {built.metal.map((g, i) => (
-        <mesh key={`m${i}`} geometry={g} material={metalMat} castShadow receiveShadow />
+      {built.ribs.map((g, i) => (
+        <mesh key={`r${i}`} geometry={g} material={ribMat} castShadow />
       ))}
-      {built.plus.map((g, i) => (
-        <mesh key={`p${i}`} geometry={g} material={plusMat} castShadow />
+      {built.glass.map((g, i) => (
+        <mesh key={`g${i}`} geometry={g} material={glassMat} renderOrder={2} />
       ))}
     </group>
   );
