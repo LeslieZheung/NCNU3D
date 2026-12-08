@@ -597,6 +597,39 @@ function buildGrid(): Grid {
     }
   }
 
+  // 7d. 圖書館後側（西）的馬路跟圖書館一樓一樣高，旁邊的暨大行旅低一點，中間的機車道微微上坡（2026-12-08 使用者）：
+  //     圖書館西牆（x≈-371）到行旅東牆（x≈-437）之間鋪成一道平順斜坡
+  {
+    const lib = campus.buildings.find((b) => b.name === '圖書資訊大樓');
+    const inn = campus.buildings.find((b) => b.name === '暨大行旅');
+    if (lib && inn) {
+      let hTop = -Infinity;
+      for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) {
+        const id = k * nx + i, x = cx(i), z = cz(k);
+        if (!inside[id]) continue;
+        if ((pointInPoly(x, z, lib.poly) || (x > -315 && x < -280 && z > -150 && z < -45))) hTop = Math.max(hTop, h[id]);
+      }
+      const ic = cellsIn(inn.poly);
+      const hInn = ic.length ? ic.reduce((s2, id) => s2 + h[id], 0) / ic.length : hTop - 0.4;
+      const hLibFloor = hTop + 0.3; // 跟 buildingGeometry 的圖書館地基一樣高
+      const hLow = Math.min(hInn, hLibFloor - 0.35);
+      const X0 = -437, X1 = -371, Z0 = -150, Z1 = 85, FADE = 18;
+      for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) {
+        const id = k * nx + i;
+        if (!inside[id] || cover[id] === C.Water || cover[id] === C.Building) continue;
+        const x = cx(i), z = cz(k);
+        if (x < X0 - FADE || x > X1 + 2 || z < Z0 - FADE || z > Z1 + FADE) continue;
+        const tx = Math.min(1, Math.max(0, (x - X0) / (X1 - X0)));
+        const target = hLow + (hLibFloor - hLow) * (tx * tx * (3 - 2 * tx));
+        const ox = Math.max(0, X0 - x), oz = Math.max(0, Z0 - z, z - Z1);
+        const w = Math.max(0, 1 - Math.hypot(ox, oz) / FADE);
+        const ww = w * w * (3 - 2 * w);
+        const dy = (target - h[id]) * ww;
+        h[id] += dy; hr[id] += dy;
+      }
+    }
+  }
+
   // 8. 離島嶼邊緣的距離（chamfer，格）
   const edge = new Float32Array(N);
   const INF = 1e9;
