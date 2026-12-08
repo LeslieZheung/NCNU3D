@@ -5,6 +5,7 @@
 import { useMemo } from 'react';
 import * as THREE from 'three';
 import { CLAY, M } from '../lib/config';
+import { pointInPoly, type P2 } from '../lib/geo';
 import { Acc, block, FLOOR_H, quad, rectAt, tube, type V3 } from './buildingGeometry';
 import { CAFE_COURT, DORM_YARDS, LAWN_DITCH, TECH_PLAZA } from './campusExtras';
 import { getGrid, groundY } from './grid';
@@ -346,6 +347,33 @@ function build() {
     // 黑色鐵門（關著）：上下框＋直條＋中間一道橫條
     for (const y of [yg + 0.02, yg + GH * 0.5, yg + GH]) tube(A.iron, Q(-G, 0, y), Q(G, 0, y), 0.008, 0.008, 4);
     for (let k = 0; k <= 22; k++) { const t = -G + (2 * G * k) / 22; tube(A.iron, Q(t, 0, yg), Q(t, 0, yg + GH), 0.005, 0.005, 3); }
+  }
+
+  // ── 太陽能停車棚（2026-12-09 使用者）：月池旁兩個停車場、圖書館機車停車場馬路對面那個停車場；
+  //    整片深藍太陽能板、往南微傾，底下只有一根根細鋼柱 ──
+  {
+    const LOTS: P2[][] = [
+      [[50, 46.9], [48.4, 67.3], [29, 64.6], [27.7, 83.3], [14.4, 94.4], [-12.7, 107.5], [-40.8, 112.8], [-35.6, 57.6], [-4.6, 60.8], [-2.5, 41.3]],
+      [[-94.2, 146.8], [-60.9, 150.5], [-67.4, 209.5], [-100.7, 205.9]],
+      [[-323.8, -202.3], [-322.2, -216.4], [-269.9, -210.5], [-271.5, -196.4]],
+    ];
+    const C = 4.5, H = FLOOR_H * 0.75, TILT = 0.012;
+    for (const lot of LOTS) {
+      const xs = lot.map((p) => p[0]), zs = lot.map((p) => p[1]);
+      const yBase = Math.max(...lot.map(([x, z]) => gy(x, z)));
+      for (let x = Math.min(...xs); x < Math.max(...xs); x += C) for (let z = Math.min(...zs); z < Math.max(...zs); z += C) {
+        const cxm = x + C / 2, czm = z + C / 2;
+        if (!pointInPoly(cxm, czm, lot)) continue;
+        const y0 = yBase + H, yl = (zz: number) => y0 + (czm - zz) * TILT; // 北高南低
+        const g = 0.12;
+        quad(A.pv, [[(x + g) * M, yl(z + g), (z + g) * M], [(x + C - g) * M, yl(z + g), (z + g) * M], [(x + C - g) * M, yl(z + C - g), (z + C - g) * M], [(x + g) * M, yl(z + C - g), (z + C - g) * M]], [0, 1, 0]);
+        quad(A.post, [[x * M, yl(z) - 0.012, z * M], [x * M, yl(z + C) - 0.012, (z + C) * M], [(x + C) * M, yl(z + C) - 0.012, (z + C) * M], [(x + C) * M, yl(z) - 0.012, z * M]], [0, -1, 0]);
+        // 每兩格一根細柱
+        if (Math.round((x - Math.min(...xs)) / C) % 2 === 0 && Math.round((z - Math.min(...zs)) / C) % 2 === 0) {
+          tube(A.post, [cxm * M, gy(cxm, czm) - 0.02, czm * M], [cxm * M, yl(czm) - 0.012, czm * M], 0.012, 0.012, 5);
+        }
+      }
+    }
   }
 
   // 四棵椰子樹（在十字步道之間的四塊草地上）
