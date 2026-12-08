@@ -2,7 +2,7 @@
 // 收合：校區時間（含時段名稱，如 17:45 魔幻時刻）、微縮天氣圖示、校徽＋「國立暨南國際大學」；有動物出沒時輪流顯示「🐾 發現 ○○ 出沒」。
 // 點一下展開成控制面板：
 //  - 時段快速切換：晨曦／晴空／魔幻黃昏／星空夜晚（另有時間滑桿、自動播放）
-//  - 地標導覽：圖書館／研究生宿舍／櫻花林（＋全島），鏡頭平滑飛過去
+//  - 地標導覽：圖書館／研究生宿舍／櫻花區（＋全島），鏡頭平滑飛過去
 //  - 飄落櫻花開關（Points 粒子）、天氣、季節
 //  - 地名標籤：全部開關，也可以依分類（大樓、宿舍、體育場館…）逐一開關（2026-12-08 使用者要求）
 //  - 生態雷達：這個時段出沒的動物，點了鏡頭跟隨，並在動態島裡顯示簡介；下方展開 60% 毛玻璃的生態圖鑑小卡（EcoCard）
@@ -28,7 +28,7 @@ const PRESETS: Array<{ label: string; hour: number; icon: string }> = [
 const LANDMARKS: Array<{ key: FlyKey; label: string; icon: string }> = [
   { key: 'library', label: '圖書館', icon: '📚' },
   { key: 'gradDorm', label: '研究生宿舍', icon: '🏠' },
-  { key: 'cherry', label: '櫻花林', icon: '🌸' },
+  { key: 'cherry', label: '櫻花區', icon: '🌸' },
   { key: 'sheep', label: '小羊拍照區', icon: '🐑' },
   { key: 'motoGate', label: '桃米坑機車道校門口', icon: '🛵' },
   { key: 'busStop', label: '學人會館公車站', icon: '🚌' },

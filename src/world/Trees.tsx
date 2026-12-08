@@ -16,7 +16,7 @@ import { mulberry32, valueNoise } from '../lib/rng';
 import { useStore } from '../state/store';
 import { C, cellOf, getGrid, groundY } from './grid';
 import { giantTreeSpot, ncnuSpot } from './NcnuLetters';
-import { noTreePolys } from './campusExtras';
+import { COURT_RECT, courtyardCherries, noTreePolys } from './campusExtras';
 import { CANOPY, registerTreeGeometry } from './season';
 import { broadTree, cherryTree, pineTree } from './treeGeometry';
 
@@ -110,7 +110,7 @@ function placeTrees(): Record<Species, Placement[]> {
     if (cv === C.Forest) { p = (nearRoad ? 0.06 : 0.3) * dense; wc = 0.05; wp = 0.32; }
     else if (cv === C.Green) { p = nearMain ? 0.3 : 0.1; wc = nearMain ? 0.85 : 0.3; wp = 0.2; }
     else if (cv === C.Lawn) {
-      if (g.area[id] === cherryLawn) { p = 0.12; wc = 0.9; wp = 0.03; }
+      if (g.area[id] === cherryLawn) { p = 0.4; wc = 0.96; wp = 0.02; } // 櫻花區：櫻花超多（2026-12-08 使用者）
       else { p = nearMain ? 0.22 : 0.018; wc = nearMain ? 0.8 : 0.3; wp = 0.1; }
     }
     else if (cv === C.Park) { p = 0.12; wc = 0.35; wp = 0.15; }
@@ -125,8 +125,12 @@ function placeTrees(): Record<Species, Placement[]> {
       // 西半邊（農場、福安宮、宿舍區、研究生宿舍）、主環道兩側：後面都是森林（2026-12-08 使用者）
       p = Math.max(p, 0.5); wc = Math.min(wc, 0.06); wp = Math.max(wp, 0.3);
     }
+    if (pointInPoly(xm, zm, COURT_RECT)) p = 0; // 管理學院中庭另外種櫻花
     if (p && rnd() < p) put(pick(wc, wp), xm + jx, zm + jz);
   }
+
+  // 管理學院中庭：步道兩旁的草地都是櫻花
+  for (const [x, z] of courtyardCherries()) put('cherry', x, z, true);
 
   // OSM 的「暨大櫻花樹」樹列：每 10 公尺一棵，兩側各一排
   for (const row of campus.treeRows) {

@@ -67,7 +67,7 @@ export function noTreePolys(): P2[][] {
   const sheep: P2[] = [];
   for (let i = 0; i < 16; i++) { const t = (i / 16) * PI * 2; sheep.push([SHEEP_SPOT[0] + Math.cos(t) * 16, SHEEP_SPOT[1] + Math.sin(t) * 10]); }
   const bus: P2[] = [[BUS_STOP.x - 8, BUS_STOP.z - 8], [BUS_STOP.x + 8, BUS_STOP.z - 8], [BUS_STOP.x + 8, BUS_STOP.z + 8], [BUS_STOP.x - 8, BUS_STOP.z + 8]];
-  return [rect(-14, 38, 0, CROSS_B1 + 14), sheep, bus, ...techLots().moto, ...techLots().cars];
+  return [...extraPads().map((p) => p.poly), sheep, bus, ...techLots().moto, ...techLots().cars];
 }
 
 /** 科技學院周圍的停車場（照 OSM 的範圍，用位置挑出來） */
@@ -106,3 +106,20 @@ export const SHEEP: Array<{ x: number; z: number; rot: number; s: number }> = [
 
 /** 學人會館公車站：迴車道內側、學人會館東北角（公尺座標）；yaw＝候車亭正面朝東（迴車道、大學路） */
 export const BUS_STOP = { x: 521, z: 127, yaw: Math.PI / 2 };
+
+/** 管理學院中庭範圍（隨機種樹不種這裡，改種下面那一片櫻花） */
+export const COURT_RECT: P2[] = rect(-14, 38, 0, CROSS_B1 + 14);
+/** 管理學院中庭：步道兩旁的草地上都是櫻花（2026-12-08 使用者） */
+export function courtyardCherries(): P2[] {
+  const out: P2[] = [];
+  const pads = extraPads();
+  const inPad = (x: number, z: number) => pads.some((p) => { let c = false; const q = p.poly; for (let i = 0, j = q.length - 1; i < q.length; j = i++) { if ((q[i][1] > z) !== (q[j][1] > z) && x < ((q[j][0] - q[i][0]) * (z - q[i][1])) / (q[j][1] - q[i][1]) + q[i][0]) c = !c; } return c; });
+  for (let b = 8; b <= 44; b += 5.5) for (let a = -10; a <= 24; a += 5.5) {
+    if (Math.abs(a) < 4.5) continue;
+    const [x, z] = W(a + ((b * 7) % 3) - 1, b);
+    let near = false;
+    for (const [dx, dz] of [[0, 0], [2.5, 0], [-2.5, 0], [0, 2.5], [0, -2.5]]) if (inPad(x + dx, z + dz)) near = true;
+    if (!near) out.push([x, z]);
+  }
+  return out;
+}

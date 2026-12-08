@@ -17,7 +17,8 @@ export function labelEntries(): LabelEntry[] {
   const out: LabelEntry[] = [];
   // 打卡點就在大草原中央：跟「大草原」合成一個標籤（兩個疊在一起會看不清楚）
   const spot = ncnuSpot();
-  for (const l of campus.labels) out.push({ text: spot && l.text === '大草原' ? '大草原・I ♥ NCNU 打卡點' : l.text, at: l.at, dy: l.dy ?? 0 });
+  // 櫻花步道改叫櫻花區（2026-12-08 使用者）
+  for (const l of campus.labels) out.push({ text: spot && l.text === '大草原' ? '大草原・I ♥ NCNU 打卡點' : l.text === '櫻花步道' ? '櫻花區' : l.text, at: l.at, dy: l.dy ?? 0 });
   // 資料裡沒有的標籤：研究生宿舍（男、女研究生宿舍中間）
   const dorms = campus.buildings.filter((b) => b.name === '男研究生宿舍' || b.name === '女研究生宿舍');
   if (dorms.length) {

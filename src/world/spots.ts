@@ -34,7 +34,7 @@ export function getSpots(): Record<FlyKey, Spot> {
     overview: { label: '全島', target: OVERVIEW_TARGET.clone(), offset: OVERVIEW_CAM.clone().sub(OVERVIEW_TARGET) },
     library: { label: '圖書館', target: at(lib, (tops.get('圖書資訊大樓') ?? 3) * 0.55), offset: new THREE.Vector3(15, 9, 14) },
     gradDorm: { label: '研究生宿舍', target: at(dorm, (tops.get('男研究生宿舍') ?? 3) * 0.55), offset: new THREE.Vector3(14, 11, 17) },
-    cherry: { label: '櫻花林', target: at(cherry, (groundY(g, cherry[0], cherry[1]) ?? 2) + 1), offset: new THREE.Vector3(10, 11, 22) },
+    cherry: { label: '櫻花區', target: at(cherry, (groundY(g, cherry[0], cherry[1]) ?? 2) + 1), offset: new THREE.Vector3(10, 11, 22) },
     sheep: { label: '小羊拍照區', target: at(SHEEP_SPOT, (groundY(g, SHEEP_SPOT[0], SHEEP_SPOT[1]) ?? 0) + 0.3), offset: new THREE.Vector3(3.5, 3.2, 5.5) },
     motoGate: { label: '桃米坑機車道校門口', target: at([MOTO_STELE.x, MOTO_STELE.z], (groundY(g, MOTO_STELE.x, MOTO_STELE.z) ?? 0) + 0.6), offset: new THREE.Vector3(-4.2, 6, 5.8) },
     busStop: { label: '學人會館公車站', target: at([BUS_STOP.x + 4, BUS_STOP.z], (groundY(g, BUS_STOP.x, BUS_STOP.z) ?? 0) + 0.6), offset: new THREE.Vector3(6, 5, 6.5) },

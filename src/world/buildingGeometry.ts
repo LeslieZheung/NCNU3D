@@ -49,7 +49,7 @@ export const MAT_COLOR: Record<MatKey, string> = {
   'wall:granite': '#A8A6A1', // 管理學院正門的灰色石材門框
   glass: '#5E8EA6', // 管理學院正門的半弧形玻璃帷幕
   'roof:metal': '#C9CED4', // 體育健康中心的淺灰金屬弧形屋頂
-  'plaza:pink': '#D99C94', // 管理學院門前的粉紅色地磚廣場
+  'plaza:pink': '#F2EFE9', // 管理學院門前的地磚廣場：跟人行道一樣的奶白石板（2026-12-08 使用者）
   'flag:red': '#D7141F', // 中華民國國旗：紅地
   'flag:blue': '#1C2E8C', // 青天
   'flag:white': '#FFFFFF', // 白日
