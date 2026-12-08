@@ -22,7 +22,7 @@ npm run dev      # http://localhost:5191
 npm run build    # 輸出到 dist/
 ```
 
-推上 `main` 後，GitHub Actions 會自動打包並部署到 GitHub Pages。第一次要到 Settings → Pages，把 Source 設成「GitHub Actions」。
+推上 `main` 後，GitHub Actions 會自動打包檢查。要部署到 GitHub Pages：先到 Settings → Pages 把 Source 設成「GitHub Actions」，再到 Actions 頁手動執行「Deploy to GitHub Pages」。私人儲存庫要付費方案才能用 Pages。
 
 ## 資料來源
 
