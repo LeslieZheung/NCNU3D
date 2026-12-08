@@ -668,8 +668,17 @@ function buildGrid(): Grid {
         const id = k * nx + i;
         if (!inside[id]) continue;
         const d = Math.hypot(cx(i) - qx, cz(k) - qz);
-        if (d > R + 12) continue;
-        const t = d <= R + 6 ? 1 : 1 - (d - R - 6) / 6;
+        if (d > CAFE_COURT.outer + 10) continue;
+        if (cf && pointInPoly(cx(i), cz(k), cf.poly)) continue; // L 型本體不動
+        const ang = Math.atan2(cz(k) - qz, cx(i) - qx);
+        if (d > R + 0.5 && ang > CAFE_COURT.a0 - 0.15 && ang < CAFE_COURT.a1 + 0.15) {
+          // 弧形翼外側：地面墊到廣場那層（L 型本體的地面），外面看只有一層樓；外緣 8 公尺內緩緩接回原地面
+          const RO = CAFE_COURT.outer, w = d <= RO + 1 ? 1 : Math.max(0, 1 - (d - RO - 1) / 8);
+          const y = h[id] + (base - h[id]) * w * w * (3 - 2 * w);
+          if (y > h[id]) { const dy = y - h[id]; h[id] += dy; hr[id] += dy; }
+          continue;
+        }
+        const t = d <= R + 1 ? 1 : Math.max(0, 1 - (d - R - 1) / 4);
         const tt = t * t * (3 - 2 * t);
         const y = h[id] + (base - DROP - h[id]) * tt;
         if (y < h[id]) { const dy = y - h[id]; h[id] += dy; hr[id] += dy; }

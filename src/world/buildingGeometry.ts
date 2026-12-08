@@ -439,6 +439,8 @@ function buildBuildings(): BuildingBuild {
     curB = bi;
     // 原點．暨大行旅：一層樓的ㄈ字形長屋，CampusInn.tsx 照相片另外畫（這裡只留在清單裡給網格整地、不長樹）
     if (b.name === '暨大行旅') { centers.push(0, 0, 0, 0); return; }
+    // 學生餐廳的半弧形一層樓（OSM 標成米娅私廚）由 CampusDetails 照照片另外畫
+    if (b.name === '米娅私廚') { centers.push(0, 0, 0, 0); return; }
     let poly: P2[] = b.poly.map(([x, z]) => [x * M, z * M]);
     if (poly.length < 3) { centers.push(0, 0, 0, 0); return; }
     if (signedArea(poly) < 0) poly.reverse();

@@ -92,6 +92,9 @@ function build() {
     const yT = yG + FLOOR_H; // 柱廊頂、樓板帶
     const P = (a: number, r: number, y: number): V3 => [(qx + Math.cos(a) * r) * M, y, (qz + Math.sin(a) * r) * M];
     const NA = 28, da = (A1 - A0) / NA;
+    // 舊版（弧形翼在 π..1.5π）寫死的角度 → 換算到現在弧形翼外側的範圍
+    const OUTW = Math.PI * 2 - (A1 - A0);
+    const oa = (a: number) => A1 + ((((a - 1.5 * Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) / (1.5 * Math.PI) * OUTW;
     const RW = RI + 2.4; // 柱廊後面的內牆（店面）
     const RB = RI + 0.8; // 柱廊外緣（柱子）
     for (let i = 0; i < NA; i++) {
@@ -163,7 +166,7 @@ function build() {
       quad(A.red, [[x, y, z - d], [x + d, y, z], [x, y, z + d], [x - d, y, z]], [0, 1, 0]);
     }
     // 樓梯開口：東南大台階、北牆直梯頂端
-    const SA = Math.PI * 0.25, SW = 2.8 / RI;
+    const SA = oa(Math.PI * 0.25), SW = 2.8 / RI;
     const gapAt = (am: number) => {
       const d1 = Math.atan2(Math.sin(am - SA), Math.cos(am - SA));
       return Math.abs(d1) < SW;
@@ -240,14 +243,15 @@ function build() {
     const hAt = (x: number, z: number) => Math.max(gy(x, z), yG - 0.02) + 0.03;
     const NP = 30;
     for (let i = 0; i < NP; i++) {
-      const a0 = -Math.PI * 0.4 + (i / NP) * Math.PI * 1.3, a1 = a0 + (Math.PI * 1.3) / NP;
+      const a0 = A1 + 0.04 * OUTW + (i / NP) * 0.92 * OUTW, a1 = a0 + (0.92 * OUTW) / NP;
       for (let r = RI + 1; r < RI + 12; r += 2) {
         const v = (a: number, rr: number): V3 => { const x = qx + Math.cos(a) * rr, z = qz + Math.sin(a) * rr; return [x * M, hAt(x, z), z * M]; };
         quad(i % 6 === 0 || r === RI + 5 ? A.court : A.red, [v(a0, r), v(a0, r + 2), v(a1, r + 2), v(a1, r)], [0, 1, 0]);
       }
     }
     // 紅磚矮牆花台＋大樹
-    for (const [a, r, rr] of [[-0.25, RI + 7, 1.6], [0.35, RI + 9.5, 1.8], [0.95, RI + 8, 1.6], [1.45, RI + 6.5, 1.4]] as const) {
+    for (const [a00, r, rr] of [[-0.25, RI + 7, 1.6], [0.35, RI + 9.5, 1.8], [0.95, RI + 8, 1.6], [1.45, RI + 6.5, 1.4]] as const) {
+      const a = oa(a00);
       const cx2 = qx + Math.cos(a) * r, cz2 = qz + Math.sin(a) * r, y0 = hAt(cx2, cz2);
       const ring: V3[] = [];
       for (let k = 0; k <= 12; k++) { const t = (k / 12) * Math.PI * 2; ring.push([(cx2 + Math.cos(t) * rr) * M, y0, (cz2 + Math.sin(t) * rr) * M]); }
@@ -264,7 +268,8 @@ function build() {
       ball(A.canopy, top[0] - 0.25, top[1] + 0.12, top[2] - 0.2, 0.33, 0.6);
     }
     // 黑色桌椅（圓桌＋四張椅子）
-    for (const [a, r] of [[0.1, RI + 5.5], [0.45, RI + 6], [0.75, RI + 5.2], [-0.05, RI + 9.5]] as const) {
+    for (const [a00, r] of [[0.1, RI + 5.5], [0.45, RI + 6], [0.75, RI + 5.2], [-0.05, RI + 9.5]] as const) {
+      const a = oa(a00);
       const x = qx + Math.cos(a) * r, z = qz + Math.sin(a) * r, y0 = hAt(x, z);
       tube(A.chair, [x * M, y0, z * M], [x * M, y0 + 0.07, z * M], 0.006, 0.006, 4);
       ball(A.table, x * M, y0 + 0.075, z * M, 0.05, 0.12);
@@ -275,7 +280,8 @@ function build() {
       }
     }
     // 椰子樹（路易莎門口那一排）
-    for (const [a, r] of [[1.25, RI + 10], [1.4, RI + 11.5], [1.55, RI + 10.5], [-0.35, RI + 11]] as const) {
+    for (const [a00, r] of [[1.25, RI + 10], [1.4, RI + 11.5], [1.55, RI + 10.5], [-0.35, RI + 11]] as const) {
+      const a = oa(a00);
       const x = qx + Math.cos(a) * r, z = qz + Math.sin(a) * r;
       palm(x, z, hAt(x, z), 11, a * 3);
     }
