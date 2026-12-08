@@ -200,5 +200,18 @@ export const DORM_YARDS: Array<{ yard: P2[]; walls: Array<[P2, P2]> }> = campus.
     }
     // 只留最長的那一段（真正的開口）；其他是外框上的小凹口
     walls.sort((p, q) => Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]) - Math.hypot(p[1][0] - p[0][0], p[1][1] - p[0][1]));
-    return { yard: h, walls: walls.slice(0, 1) };
+    const [A0, C0] = walls[0];
+    // 2026-12-09 使用者：中間那一翼跟兩側一樣凸出到外緣 → 把中間翼的端頭推到開口線上；
+    // 圍牆分成兩段，圍住中間翼左右兩個缺口，各一座門
+    const L = Math.hypot(C0[0] - A0[0], C0[1] - A0[1]), ux = (C0[0] - A0[0]) / L, uz = (C0[1] - A0[1]) / L, nx = -uz, nz = ux;
+    let t0 = Infinity, t1 = -Infinity;
+    for (const v of b.poly) {
+      const t = (v[0] - A0[0]) * ux + (v[1] - A0[1]) * uz, dd = (v[0] - A0[0]) * nx + (v[1] - A0[1]) * nz;
+      if (t < 0.25 * L || t > 0.75 * L || dd <= 0 || dd > 15) continue;
+      if (dd > 1.5) { v[0] -= nx * (dd - 1); v[1] -= nz * (dd - 1); }
+      if (dd <= 1.5 || dd > 3) { t0 = Math.min(t0, t); t1 = Math.max(t1, t); }
+    }
+    const at = (t: number): P2 => [A0[0] + ux * t, A0[1] + uz * t];
+    if (t0 < t1) return { yard: h, walls: [[A0, at(t0)], [at(t1), C0]] as Array<[P2, P2]> };
+    return { yard: h, walls: [walls[0]] };
   });
