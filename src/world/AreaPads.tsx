@@ -24,7 +24,7 @@ const PAD: Record<PadKind, { color: string; tiles: boolean }> = {
   track: { color: '#E8866F', tiles: false },
   infield: { color: '#86C25E', tiles: false }, // 跑道中間的草地（疊在跑道上）
   lines: { color: '#8E929A', tiles: false }, // 停車格線
-  brick: { color: '#B66F5C', tiles: true }, // 行政大樓門前的紅磚地坪
+  brick: { color: '#B9B2C0', tiles: false }, // 行政大樓門前：跟馬路一樣的灰色（2026-12-08 使用者：馬路就是原本灰色）
   pink: { color: '#D9A9A4', tiles: true }, // 管理學院中庭的粉紅地磚步道
   gravel: { color: '#9C978D', tiles: false }, // 碎石（深）
   gravelLight: { color: '#CDC8BE', tiles: false }, // 碎石扇形（淺）

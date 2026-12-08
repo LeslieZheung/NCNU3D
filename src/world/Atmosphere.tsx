@@ -235,7 +235,9 @@ export function FloatingIsland({ children }: { children: ReactNode }) {
     if (!g) return;
     const t = clock.elapsedTime;
     // 系統設定「減少動態效果」：懸浮停下來（幅度慢慢收到 0，不會一下跳開）
-    amp.current = THREE.MathUtils.damp(amp.current, reducedMotion() ? 0 : 1, 3, dt);
+    // 鏡頭拉近時也停下來（2026-12-08 使用者覺得放大後畫面有點卡：島一直上下飄，近看整個畫面跟著晃）
+    const far = THREE.MathUtils.clamp((live.camDist - 12) / 40, 0, 1);
+    amp.current = THREE.MathUtils.damp(amp.current, reducedMotion() ? 0 : far, 3, dt);
     const k = amp.current;
     g.position.y = Math.sin(t * 0.42) * 0.9 * k;
     g.rotation.z = Math.sin(t * 0.23) * 0.006 * k;

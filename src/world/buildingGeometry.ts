@@ -23,7 +23,7 @@ import { getGrid, groundY } from './grid';
 export type MatKey =
   | 'wall:coral' | 'wall:cream' | 'wall:salmon' | 'wall:utility' | 'wall:wood' | 'wall:temple' | 'wall:white'
   | 'wall:stone' | 'wall:maroon' | 'trim' | 'band:coral' | 'band:grey' | 'roof:red' | 'roof:blue' | 'roof:slate' | 'roof:flat'
-  | 'pillar:red' | 'steel:blue' | 'hedge' | 'pv' | 'wall:granite' | 'glass' | 'roof:metal' | 'plaza:pink' | 'shadow' | 'brick:paving';
+  | 'pillar:red' | 'steel:blue' | 'hedge' | 'pv' | 'wall:granite' | 'glass' | 'roof:metal' | 'plaza:pink' | 'shadow' | 'brick:paving' | 'flag:red' | 'flag:blue' | 'flag:white' | 'pole';
 
 export const MAT_COLOR: Record<MatKey, string> = {
   'wall:coral': '#D97A6C', // 珊瑚紅（暨大的紅磚建築：各學院、科技館）
@@ -50,6 +50,10 @@ export const MAT_COLOR: Record<MatKey, string> = {
   glass: '#5E8EA6', // 管理學院正門的半弧形玻璃帷幕
   'roof:metal': '#C9CED4', // 體育健康中心的淺灰金屬弧形屋頂
   'plaza:pink': '#D99C94', // 管理學院門前的粉紅色地磚廣場
+  'flag:red': '#D7141F', // 中華民國國旗：紅地
+  'flag:blue': '#1C2E8C', // 青天
+  'flag:white': '#FFFFFF', // 白日
+  pole: '#D9DCE0', // 旗桿
   'brick:paving': '#B66F5C', // 行政大樓門前的紅磚階梯與地坪
   shadow: '#4B505A', // 深陽台、凹進去的開口（暗暗的室內）
 };
@@ -729,7 +733,7 @@ function buildBuildings(): BuildingBuild {
     /**
      * 行政大樓正門（朝東，門前就是大學路；2026-12-08 使用者附 2021 年 Google 街景重劃）：
      * 中央一塊白色量體（比兩翼高一點、平屋頂、二三樓大面橫窗），一樓是白色平板雨庇，底下四根紅磚方柱（灰色石材柱腳）；
-     * 門前一大片紅磚階梯（中間一道扶手分成兩段、兩側灰色石材矮牆），階梯下是紅磚地坪，緊貼大學路。
+     * 門前一大片紅磚階梯（中間一道扶手分成兩段、兩側灰色石材矮牆），階梯下是灰色地坪接大學路；雨庇上立著旗桿、掛中華民國國旗。
      */
     function adminFront(at: [number, number]) {
       const fe = frontEdge(poly, at[0], at[1]);
@@ -774,7 +778,36 @@ function buildBuildings(): BuildingBuild {
       }
       tube(gr, P(0, S0, fy + 0.12), P(0, S0 + NS * TREAD, gy + 0.12), 0.012, 0.012, 5);
       for (let k = 0; k <= NS; k += 3) { const yy = fy - (k * drop) / (NS + 1); tube(gr, P(0, S0 + k * TREAD, yy - 0.02), P(0, S0 + k * TREAD, yy + 0.12), 0.01, 0.01, 5); }
-      return cTop + 0.16;
+      // 旗桿：立在門廊雨庇上面、中央大窗前面，一路高過屋頂；頂上一面中華民國國旗（青天白日滿地紅）
+      const poleB = FRONT + 0.3, poleTop = cTop + 0.62;
+      tube(A('pole'), P(0, poleB, canopy + 0.1), P(0, poleB, poleTop), 0.013, 0.011, 8);
+      tube(A('pole'), P(0, poleB, poleTop), P(0, poleB, poleTop + 0.03), 0.022, 0.022, 8);
+      const FW = 0.36, FH = 0.24, fTop = poleTop - 0.02;
+      const side = (dn: number) => {
+        const nn: V3 = [n[0] * Math.sign(dn), 0, n[1] * Math.sign(dn)];
+        const F = (a: number, y: number, lay: number): V3 => P(a, poleB + dn * (1 + lay), y);
+        const rectF = (key: MatKey, a0: number, a1: number, y0: number, y1: number, lay: number) =>
+          quad(A(key), [F(a0, y0, lay), F(a1, y0, lay), F(a1, y1, lay), F(a0, y1, lay)], nn);
+        rectF('flag:red', 0.015, 0.015 + FW, fTop - FH, fTop, 0);
+        rectF('flag:blue', 0.015, 0.015 + FW / 2, fTop - FH / 2, fTop, 0.5);
+        // 白日：十二道光芒＋一圈青色＋白色圓
+        const ca = 0.015 + FW / 4, cy = fTop - FH / 4, R1 = 0.048, R0 = 0.028;
+        for (let k = 0; k < 12; k++) {
+          const t = (k / 12) * Math.PI * 2, d = Math.PI / 12;
+          quad(A('flag:white'), [F(ca, cy, 1), F(ca + Math.cos(t - d) * R0, cy + Math.sin(t - d) * R0, 1), F(ca + Math.cos(t) * R1, cy + Math.sin(t) * R1, 1), F(ca + Math.cos(t + d) * R0, cy + Math.sin(t + d) * R0, 1)], nn);
+        }
+        const disc = (key: MatKey, r: number, lay: number) => {
+          for (let k = 0; k < 16; k++) {
+            const t0 = (k / 16) * Math.PI * 2, t1 = ((k + 1) / 16) * Math.PI * 2;
+            quad(A(key), [F(ca, cy, lay), F(ca + Math.cos(t0) * r, cy + Math.sin(t0) * r, lay), F(ca + Math.cos(t1) * r, cy + Math.sin(t1) * r, lay), F(ca, cy, lay)], nn);
+          }
+        };
+        disc('flag:blue', 0.026, 1.5);
+        disc('flag:white', 0.021, 2);
+      };
+      side(0.004);
+      side(-0.004);
+      return poleTop + 0.05;
     }
 
     /**

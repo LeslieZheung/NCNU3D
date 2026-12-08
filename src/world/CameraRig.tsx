@@ -1,13 +1,20 @@
-// 鏡頭：可以拖曳旋轉、滾輪縮放；動態島按地標 → 平滑飛過去；按動物 → 飛過去後一路跟著牠。
+// 鏡頭：操作像 Google 地圖（2026-12-08 使用者）——
+//  - 一指拖曳／滑鼠左鍵：在地面上平移；兩指：捏合縮放＋轉動、傾斜；滑鼠右鍵：轉動；滾輪：往游標那一點縮放
+//  - 點兩下地名標籤：飛到那裡放大；點兩下空地：往那一點放大一倍；兩指捏合縮小就退出
+//  - 動態島按地標 → 平滑飛過去；按動物 → 飛過去後一路跟著牠
 
 import { CameraControls } from '@react-three/drei';
-import { useFrame } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
+import CameraControlsImpl from 'camera-controls';
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { animalsAt } from '../data/fauna';
 import { live, store, type AnimalKey } from '../state/store';
 import { FOLLOW_OFFSET, OVERVIEW_CAM, OVERVIEW_TARGET, getSpots } from './spots';
 import { reducedMotion } from '../lib/motion';
+import { labelItems } from './Labels';
+
+const { ACTION } = CameraControlsImpl;
 
 /** 畫面越窄（直式手機）鏡頭拉越遠，全島才放得下；橫的電腦螢幕不變 */
 function fitScale() {
@@ -20,6 +27,85 @@ export function CameraRig() {
   const flyN = useRef(-1);
   const following = useRef<AnimalKey | null>(null);
   const tmp = useRef(new THREE.Vector3());
+  const gl = useThree((s) => s.gl);
+  const camera = useThree((s) => s.camera);
+
+  // 點兩下：手指（或滑鼠）按下到放開不到 0.28 秒、沒移動，兩次間隔 0.33 秒內、位置差不多 → 算點兩下
+  useEffect(() => {
+    // 標籤是疊在畫布上的 HTML（跟畫布同一層容器），點在標籤上時事件不會經過畫布 → 聽容器
+    const el = gl.domElement.parentElement ?? gl.domElement;
+    const active = new Set<number>();
+    let down = { x: 0, y: 0, t: 0, multi: false };
+    let last = { x: 0, y: 0, t: -1e9 };
+    const onDown = (e: PointerEvent) => {
+      active.add(e.pointerId);
+      if (active.size === 1) down = { x: e.clientX, y: e.clientY, t: performance.now(), multi: false };
+      else down.multi = true;
+    };
+    const onUp = (e: PointerEvent) => {
+      if (!active.delete(e.pointerId)) return;
+      const now = performance.now();
+      if (down.multi || active.size || now - down.t > 280 || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 10) return;
+      // 開發用：無頭瀏覽器每一格很慢，?dbl=毫秒 放寬間隔（正式打包不會有）
+      const gap = import.meta.env.DEV && location.search.includes('dbl=') ? Number(new URLSearchParams(location.search).get('dbl')) : 330;
+      if (now - last.t < gap && Math.hypot(e.clientX - last.x, e.clientY - last.y) < 40) {
+        last.t = -1e9;
+        doubleTap(e.clientX, e.clientY);
+      } else last = { x: e.clientX, y: e.clientY, t: now };
+    };
+    const onCancel = (e: PointerEvent) => { active.delete(e.pointerId); };
+    const doubleTap = (cx: number, cy: number) => {
+      const c = ref.current;
+      if (!c) return;
+      const r = el.getBoundingClientRect();
+      const s = store.get();
+      const v = new THREE.Vector3();
+      // 1. 附近有地名標籤 → 飛到那裡
+      let best: ReturnType<typeof labelItems>[number] | null = null, bd = 44;
+      if (s.labels) for (const it of labelItems()) {
+        if (s.hiddenLabels.includes(it.text)) continue;
+        v.set(it.pos[0], it.pos[1] + live.floatY, it.pos[2]).project(camera);
+        if (v.z > 1) continue;
+        const sx = r.left + ((v.x + 1) / 2) * r.width, sy = r.top + ((1 - v.y) / 2) * r.height;
+        const d = Math.hypot(sx - cx, sy - cy);
+        if (d < bd) { bd = d; best = it; }
+      }
+      if (s.follow) store.set({ follow: null });
+      following.current = null;
+      c.smoothTime = reducedMotion() ? 0 : 0.7;
+      const anim = !reducedMotion();
+      if (best) {
+        const h = Math.max(0, best.top - best.ground);
+        const t = new THREE.Vector3(best.pos[0], best.ground + h * 0.4 + live.floatY, best.pos[2]);
+        // 直式手機畫面窄，拉遠一點才放得下整棟
+        const dist = THREE.MathUtils.clamp(4 + h * 2.5, 4, 10) * Math.sqrt(fitScale());
+        const polar = Math.min(c.polarAngle, 0.95), az = c.azimuthAngle;
+        const p = new THREE.Vector3().setFromSphericalCoords(dist, polar, az).add(t);
+        c.setLookAt(p.x, p.y, p.z, t.x, t.y, t.z, anim);
+        return;
+      }
+      // 2. 空地 → 手指底下那一點不動、距離拉近一半（跟 Google 地圖一樣）
+      const ndc = new THREE.Vector2(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1);
+      const ray = new THREE.Raycaster();
+      ray.setFromCamera(ndc, camera);
+      const tg = c.getTarget(new THREE.Vector3());
+      const hit = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -tg.y), new THREE.Vector3());
+      if (!hit) { c.dolly(c.distance * 0.5, anim); return; }
+      const pos = c.getPosition(new THREE.Vector3());
+      const k = c.distance * 0.5 < 2.2 ? 2.2 / c.distance : 0.5;
+      const nt = hit.clone().add(tg.clone().sub(hit).multiplyScalar(k));
+      const np = hit.clone().add(pos.clone().sub(hit).multiplyScalar(k));
+      c.setLookAt(np.x, np.y, np.z, nt.x, nt.y, nt.z, anim);
+    };
+    el.addEventListener('pointerdown', onDown, true);
+    window.addEventListener('pointerup', onUp, true);
+    window.addEventListener('pointercancel', onCancel, true);
+    return () => {
+      el.removeEventListener('pointerdown', onDown, true);
+      window.removeEventListener('pointerup', onUp, true);
+      window.removeEventListener('pointercancel', onCancel, true);
+    };
+  }, [gl, camera]);
 
   useEffect(() => {
     const c = ref.current;
@@ -28,6 +114,8 @@ export function CameraRig() {
       const f = fitScale(), o = OVERVIEW_CAM.clone().sub(OVERVIEW_TARGET).multiplyScalar(f).add(OVERVIEW_TARGET);
       c.setLookAt(o.x, o.y, o.z, OVERVIEW_TARGET.x, OVERVIEW_TARGET.y, OVERVIEW_TARGET.z, false);
     }
+    // 平移不要把島拖出畫面：鏡頭看的那一點限制在島的範圍內
+    c.setBoundary(new THREE.Box3(new THREE.Vector3(-78, -40, -82), new THREE.Vector3(78, 60, 82)));
     const w = window as unknown as { __island?: Record<string, unknown> };
     if (import.meta.env.DEV && w.__island) w.__island.controls = c;
     // 開發用：網址帶 ?cam=px,py,pz,tx,ty,tz&hour=11 直接定好鏡頭（無頭瀏覽器截圖用）；正式打包不會有
@@ -89,8 +177,12 @@ export function CameraRig() {
       minDistance={2.2}
       maxDistance={760}
       maxPolarAngle={Math.PI * 0.62}
-      dollySpeed={0.6}
-      draggingSmoothTime={0.12}
+      dollySpeed={1}
+      dollyToCursor
+      verticalDragToForward
+      draggingSmoothTime={0.05}
+      mouseButtons={{ left: ACTION.TRUCK, middle: ACTION.DOLLY, right: ACTION.ROTATE, wheel: ACTION.DOLLY }}
+      touches={{ one: ACTION.TOUCH_TRUCK, two: ACTION.TOUCH_DOLLY_ROTATE, three: ACTION.TOUCH_ROTATE }}
     />
   );
 }
