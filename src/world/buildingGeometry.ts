@@ -1207,7 +1207,7 @@ function buildBuildings(): BuildingBuild {
       sweep(A('roof:metal'), over, [[0, y - 0.03, 1, -0.3], [0, y + 0.03, 1, 0.3]]);
       capPoly(A('roof:metal'), over, y + 0.03);
       capPoly(A('roof:metal'), over, y - 0.03, false);
-      if (isTech) solarRoof(offsetPoly(poly, -0.05), y + 0.06);
+      solarRoof(offsetPoly(poly, -0.05), y + 0.06); // 科技館、學生餐廳的鐵皮屋頂上都鋪太陽能板（2026-12-09 使用者）
       let t = y + 0.12;
       for (const k of isTech ? corners(rawPoly) : []) {
         if (!k.convex || Math.min(k.la, k.lc) > 2.4 || Math.min(k.la, k.lc) < 0.6) continue;
@@ -1493,6 +1493,14 @@ function buildBuildings(): BuildingBuild {
       }
     }
     if (isUgDorm) {
+      // 太陽能板（2026-12-09 使用者：像管理學院那樣）：鋪在斜瓦屋頂最上面那一層平台上
+      {
+        const tiers = small ? 3 : 4, inr = signedArea(poly) / Math.max(1e-6, perimeter(poly));
+        const step = Math.min(0.34, (0.85 * inr) / (tiers + 0.3));
+        let inner = offsetPoly(poly, -0.16);
+        for (let t = 1; t < tiers; t++) { const c = offsetPoly(poly, step * t - 0.16); if (!validInset(offsetPoly(poly, -0.16), c, 0.08)) break; inner = c; }
+        solarRoof(inner, top + 0.02);
+      }
       // 一樓紅磚
       sweep(A('wall:coral'), poly, [[0.003, baseY + 0.22, 1, 0], [0.003, baseY + FLOOR_H - 0.03, 1, 0]]);
       // 紅磚山牆小塔：挑幾個凸角，比屋簷高半層，雙坡灰瓦頂，山牆面一個圓窗
