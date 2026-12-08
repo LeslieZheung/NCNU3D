@@ -24,11 +24,12 @@ export function Labels() {
     });
   }, []);
   if (!on) return null;
+  // 標籤不用背景模糊：31 個標籤每一格都在移動，手機上模糊很吃效能
   return (
     <group>
       {items.filter((it) => !hidden.includes(it.text)).map((it) => (
         <Html key={it.text} position={it.pos} center zIndexRange={[20, 0]} style={{ pointerEvents: 'none' }}>
-          <div className="whitespace-nowrap rounded-full bg-black/45 px-2 py-0.5 text-[0.6875rem] font-medium tracking-wide text-white shadow backdrop-blur-sm">
+          <div className="whitespace-nowrap rounded-full bg-black/55 px-2 py-0.5 text-[0.6875rem] font-medium tracking-wide text-white shadow">
             {it.text}
           </div>
         </Html>

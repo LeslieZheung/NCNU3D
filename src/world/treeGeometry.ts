@@ -5,6 +5,7 @@
 
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { LITE } from '../lib/config';
 import type { SeasonColors } from './season';
 
 const TRUNK = new THREE.Color('#A8603E');
@@ -32,7 +33,8 @@ function unitBall(detail: number) {
   m.setAttribute('normal', new THREE.BufferAttribute(n, 3));
   return m;
 }
-const BALL2 = unitBall(2);
+// 樹冠的團塊：電腦 320 面；手機 80 面（樹很多，面數差 4 倍，看起來還是圓滾滾的）
+const BALL2 = unitBall(LITE ? 1 : 2);
 
 function paint(geo: THREE.BufferGeometry, f: (i: number, nx: number, ny: number, nz: number, y: number) => THREE.Color) {
   const n = geo.getAttribute('normal'), p = geo.getAttribute('position');
@@ -49,12 +51,12 @@ function trunkParts(h: number, r0: number, r1: number, branches: number) {
   const parts: THREE.BufferGeometry[] = [];
   const tmp = new THREE.Color();
   const shade = (_i: number, nx: number, _ny: number, nz: number) => tmp.copy(TRUNK).lerp(TRUNK_DARK, 0.5 - 0.5 * (nx * 0.6 + nz * 0.8));
-  const main = clean(new THREE.CylinderGeometry(r1, r0, h, 9, 2));
+  const main = clean(new THREE.CylinderGeometry(r1, r0, h, LITE ? 6 : 9, LITE ? 1 : 2));
   main.translate(0, h / 2, 0);
   parts.push(paint(main, shade));
   for (let b = 0; b < branches; b++) {
     const ang = (b / branches) * Math.PI * 2 + 0.4;
-    const br = clean(new THREE.CylinderGeometry(r1 * 0.5, r1 * 0.85, h * 0.62, 7, 1));
+    const br = clean(new THREE.CylinderGeometry(r1 * 0.5, r1 * 0.85, h * 0.62, LITE ? 5 : 7, 1));
     br.translate(0, h * 0.31, 0);
     br.applyMatrix4(new THREE.Matrix4().makeRotationAxis(new THREE.Vector3(Math.sin(ang), 0, -Math.cos(ang)), 0.62));
     br.translate(0, h * 0.78, 0);
@@ -141,7 +143,7 @@ function pineTier(R: number, H: number, y0: number, lobes: number, phase: number
     [0.1, 0.92, 0], [0.28, 0.72, 0.04], [0.48, 0.5, 0.14], [0.68, 0.29, 0.34], [0.85, 0.12, 0.64],
     [0.96, 0.02, 0.9], [1.0, -0.07, 1], [0.95, -0.14, 1], [0.78, -0.14, 0.8], [0.45, -0.08, 0.3], [0.14, -0.04, 0],
   ];
-  const SEG = lobes * 5;
+  const SEG = lobes * (LITE ? 3 : 5);
   const pos: number[] = [];
   pos.push(0, y0 + H, 0); // 頂點
   for (let k = 0; k < SEG; k++) {

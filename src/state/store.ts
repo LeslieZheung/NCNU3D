@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import * as THREE from 'three';
+import { LITE } from '../lib/config';
 import { reducedMotion } from '../lib/motion';
 
 export type FlyKey = 'overview' | 'library' | 'gradDorm' | 'cherry' | 'admin';
@@ -44,8 +45,8 @@ let state: UiState = {
   pangolinRoll: 0,
   weather: 'clear',
   season: 'spring',
-  // 手機（觸控、窄螢幕）一開始就用第 1 級，不用等 PerformanceMonitor 量好幾秒才降
-  quality: typeof window !== 'undefined' && (window.matchMedia?.('(pointer: coarse)').matches || window.innerWidth < 768) ? 1 : 0,
+  // 手機（觸控、窄螢幕）一開始就用第 2 級（解析度倍率 1.15、陰影 1024），不用等 PerformanceMonitor 量好幾秒才降
+  quality: LITE ? 2 : 0,
 };
 const listeners = new Set<() => void>();
 

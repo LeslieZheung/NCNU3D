@@ -23,6 +23,12 @@ export const TREE_EXAG = 1.5;
 export const FLOOR_M = 3.6;
 export const BAY_M = 4;
 
+/**
+ * 手機、平板（觸控、窄螢幕）：用較簡單的幾何（樹冠球面、窗框圓角段數少一些），一開始就用較低畫質。
+ * 2026-12-08 使用者：手機平均不到 20 FPS。量到每格約 1,780 萬個三角形，大多是窗框（2,117 個 × 2,228）與樹冠。
+ */
+export const LITE = typeof window !== 'undefined' && (!!window.matchMedia?.('(pointer: coarse)').matches || window.innerWidth < 768);
+
 /** 解析度上限：DPR 最高 2（4K / 高 DPI 手機不會把 GPU 吃滿） */
 export const MAX_DPR = 2;
 

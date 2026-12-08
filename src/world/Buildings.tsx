@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { CLAY } from '../lib/config';
+import { CLAY, LITE } from '../lib/config';
 import { DOOR_H, DOOR_W, getBuildings, MAT_COLOR, WIN_H, WIN_W, type Inst } from './buildingGeometry';
 import { stepJelly, withJelly } from './jelly';
 import { skyNow } from './skyNow';
@@ -33,7 +33,8 @@ function archShape(w: number, h: number) {
   return s;
 }
 const extrude = (shape: THREE.Shape, depth: number, bevel: number) => {
-  const g = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 3, curveSegments: 6 });
+  // 窗框、門框每棟樓上千個：圓角段數電腦 2／4（原本 3／6，一個窗框 2,228 面，太多）；手機不做斜角、圓角 2 段
+  const g = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: bevel > 0 && !LITE, bevelThickness: bevel, bevelSize: bevel, bevelSegments: LITE ? 1 : 2, curveSegments: LITE ? 2 : 4 });
   g.deleteAttribute('uv');
   return g;
 };

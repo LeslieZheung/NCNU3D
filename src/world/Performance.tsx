@@ -8,6 +8,7 @@
 import { PerformanceMonitor } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useRef } from 'react';
+import * as THREE from 'three';
 import { MAX_DPR } from '../lib/config';
 import { live, store, useStore } from '../state/store';
 
@@ -38,8 +39,33 @@ export function FrameLimiter({ fps = FPS_CAP }: { fps?: number }) {
 
 export function FpsProbe() {
   const acc = useRef({ n: 0, t: 0 });
+  const gl = useThree((s) => s.gl);
+  const scene = useThree((s) => s.scene);
+  // 開發用：主控台 __island.gl.info.render 看 draw call、三角形數（正式打包不會有）
+  useEffect(() => {
+    const w = window as unknown as { __island?: Record<string, unknown> };
+    if (import.meta.env.DEV && w.__island) w.__island.gl = gl;
+  }, [gl]);
+  const perfN = useRef(0);
   useFrame((_, dt) => {
     const a = acc.current;
+    // 開發用：?perf=1 每一格把繪製統計寫在 body 的 data-perf（無頭瀏覽器量效能用；正式打包不會有）
+    if (import.meta.env.DEV && ++perfN.current > 0 && location.search.includes('perf=1')) {
+      const r = gl.info.render, m = gl.info.memory;
+      const top: Array<[number, string]> = [];
+      scene.traverse((o) => {
+        const m = o as THREE.Mesh & { count?: number; isInstancedMesh?: boolean; isPoints?: boolean };
+        if (!m.geometry || !m.visible) return;
+        const g = m.geometry, per = (g.index ? g.index.count : g.attributes.position?.count ?? 0) / 3, k = m.isInstancedMesh ? m.count ?? 1 : 1;
+        const col = (m.material as THREE.MeshStandardMaterial)?.color?.getHexString?.() ?? '';
+        let p: THREE.Object3D | null = m, path = '';
+        for (let d = 0; d < 3 && p; d++, p = p.parent) path = (p.type + (p.name ? ':' + p.name : '')) + '/' + path;
+        top.push([Math.round(per * k), (m.isInstancedMesh ? 'I' + k + 'x' + Math.round(per) : 'M') + ' #' + col + ' ' + path]);
+      });
+      top.sort((x, y) => y[0] - x[0]);
+      document.body.dataset.top = JSON.stringify(top.slice(0, 25));
+      document.body.dataset.perf = JSON.stringify({ n: perfN.current, calls: r.calls, tri: r.triangles, geo: m.geometries, tex: m.textures, prog: gl.info.programs?.length, dpr: gl.getPixelRatio(), q: store.get().quality, labels: document.querySelectorAll('[data-label]').length });
+    }
     a.n++;
     a.t += dt;
     if (a.t >= 0.5) {

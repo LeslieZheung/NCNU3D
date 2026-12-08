@@ -12,6 +12,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { animalsAt, FAUNA, FAUNA_ORDER } from '../data/fauna';
 import { live, store, useStore, type AnimalKey, type FlyKey, type Season, type Weather } from '../state/store';
+import { LITE } from '../lib/config';
 import { LABEL_GROUPS, labelEntries, labelGroupOf } from '../world/labelList';
 import { EcoCard } from './EcoCard';
 
@@ -174,6 +175,8 @@ export function DynamicIsland() {
   const present = animalsAt(hour);
   const [tick, setTick] = useState(0);
   const [hold, setHold] = useState(false);
+  // 不在場的動物：點了只看介紹（不跟隨）
+  const [info, setInfo] = useState<AnimalKey | null>(null);
   const pillRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
 
@@ -185,6 +188,7 @@ export function DynamicIsland() {
     return () => window.clearInterval(id);
   }, [hold]);
   const spotting = present.length ? present[tick % present.length] : null;
+  const shown = follow ?? info;
 
   const toggle = () => store.set((s) => ({ expanded: !s.expanded }));
   const fly = (key: FlyKey) => store.set((s) => ({ fly: { key, n: (s.fly?.n ?? 0) + 1 }, follow: null }));
@@ -232,7 +236,7 @@ export function DynamicIsland() {
         onFocus={() => setHold(true)}
         onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setHold(false); }}
         onKeyDown={(e) => { if (!expanded && !e.nativeEvent.isComposing && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggle(); } }}
-        className={`pointer-events-auto overflow-hidden bg-black/90 text-white shadow-[0_10px_40px_rgba(0,0,0,0.45)] ring-1 ring-white/10 backdrop-blur-xl ${
+        className={`pointer-events-auto overflow-hidden bg-black/90 text-white shadow-[0_10px_40px_rgba(0,0,0,0.45)] ring-1 ring-white/10 ${LITE ? "" : "backdrop-blur-xl"} ${
           expanded ? 'w-[min(94vw,540px)] cursor-default' : 'w-[min(92vw,430px)] cursor-pointer'
         }`}
         style={{ borderRadius: expanded ? 30 : 999 }}
@@ -290,6 +294,54 @@ export function DynamicIsland() {
               className="max-h-[calc(100dvh-96px)] overflow-y-auto overscroll-contain"
             >
               <div className="space-y-4 px-4 pb-4 pt-1">
+                {/* 生態雷達放在最上面（2026-12-08 使用者：手機上好像沒有動物介紹 → 原本要往下捲才看得到，不在場的動物也點不開） */}
+                <Section title="生態雷達（點動物看介紹；出沒中的會鏡頭跟隨）">
+                  {FAUNA_ORDER.map((k) => {
+                    const here = present.includes(k);
+                    const sel = follow === k || (!follow && info === k);
+                    return (
+                      <button
+                        key={k}
+                        type="button"
+                        aria-pressed={sel}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (here) { setInfo(null); store.set({ follow: follow === k ? null : k, expanded: follow === k }); }
+                          else setInfo(info === k ? null : k);
+                        }}
+                        title={here ? `跟隨${FAUNA[k].name}` : `${FAUNA[k].name}現在不在（${FAUNA[k].when}），點了看介紹`}
+                        className={`flex items-center gap-1 rounded-full px-3 py-1.5 text-[0.8125rem] leading-none transition-colors focus-visible:outline-2 focus-visible:outline-white/70 ${
+                          sel ? 'bg-emerald-400 text-black' : here ? 'bg-white/10 text-white hover:bg-white/20' : 'bg-white/5 text-white/50 hover:bg-white/10'
+                        } ${spotting === k && !sel ? 'ring-1 ring-emerald-300/80' : ''}`}
+                      >
+                        {ANIMAL_ICON[k]} {FAUNA[k].name}
+                        {here && <span className="ml-0.5 inline-block h-1.5 w-1.5 rounded-full bg-emerald-300" aria-label="出沒中" />}
+                      </button>
+                    );
+                  })}
+                </Section>
+                <AnimatePresence initial={false}>
+                  {shown && (
+                    <motion.div key={`intro-${shown}`} initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} transition={SPRING} className="overflow-hidden">
+                      <div className="rounded-2xl bg-white/8 p-3 text-[0.8125rem] leading-relaxed text-white/85 ring-1 ring-white/10">
+                        <div className="mb-1 flex items-center gap-2">
+                          <span className="font-semibold text-white">{ANIMAL_ICON[shown]} {FAUNA[shown].name}</span>
+                          <span className="rounded-full bg-white/10 px-2 py-0.5 text-[0.625rem] text-white/70">{FAUNA[shown].tag}</span>
+                          <span className="ml-auto text-[0.6875rem] text-white/50">{FAUNA[shown].when}</span>
+                        </div>
+                        {FAUNA[shown].intro}
+                        {!present.includes(shown) && (
+                          <div className="mt-1.5 text-[0.75rem] text-amber-200/90">🕒 牠現在不在，出沒時間：{FAUNA[shown].when}。把時間調到這個時段，就能讓鏡頭跟隨牠。</div>
+                        )}
+                        {shown === 'pangolin' && follow === 'pangolin' && (
+                          <div className="mt-2">
+                            <Chip onClick={() => store.set((s) => ({ pangolinRoll: s.pangolinRoll + 1 }))}>🌀 讓牠捲成球</Chip>
+                          </div>
+                        )}
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
                 <Section title="時段">
                   {PRESETS.map((p) => (
                     <Chip key={p.label} on={!playing && Math.abs(target - p.hour) < 0.01} onClick={() => setHour(p.hour)}>{p.icon} {p.label}</Chip>
@@ -310,45 +362,6 @@ export function DynamicIsland() {
                 <Section title="地標導覽">
                   {LANDMARKS.map((l) => <Chip key={l.key} onClick={() => fly(l.key)}>{l.icon} {l.label}</Chip>)}
                 </Section>
-
-                <Section title="生態雷達（點動物，鏡頭跟隨）">
-                  {FAUNA_ORDER.map((k) => {
-                    const here = present.includes(k);
-                    return (
-                      <button
-                        key={k}
-                        type="button"
-                        disabled={!here}
-                        onClick={() => store.set({ follow: follow === k ? null : k, expanded: follow === k })}
-                        title={here ? `跟隨${FAUNA[k].name}` : `${FAUNA[k].name}：${FAUNA[k].when}`}
-                        className={`flex items-center gap-1 rounded-full px-3 py-1.5 text-[0.8125rem] leading-none transition-colors ${
-                          follow === k ? 'bg-emerald-400 text-black' : here ? 'bg-white/10 text-white hover:bg-white/20' : 'cursor-not-allowed bg-white/5 text-white/30'
-                        }`}
-                      >
-                        {ANIMAL_ICON[k]} {FAUNA[k].name}
-                      </button>
-                    );
-                  })}
-                </Section>
-                <AnimatePresence initial={false}>
-                  {follow && (
-                    <motion.div key={`intro-${follow}`} initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} transition={SPRING} className="overflow-hidden">
-                      <div className="rounded-2xl bg-white/8 p-3 text-[0.8125rem] leading-relaxed text-white/85 ring-1 ring-white/10">
-                        <div className="mb-1 flex items-center gap-2">
-                          <span className="font-semibold text-white">{ANIMAL_ICON[follow]} {FAUNA[follow].name}</span>
-                          <span className="rounded-full bg-white/10 px-2 py-0.5 text-[0.625rem] text-white/70">{FAUNA[follow].tag}</span>
-                          <span className="ml-auto text-[0.6875rem] text-white/50">{FAUNA[follow].when}</span>
-                        </div>
-                        {FAUNA[follow].intro}
-                        {follow === 'pangolin' && (
-                          <div className="mt-2">
-                            <Chip onClick={() => store.set((s) => ({ pangolinRoll: s.pangolinRoll + 1 }))}>🌀 讓牠捲成球</Chip>
-                          </div>
-                        )}
-                      </div>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
 
                 <Section title="效果">
                   <Chip on={petals} onClick={() => store.set((s) => ({ petals: !s.petals }))}>🌸 飄落櫻花 {petals ? '開' : '關'}</Chip>
