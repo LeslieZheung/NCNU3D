@@ -1,5 +1,5 @@
 // 暨大打卡點「I ♥ NCNU」立體大字：放在校園中央的大草原上（OSM「大草原」），
-// 字面背對圖資大樓（照片上字的背後就是白色的圖資大樓）。
+// 字面朝向圖資大樓：從圖書館這側看出去，字是正的（2026-12-08 使用者：「應該是從圖書館這側看出去會看到 NCNU，樹木在右邊」）。
 // 顏色照 2026 年的照片（暨大官網新聞〈2026 HLU年會暨WURI排名發布〉）：I 奶白、♥ 紅、N 粉橘、C 天藍、N 綠、U 奶白。
 // 字形自己用 Shape 畫（不載入字型檔），擠出後加圓角倒邊＝軟陶玩具字。微縮模型裡比實物放大約 3 倍才看得到。
 
@@ -71,17 +71,16 @@ export function ncnuSpot(): { x: number; z: number; yaw: number } | null {
   const lawn = campus.areas.find((a) => a.name === '大草原');
   if (!lawn) return null;
   const [x, z] = centroid(lawn.poly);
-  // 照片（〈大草原上 I 愛 NCNU 留影裝置〉等）：拍照的人站在草原上，字的背後是白色的圖資大樓
-  // → 字面朝「遠離圖資大樓」的方向（大約東南東）
+  // 從圖書館這側看出去要讀得到「I ♥ NCNU」→ 字面朝圖資大樓（大約西北西）
   const lib = campus.buildings.find((b) => b.name === '圖書資訊大樓');
-  if (!lib) return { x, z, yaw: Math.atan2(0.67, 0.74) };
+  if (!lib) return { x, z, yaw: Math.atan2(-0.67, -0.74) };
   const [lx, lz] = centroid(lib.poly);
-  return { x, z, yaw: Math.atan2(x - lx, z - lz) };
+  return { x, z, yaw: Math.atan2(lx - x, lz - z) };
 }
 
 /**
  * 字旁邊那棵超大的樹（2026-12-08 使用者附照片：大草原上 NCNU 旁邊一棵超大樹，是特色）：
- * 站在字前面看，樹在字的右邊（U 那一端）再往外、稍微後面一點。公尺座標。
+ * 從圖書館這側站在字前面看，樹在字的右邊（U 那一端）再往外、稍微後面一點。公尺座標。
  */
 export function giantTreeSpot(): { x: number; z: number } | null {
   const s = ncnuSpot();
