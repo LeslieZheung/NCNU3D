@@ -41,8 +41,8 @@ function placeTrees(): Record<Species, Placement[]> {
   const sizeOf: Record<Species, number> = { cherry: 1.3, pine: 1.35, broad: 1.4 };
 
   // 打卡點「I ♥ NCNU」前後留空（字排在南北向 ±16 公尺，前面是拍照的人站的地方）
-  /** 正門前留空：[x, z, 半徑]（公尺，OSM 座標；圖資大樓東側內凹處、對面的玻璃圓頂、行政大樓東側長邊中央往外、管理學院中庭的圓筒與正門廣場、兩座新校碑與校名牆） */
-  const ENTRANCE_CLEAR: Array<[number, number, number]> = [[-292, -96, 26], [-283, -72, 16], [-283, -120, 16], [-259, -90, 12], [168, -36, 22], [-176, -137, 15], [-160, -88, 16], ...GATE_CLEAR];
+  /** 正門前留空：[x, z, 半徑]（公尺，OSM 座標；圖資大樓東側內凹處、對面的玻璃圓頂、行政大樓東側長邊中央往外、管理學院正門廣場、兩座新校碑與校名牆） */
+  const ENTRANCE_CLEAR: Array<[number, number, number]> = [[-292, -96, 26], [-283, -72, 16], [-283, -120, 16], [-259, -90, 12], [168, -36, 22], [-160, -88, 16], ...GATE_CLEAR];
   // 大草原的 I ♥ NCNU 打卡點周圍不種樹（字長約 42 公尺），前方留空地給鏡頭看
   const spot = ncnuSpot();
   const sx = spot ? spot.x + Math.sin(spot.yaw) * 12 : 1e9, sz = spot ? spot.z + Math.cos(spot.yaw) * 12 : 1e9;

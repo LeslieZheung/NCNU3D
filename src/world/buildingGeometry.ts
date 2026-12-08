@@ -7,7 +7,7 @@
 //  - 三棟照實景另外做（使用者 2026-12-07 指正，對照 Google 圖片）：
 //      圖書資訊大樓＝米白石材＋一根根直向白色壁柱、平屋頂；正門（照 Google 街景重做）是平頂大門廊＋倒金字塔天花＋四根圓柱，
 //        兩側低柱廊（小三角山牆、暗紅牆板）、兩座高塔、寬階梯
-//      管理學院＝兩座灰石方形門塔夾平面玻璃帷幕的正門、中庭的圓筒量體、屋頂整片太陽能板、門前粉紅地磚廣場
+//      管理學院＝兩座灰石方形門塔夾平面玻璃帷幕的正門、屋頂整片太陽能板、門前粉紅地磚廣場
 //      體育健康中心＝主館一片往兩端彎下的淺灰金屬弧形屋頂（白色弧形簷、太陽能板帶）；學生活動中心＝上層白、一樓紅磚、平屋頂
 //      行政大樓＝兩翼粉橘磚牆＋白色樓層線＋灰藍瓦；正面（朝東）中央是突出的白色塔樓：紅柱門廊、腰簷、重簷屋頂＋頂上小亭、大階梯
 // 同一種顏色的面合併成一個幾何（一個 draw call）；窗、門、瓦片、陽台用 InstancedMesh。
@@ -1000,26 +1000,6 @@ function buildBuildings(): BuildingBuild {
       return wallTop + 0.16;
     }
 
-    /** 管理學院北側（中庭裡）的圓筒形磚造量體：三層樓、平頂、一圈窗戶 */
-    function mgmtDrum(c: [number, number], R: number) {
-      const ring: P2[] = [];
-      const NSEG = 28;
-      for (let i = 0; i < NSEG; i++) { const th = (i / NSEG) * Math.PI * 2; ring.push([c[0] + Math.cos(th) * R, c[1] + Math.sin(th) * R]); }
-      if (signedArea(ring) < 0) ring.reverse();
-      const dTop = baseY + Math.max(2, floors - 1) * FLOOR_H;
-      sweep(A('trim'), ring, [[0.06, footY, 1, 0], [0.06, baseY + 0.12, 1, 0], [0, baseY + 0.22, 0.2, 1]]);
-      sweep(A(wall), ring, [[0, baseY + 0.22, 1, 0], [0, dTop - 0.16, 1, 0]]);
-      sweep(A('trim'), ring, [[0, dTop - 0.16, 1, -0.2], [0.07, dTop - 0.1, 0.8, -0.6], [0.1, dTop, 1, 0], [0.1, dTop + 0.12, 1, 0], [0.05, dTop + 0.16, 0.4, 1]]);
-      capPoly(A('roof:flat'), ring, dTop + 0.02);
-      const nf = Math.round((dTop - baseY) / FLOOR_H);
-      for (let f = 0; f < nf; f++) for (let k = 0; k < 12; k++) {
-        const th = ((k + 0.5) / 12) * Math.PI * 2;
-        const nx = Math.cos(th), nz = Math.sin(th);
-        win.push(c[0] + nx * (R + 0.005), baseY + (f + 0.5) * FLOOR_H + (f === 0 ? 0.06 : 0), c[1] + nz * (R + 0.005), Math.atan2(nx, nz), hash2(bi * 131 + k, f * 977, 13), bi);
-      }
-      return dTop + 0.16;
-    }
-
     /**
      * 體育健康中心的大弧形金屬屋頂（空拍：主館是一片往兩端彎下來的淺灰金屬屋頂，上面一條條太陽能板，端部一道白色弧形簷）。
      * rect：主館範圍（OSM 公尺 x0..x1、z0..z1）；弧線跨長邊。
@@ -1134,7 +1114,7 @@ function buildBuildings(): BuildingBuild {
     if (isMgmt) {
       solarRoof(poly, wallTop + 0.09);
       top = Math.max(top, mgmtFront(tf(-160, -98)));
-      top = Math.max(top, mgmtDrum(tf(-176, -137), 1.1));
+      // 中庭那一側是平的牆，沒有凸出來的圓筒（2026-12-08 使用者）
     }
     if (isGym) top = Math.max(top, gymVault(-356, -255, 266, 308));
     if (isAdmin) sweep(A('wall:stone'), poly, [[0.003, wallTop - FLOOR_H + 0.06, 1, 0], [0.003, wallTop - 0.16, 1, 0]]);
