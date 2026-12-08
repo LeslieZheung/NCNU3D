@@ -32,6 +32,7 @@ const LANDMARKS: Array<{ key: FlyKey; label: string; icon: string }> = [
   { key: 'sheep', label: '小羊拍照區', icon: '🐑' },
   { key: 'motoGate', label: '桃米坑機車道校門口', icon: '🛵' },
   { key: 'busStop', label: '學人會館公車站', icon: '🚌' },
+  { key: 'sunPond', label: '日池', icon: '🪷' },
   { key: 'overview', label: '全島', icon: '🏝️' },
 ];
 const WEATHERS: Array<{ key: Weather; label: string; icon: string }> = [

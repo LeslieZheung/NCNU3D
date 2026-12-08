@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { LITE } from '../lib/config';
 import { reducedMotion } from '../lib/motion';
 
-export type FlyKey = 'overview' | 'library' | 'gradDorm' | 'cherry' | 'admin' | 'sheep' | 'motoGate' | 'busStop';
+export type FlyKey = 'overview' | 'library' | 'gradDorm' | 'cherry' | 'admin' | 'sheep' | 'motoGate' | 'busStop' | 'sunPond';
 export type AnimalKey = 'magpie' | 'eagle' | 'muntjac' | 'hare' | 'pangolin';
 /** 埔里山城微氣候：晴空／山嵐雲海／午後陣雨 */
 export type Weather = 'clear' | 'seaOfClouds' | 'rain';

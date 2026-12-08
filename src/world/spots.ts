@@ -7,7 +7,7 @@ import { centroid, type P2 } from '../lib/geo';
 import type { AnimalKey, FlyKey } from '../state/store';
 import { getBuildings } from './buildingGeometry';
 import { getGrid, groundY } from './grid';
-import { BUS_STOP, SHEEP_SPOT } from './campusExtras';
+import { BUS_STOP, SHEEP_SPOT, SUN_POND } from './campusExtras';
 import { MOTO_STELE } from './CampusGate';
 
 export interface Spot { label: string; target: THREE.Vector3; offset: THREE.Vector3 }
@@ -38,6 +38,7 @@ export function getSpots(): Record<FlyKey, Spot> {
     sheep: { label: '小羊拍照區', target: at(SHEEP_SPOT, (groundY(g, SHEEP_SPOT[0], SHEEP_SPOT[1]) ?? 0) + 0.3), offset: new THREE.Vector3(3.5, 3.2, 5.5) },
     motoGate: { label: '桃米坑機車道校門口', target: at([MOTO_STELE.x, MOTO_STELE.z], (groundY(g, MOTO_STELE.x, MOTO_STELE.z) ?? 0) + 0.6), offset: new THREE.Vector3(-4.2, 6, 5.8) },
     busStop: { label: '學人會館公車站', target: at([BUS_STOP.x + 4, BUS_STOP.z], (groundY(g, BUS_STOP.x, BUS_STOP.z) ?? 0) + 0.6), offset: new THREE.Vector3(6, 5, 6.5) },
+    sunPond: { label: '日池', target: at(SUN_POND, (groundY(g, SUN_POND[0], SUN_POND[1]) ?? 0) + 0.3), offset: new THREE.Vector3(5, 6, 8) },
     admin: { label: '行政大樓', target: at(admin, (tops.get('行政大樓') ?? 3) * 0.55), offset: new THREE.Vector3(20, 9, 9) },
   };
   return SPOTS;

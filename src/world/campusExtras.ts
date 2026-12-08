@@ -91,6 +91,7 @@ export const TECH_LOT_LABELS: Array<{ text: string; at: [number, number] }> = [
   { text: '科院三館機車停車場', at: [-273, -638] },
   { text: '科院二館機車停車場', at: [-311, -355] },
   { text: '學人會館公車站', at: [524, 122] },
+  { text: '日池', at: [-305, -268] },
 ];
 
 /** 小羊拍照區：兩小群白色小羊（照片：左邊三隻、右邊三隻），公尺座標＋朝向 */
@@ -123,3 +124,6 @@ export function courtyardCherries(): P2[] {
   }
   return out;
 }
+
+/** 日池（2026-12-08 使用者：科技學院南邊那個池塘）中心，公尺座標 */
+export const SUN_POND: P2 = [-305, -268];
