@@ -1245,7 +1245,7 @@ function buildBuildings(): BuildingBuild {
     // 管理學院：大部分五樓；西翼北端（圓弧凸出那一頭）只有四樓，四樓頂是一大片白色地板的露台（2026-12-08 使用者）
     const wallTopFull = wallTop + (isMgmt ? FLOOR_H : 0);
     if (isMgmt) {
-      // 五樓：主體（z ≥ -173 公尺）＋整條西翼（x ≤ -208.5 公尺）；四樓露台只有西翼東邊那塊圓弧凸出的部分（2026-12-08 使用者補充）
+      // 五樓：主體（z ≥ -167 公尺）＋整條西翼（x ≤ -208.5 公尺）；四樓露台只有西翼東邊那塊圓弧凸出的部分（2026-12-08 使用者補充）
       const clipBy = (src: P2[], d: (q: P2) => number): P2[] => {
         const out: P2[] = [];
         for (let i = 0; i < src.length; i++) {
@@ -1256,7 +1256,7 @@ function buildBuildings(): BuildingBuild {
         }
         return out;
       };
-      const cutZ = -173 * M, cutX = -208.5 * M; // 主體往北多一條（使用者 2026-12-08：露台靠主體那一條也有五樓）
+      const cutZ = -167 * M, cutX = -208.5 * M; // 露台旁那一條沒有教室、是戶外空間（使用者 2026-12-08）→ 五樓只到主體
       const parts = [clipBy(poly, (q) => q[1] - cutZ), clipBy(clipBy(poly, (q) => cutZ - q[1]), (q) => cutX - q[0])].filter((c) => c.length >= 3);
       const t5 = wallTopFull;
       for (const clip of parts) {
