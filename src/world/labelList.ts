@@ -35,7 +35,7 @@ export function labelEntries(): LabelEntry[] {
 /** 動態島裡的分組（照名稱判斷；沒對到的放「景點與生態」） */
 export const LABEL_GROUPS = [
   { key: 'academic', title: '教學與行政大樓', icon: '🏛️', has: ['行政大樓', '圖書資訊大樓', '學院', '耐震實驗室'] },
-  { key: 'dorm', title: '宿舍與住宿', icon: '🏠', has: ['宿舍', '行旅'] },
+  { key: 'dorm', title: '宿舍與住宿', icon: '🏠', has: ['宿舍', '行旅', '學生餐廳', '學生活動中心'] },
   { key: 'sport', title: '體育場館與運動場', icon: '🏟️', has: ['體育', '田徑場', '棒球場', '射箭場', '高爾夫', '戶外探索'] },
   { key: 'traffic', title: '校門、道路與停車場', icon: '🚗', has: ['校門', '機車', '台21線', '校碑', '停車場', '公車站'] },
   { key: 'scenic', title: '景點與生態', icon: '🌳', has: [] as string[] },
