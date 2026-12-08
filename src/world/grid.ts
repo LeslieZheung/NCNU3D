@@ -142,6 +142,8 @@ export const OUTLINE = chaikin(campus.boundary, 3);
     ...GATE21_PENINSULAS,
   );
   campus.roads.push(...GATE21_ROADS);
+  // 福安宮（土地公廟）後面沒有路（2026-12-08 使用者）：廟後往南、往西的步道都拿掉
+  campus.roads = campus.roads.filter((r) => !(r.kind === 'foot' && r.pts.some((q) => q[0] < -580 && q[1] > -66)));
   // 綜合教學大樓與教育學院之間的通道：整條鋪白色瓷磚、不種樹（2026-12-08 使用者）
   campus.areas.push({ kind: 'plaza', name: '綜合教學大樓與教育學院之間通道', poly: [[-10.6, -146], [2.6, -138], [4, -120], [0.6, -88], [-13.8, -90], [-13.6, -115.6]] });
   // 污水處理廠（2026-12-08 使用者）：旁邊那塊米色鋪面拿掉；從機車道接一條小路到房子前，路口有閘門（BusStop.tsx 的 SewageGate）
@@ -451,6 +453,8 @@ function buildGrid(): Grid {
     const cells = cellsIn(a.poly);
     areaCells.set(a, cells);
     for (const id of cells) {
+      // 西側（福安宮那一帶）沒有河：桃米溪的外框在這裡貼著島緣跑，會畫出一條藍色細河（2026-12-08 使用者）→ 這一段不算水
+      if (a.kind === 'water' && a.name === '桃米溪' && cx(id % nx) < -540 && cz(Math.floor(id / nx)) < 480) { cover[id] = C.Green; continue; }
       cover[id] = AREA_COVER[a.kind];
       if (a.kind === 'lawn' || a.kind === 'park' || a.kind === 'forest') area[id] = ix;
     }
