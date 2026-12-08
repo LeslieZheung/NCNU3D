@@ -1362,6 +1362,45 @@ function buildBuildings(): BuildingBuild {
       top += 0.16;
     }
     if (isTech || isCafe) top = Math.max(top, techRoof());
+    if (isCafe) {
+      // 學生餐廳本體（2026-12-08 使用者：裡面那棟 L 型、有騎樓、一樓內縮）：每一面一樓前面一排紅磚方柱，
+      // 二樓樓板往外挑出蓋住騎樓，一樓牆面退在柱子後面（暗）；靠中庭廣場那一面入口上方「好食森林」白色鋸齒招牌＋紅磚三角山牆
+      const D = 0.32, yF = baseY + FLOOR_H;
+      const [qx, qz] = [-347 * M, 86 * M];
+      let bestE = -1, bestD = Infinity;
+      for (let e = 0; e < poly.length; e++) {
+        const [ax, az] = poly[e], [bx, bz] = poly[(e + 1) % poly.length];
+        const L = Math.hypot(bx - ax, bz - az);
+        if (L < 1.2) continue;
+        const ex = (bx - ax) / L, ez = (bz - az) / L, nx = ez, nz = -ex;
+        // 一樓退縮：牆面前貼一片暗色
+        quad(A('shadow'), [[ax + nx * 0.006, baseY + 0.22, az + nz * 0.006], [bx + nx * 0.006, baseY + 0.22, bz + nz * 0.006], [bx + nx * 0.006, yF - 0.06, bz + nz * 0.006], [ax + nx * 0.006, yF - 0.06, az + nz * 0.006]], [nx, 0, nz]);
+        // 挑出的樓板
+        block(A('trim'), rectAt((ax + bx) / 2 + nx * D / 2, (az + bz) / 2 + nz * D / 2, [ex, ez], [nx, nz], L / 2, D / 2 + 0.01), yF - 0.06, yF + 0.04, 0.01);
+        quad(A('plaza:beige'), [[ax + nx * D, baseY + 0.2, az + nz * D], [bx + nx * D, baseY + 0.2, bz + nz * D], [bx, baseY + 0.2, bz], [ax, baseY + 0.2, az]], [0, 1, 0]);
+        const n = Math.max(1, Math.round(L / 0.55));
+        for (let k = 0; k <= n; k++) {
+          const t = k / n, x = ax + (bx - ax) * t + nx * (D - 0.06), z = az + (bz - az) * t + nz * (D - 0.06);
+          block(A('wall:coral'), rectAt(x, z, [ex, ez], [nx, nz], 0.05, 0.05), footY, yF - 0.06, 0.01);
+        }
+        const dm = Math.hypot((ax + bx) / 2 - qx, (az + bz) / 2 - qz);
+        if (L > 2 && dm < bestD) { bestD = dm; bestE = e; }
+      }
+      if (bestE >= 0) {
+        const [ax, az] = poly[bestE], [bx, bz] = poly[(bestE + 1) % poly.length];
+        const L = Math.hypot(bx - ax, bz - az), ex = (bx - ax) / L, ez = (bz - az) / L, nx = ez, nz = -ex;
+        const mx = (ax + bx) / 2 + nx * (D + 0.02), mz = (az + bz) / 2 + nz * (D + 0.02);
+        const P3 = (a: number, y: number, o = 0): V3 => [mx + ex * a + nx * o, y, mz + ez * a + nz * o];
+        const y0 = yF + 0.04, W = 0.32;
+        for (let i = -2; i < 2; i++) {
+          const a0 = i * W, a1 = a0 + W, am = a0 + W / 2, h = i % 2 === 0 ? 0.3 : 0.22;
+          tri(A('wall:coral'), [P3(a0, y0), P3(a1, y0), P3(am, y0 + h)], false, [nx, 0, nz]);
+          tube(A('wall:white'), P3(a0, y0, 0.01), P3(am, y0 + h, 0.01), 0.014, 0.014, 4);
+          tube(A('wall:white'), P3(am, y0 + h, 0.01), P3(a1, y0, 0.01), 0.014, 0.014, 4);
+        }
+        tube(A('wall:white'), P3(-2 * W - 0.05, y0, 0.01), P3(2 * W + 0.05, y0, 0.01), 0.016, 0.016, 4);
+      }
+    }
     if (isGrad) {
       // 研究生宿舍（2026-12-08 使用者附照片）：一樓是灰色花崗石基座；入口在翼端靠外那一面：
       // 基座開一個門洞、上面一片玻璃雨庇、裡面灰色格柵門；門洞旁一座灰石樓梯塔，三層各一片花磚鏤空牆
