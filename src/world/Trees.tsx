@@ -5,7 +5,8 @@
 //  - 換季：樹冠那幾段頂點登記到 season.ts（顏色 × 每個頂點的明暗），只改這份幾何的頂點顏色
 
 import { GATE_CLEAR } from './CampusGate';
-import { COFFEE_POLY, HIDDEN_FOREST, LIB_FRONT, NO_TREE_POLYS, SHED_POLYS } from './spotsHidden';
+import { COFFEE_POLY, HIDDEN_FOREST, LIB_BACK_FOREST, LIB_FRONT, SOUTH_FOREST, NO_TREE_POLYS, SHED_POLYS } from './spotsHidden';
+import { CAR_ROAD_OUT } from './spotsGate21';
 import { pointInPoly } from '../lib/geo';
 import { useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
@@ -93,6 +94,18 @@ function placeTrees(): Record<Species, Placement[]> {
     }
     return d;
   };
+  // 汽車專用道（校門到台21線）
+  const carSegs: number[][] = [];
+  for (let q = 1; q < CAR_ROAD_OUT.length; q++) carSegs.push([CAR_ROAD_OUT[q - 1][0], CAR_ROAD_OUT[q - 1][1], CAR_ROAD_OUT[q][0], CAR_ROAD_OUT[q][1]]);
+  const carDist = (x: number, z: number) => {
+    let d = Infinity;
+    for (const [ax, az, bx, bz] of carSegs) {
+      const ex = bx - ax, ez = bz - az, L2 = ex * ex + ez * ez || 1;
+      const t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / L2));
+      d = Math.min(d, Math.hypot(x - ax - ex * t, z - az - ez * t));
+    }
+    return d;
+  };
   for (let k = 0; k < g.nz; k++) for (let i = 0; i < g.nx; i++) {
     const id = k * g.nx + i;
     if (!g.inside[id]) continue;
@@ -121,6 +134,9 @@ function placeTrees(): Record<Species, Placement[]> {
     if ((wild || cv === C.Lawn || cv === C.Park) && pointInPoly(xm, zm, HIDDEN_FOREST)) {
       if (pointInPoly(xm, zm, COFFEE_POLY)) { p = 0.16; wc = 0; wp = 0.25; }
       else { p = 0.6; wc = 0.03; wp = 0.35; }
+    } else if ((wild || cv === C.Park || cv === C.Lawn) && !nearRoad && g.area[id] !== cherryLawn && (pointInPoly(xm, zm, LIB_BACK_FOREST) || pointInPoly(xm, zm, SOUTH_FOREST) || carDist(xm, zm) < 70)) {
+      // 圖書館後方到農場一帶、汽車專用道兩側：茂密森林（2026-12-08 使用者：樹木超多）
+      p = 0.7; wc = 0.04; wp = 0.35;
     } else if (wild && !nearRoad && (xm < -430 || mainDist(xm, zm) < 55)) {
       // 西半邊（農場、福安宮、宿舍區、研究生宿舍）、主環道兩側：後面都是森林（2026-12-08 使用者）
       p = Math.max(p, 0.5); wc = Math.min(wc, 0.06); wp = Math.max(wp, 0.3);
