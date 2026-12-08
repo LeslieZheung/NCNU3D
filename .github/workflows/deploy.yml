@@ -1,5 +1,5 @@
-# 推上 main：只打包檢查（確定程式能建置）。
-# 部署到 GitHub Pages：到 Actions 頁手動按 Run workflow。私人儲存庫要付費方案才能用 Pages，公開儲存庫免費。
+# 推上 main 就建置並部署到 GitHub Pages（2026-12-08 起 repo 公開、Pages 來源＝GitHub Actions）。
+# 網址：https://lesliezheung.github.io/NCNU3D/（只給知道連結的親友；網站本身有 noindex）。也可以到 Actions 頁手動按 Run workflow。
 name: Deploy to GitHub Pages
 on:
   push:
@@ -28,7 +28,6 @@ jobs:
           path: dist
   deploy:
     needs: build
-    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
