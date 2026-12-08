@@ -11,7 +11,7 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { animalsAt, FAUNA, FAUNA_ORDER } from '../data/fauna';
-import { live, store, useStore, type AnimalKey, type FlyKey, type Season, type Weather } from '../state/store';
+import { live, store, useStore, type AnimalKey, type FlyKey, type NightMode, type Season, type Weather } from '../state/store';
 import { LITE } from '../lib/config';
 import { LABEL_GROUPS, labelEntries, labelGroupOf } from '../world/labelList';
 import { EcoCard } from './EcoCard';
@@ -40,6 +40,10 @@ const SEASONS: Array<{ key: Season; label: string; icon: string }> = [
   { key: 'spring', label: '春櫻', icon: '🌸' },
   { key: 'summer', label: '夏綠', icon: '🌳' },
   { key: 'autumn', label: '秋冬落羽松', icon: '🍂' },
+];
+const NIGHT_MODES: Array<{ key: NightMode; label: string; icon: string }> = [
+  { key: 'lamps', label: '路燈夜景', icon: '🏮' },
+  { key: 'dark', label: '全黑星空', icon: '🌌' },
 ];
 const ANIMAL_ICON: Record<AnimalKey, string> = { magpie: '🐦', eagle: '🦅', muntjac: '🦌', hare: '🐇', pangolin: '🦔' };
 
@@ -168,6 +172,7 @@ export function DynamicIsland() {
   const playing = useStore((s) => s.playing);
   const weather = useStore((s) => s.weather);
   const season = useStore((s) => s.season);
+  const nightMode = useStore((s) => s.nightMode);
   const follow = useStore((s) => s.follow);
   const target = useStore((s) => s.hour);
   const { h: hour, fps } = useLiveHour();
@@ -194,13 +199,14 @@ export function DynamicIsland() {
   const fly = (key: FlyKey) => store.set((s) => ({ fly: { key, n: (s.fly?.n ?? 0) + 1 }, follow: null }));
   const setHour = (h: number) => store.set({ hour: h, playing: false });
 
-  // 開發用：?ui=open 一開就展開、?follow=pangolin 直接跟隨（截圖檢查用；正式版不理會）
+  // 開發用：?ui=open 一開就展開、?follow=pangolin 直接跟隨、?night=dark 全黑星空（截圖檢查用；正式版不理會）
   useEffect(() => {
     if (!import.meta.env.DEV) return;
     const q = new URLSearchParams(location.search);
     if (q.get('ui') === 'open') store.set({ expanded: true });
     const f = q.get('follow') as AnimalKey | null;
     if (f && f in FAUNA) store.set({ follow: f });
+    if (q.get('night') === 'dark') store.set({ nightMode: 'dark' });
   }, []);
 
   useEffect(() => {
@@ -239,7 +245,8 @@ export function DynamicIsland() {
         className={`pointer-events-auto overflow-hidden bg-black/90 text-white shadow-[0_10px_40px_rgba(0,0,0,0.45)] ring-1 ring-white/10 ${LITE ? "" : "backdrop-blur-xl"} ${
           expanded ? 'w-[min(94vw,540px)] cursor-default' : 'w-[min(92vw,430px)] cursor-pointer'
         }`}
-        style={{ borderRadius: expanded ? 30 : 999 }}
+        // 跟隨動物時動態島會長高：膠囊形的超大圓角會切掉四個角的字（時間、最後一行），改用一般圓角
+        style={{ borderRadius: expanded ? 30 : follow ? 26 : 999 }}
       >
         {/* 收合列（展開時也留在最上面） */}
         <motion.div layout="position" className="flex items-center gap-2.5 px-3 py-2">
@@ -358,6 +365,10 @@ export function DynamicIsland() {
                   />
                   <Chip on={playing} onClick={() => store.set((s) => ({ playing: !s.playing }))} title="時間自動流動">{playing ? '⏸ 暫停' : '▶ 播放'}</Chip>
                 </div>
+
+                <Section title="夜晚模式（天黑後生效）">
+                  {NIGHT_MODES.map((m) => <Chip key={m.key} on={nightMode === m.key} onClick={() => store.set({ nightMode: m.key })}>{m.icon} {m.label}</Chip>)}
+                </Section>
 
                 <Section title="地標導覽">
                   {LANDMARKS.map((l) => <Chip key={l.key} onClick={() => fly(l.key)}>{l.icon} {l.label}</Chip>)}

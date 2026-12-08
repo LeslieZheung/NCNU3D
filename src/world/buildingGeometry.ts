@@ -333,6 +333,12 @@ export function block(acc: Acc, poly: P2[], y0: number, y1: number, round = 0.03
 
 let CACHE: BuildingBuild | null = null;
 /** 建築只算一次（標籤、鏡頭導覽也要屋頂高度） */
+/**
+ * 夜裡會亮燈（也有路燈）的大樓。2026-12-08 使用者：「夜晚大樓只有宿舍跟學生活動中心、體育場、體育館、學生餐廳、圖書館有亮燈跟路燈」。
+ * 體育場（田徑場）不是建築，路燈另外沿著跑道外圍放（StreetLamps.tsx）。
+ */
+export const NIGHT_LIT = new Set(['男生宿舍', '女生宿舍', '男研究生宿舍', '女研究生宿舍', '學生活動中心', '體育健康中心', '學生餐廳', '圖書資訊大樓']);
+
 export function getBuildings(): BuildingBuild {
   if (!CACHE) CACHE = buildBuildings();
   return CACHE;
@@ -924,7 +930,8 @@ function buildBuildings(): BuildingBuild {
             const y = baseY + (f + 0.5) * FLOOR_H + (f === 0 ? 0.06 : 0);
             // 研究生宿舍：夜晚多數房間亮燈（研究生熬夜）
             const lit = hash2(bi * 131 + e, f * 977 + k, 7);
-            win.push(x + nx * 0.005, y, z + nz * 0.005, rot, isDorm ? 0.3 + 0.7 * lit : lit, bi);
+            // 不在 NIGHT_LIT 的大樓：lit＝-1，永遠不亮（夜裡是暗窗）
+            win.push(x + nx * 0.005, y, z + nz * 0.005, rot, !NIGHT_LIT.has(b.name ?? '') ? -1 : isDorm ? 0.3 + 0.7 * lit : lit, bi);
             if (isDorm && f > 0 && L > 2.4) balc.push(x, baseY + f * FLOOR_H + 0.02, z, rot, bi);
           }
         }

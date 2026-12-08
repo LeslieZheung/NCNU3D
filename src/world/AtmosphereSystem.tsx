@@ -47,6 +47,9 @@ function milkyWindow(h: number) {
   return h >= 12 ? smoothstep(20.5, 21.5, h) : 1 - smoothstep(3.5, 4.5, h);
 }
 
+/** 全黑星空模式的程度（0＝路燈夜景、1＝全黑；切換時慢慢變） */
+let darkMode = -1; // -1＝還沒初始化：第一格直接套用目前的模式，不從路燈夜景慢慢變暗
+
 /** TimeDriver 在 skyAt 之後每幀呼叫：推天氣、季節，疊加到 skyNow，更新霧 */
 export function stepAtmosphere(dt: number, fog: THREE.FogExp2 | null) {
   const s = store.get();
@@ -76,7 +79,19 @@ export function stepAtmosphere(dt: number, fog: THREE.FogExp2 | null) {
     sky.sunI *= 1 - 0.12 * k;
     sky.stars *= 1 - 0.5 * k;
   }
-  w.milky = milkyWindow(live.hour) * w.clear;
+  // 2026-12-08 使用者：夜晚有兩種模式——路燈夜景、全黑（有星星、銀河）。
+  // 全黑：窗戶、路燈全關，環境光再暗一些，星星更亮，銀河整晚都看得到（只在夜裡生效，白天不受影響）
+  const darkTarget = s.nightMode === 'dark' ? 1 : 0;
+  darkMode = darkMode < 0 ? darkTarget : THREE.MathUtils.damp(darkMode, darkTarget, 3, dt);
+  const dk = darkMode * sky.night;
+  if (dk > 0.001) {
+    sky.window *= 1 - dk;
+    sky.lamp *= 1 - dk;
+    sky.hemiI *= 1 - 0.45 * dk;
+    sky.sunI *= 1 - 0.5 * dk;
+    sky.stars = Math.min(1, sky.stars * (1 + 0.5 * dk));
+  }
+  w.milky = Math.max(milkyWindow(live.hour), dk) * w.clear;
   if (fog) {
     fog.color.copy(sky.fog);
     fog.density = FOG_DENSITY.clear * w.clear + FOG_DENSITY.sea * w.sea + FOG_DENSITY.rain * w.rain;

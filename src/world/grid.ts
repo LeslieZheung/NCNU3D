@@ -6,7 +6,7 @@
 //  - 地表高度不再量化成一層一層，而是真實高程模糊兩次後的平滑曲面；島緣往下捲成大圓角（RIM_M）
 
 import { campus, type Area } from '../data/types';
-import { BASE_ELEV, CELL, CELL_M, M, RIM_M, TERRAIN_EXAG } from '../lib/config';
+import { BASE_ELEV, CELL, CELL_M, M, Q_WIDEN, RIM_M, TERRAIN_EXAG } from '../lib/config';
 import { bbox, centroid, distToSeg, pointInPoly, type P2 } from '../lib/geo';
 import elevGate21 from '../data/elevGate21.json';
 import { GATE21_PENINSULAS, GATE21_ROADS } from './spotsGate21';
@@ -187,6 +187,29 @@ export const OUTLINE = chaikin(campus.boundary, 3);
     const pk = campus.areas.find((a) => a.kind === 'parking' && !a.name && a.poly.some((p) => Math.abs(p[0] + 196) < 1 && Math.abs(p[1] - 327) < 1));
     if (pk) pk.poly = [[-188, 250], [-183, 214], [-154, 217], [-158, 257], [-147, 260], [-151, 286], [-192, 286]];
     campus.areas.push({ kind: 'lawn', name: '低空挑戰區', poly: OUTDOOR.low });
+  }
+  // 行政大樓正門（2026-12-08 使用者：「馬路壓在門口上，再重劃，門口前有小長方形廣場連接馬路」）：
+  // 正門大階梯（buildingGeometry 的 adminFront）往外伸約 21 公尺，原本門前那段大學路支線（距正面約 13 公尺）正好鋪在階梯上。
+  // → 支線往東移到距正面約 31 公尺；階梯和支線之間鋪一塊長方形小廣場（寬 26、深 8 公尺）。原本那條 5 公尺的門前小徑拿掉。
+  {
+    const ad = campus.buildings.find((b) => b.name === '行政大樓');
+    if (ad) {
+      const [cx, cz] = centroid(ad.poly), w = Q_WIDEN['行政大樓'] ?? 1;
+      const W = (q: P2): P2 => [cx + (q[0] - cx) * w, cz + (q[1] - cz) * w];
+      const a = W([156, -76]), b = W([146, 4]), L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const u: P2 = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], n: P2 = [u[1], -u[0]]; // n＝正面朝外（東）
+      const q = W([151, -36]), t = (q[0] - a[0]) * u[0] + (q[1] - a[1]) * u[1];
+      const f: P2 = [a[0] + u[0] * t, a[1] + u[1] * t];
+      const at = (s1: number, s2: number): P2 => [f[0] + u[0] * s1 + n[0] * s2, f[1] + u[1] * s1 + n[1] * s2];
+      campus.areas.push({ kind: 'plaza', name: '行政大樓前廣場', poly: [at(-13, 20.5), at(13, 20.5), at(13, 28.5), at(-13, 28.5)] });
+      const near = (r: { pts: P2[] }, x: number, z: number) => r.pts.some((p) => Math.abs(p[0] - x) < 1.5 && Math.abs(p[1] - z) < 1.5);
+      for (const r of campus.roads) {
+        if (r.name !== '大學路' || r.kind !== 'service') continue;
+        if (near(r, 170, -63) && near(r, 165, -32)) r.pts = [[180, -111], at(-45, 31), at(-14, 31)];
+        else if (near(r, 165, -32) && near(r, 156, 41)) r.pts = [at(-14, 31), at(14, 31), at(40, 31), [156, 41]];
+      }
+      campus.roads = campus.roads.filter((r) => !(r.kind === 'foot' && near(r, 151, -37) && near(r, 156, -37)));
+    }
   }
   // 圖書資訊大樓：正門前的緩坡廣場在 buildingGeometry（libraryFront）；這裡是北側小廣場、兩個停車場（樹圍著，南邊靠大樓那側不種）
   campus.areas.push(

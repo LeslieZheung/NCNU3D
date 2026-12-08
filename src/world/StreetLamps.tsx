@@ -2,7 +2,10 @@
 // 尖頂＋小圓球。燈籠白天是奶白色玻璃，夜晚自發光暖黃＋柔和光暈。
 //  - 不用 PointLight（每盞一個光源會拖垮效能）：燈身、玻璃各一個 InstancedMesh，光暈一個 Points ＝ 3 個 draw call
 //  - 只有鏡頭拉近時才出現（鳥瞰時只看得到建築與樹）：看鏡頭到注視點的距離，有緩衝區不會一直閃
-//  - 位置：建築周圍的車道每 24 公尺一盞（左右交錯）、步道與廣場每 18 公尺一盞
+//  - 位置（2026-12-08 使用者：路燈只有大樓周遭、機車道、圖書館前）：
+//    夜裡亮燈的大樓（NIGHT_LIT）周圍的車道每 24 公尺一盞（左右交錯）、步道與廣場每 18 公尺一盞；
+//    機車道整條都有；圖書館前的緩坡廣場兩側各一排；田徑場（體育場）外圍一圈。
+//    同一天：除了進校門那段放在路中間（分隔島），其他都在道路兩側、左右交錯；燈不要太亮
 
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
@@ -14,7 +17,8 @@ import { bbox, pointInPoly } from '../lib/geo';
 import { live } from '../state/store';
 import { C, cellOf, getGrid, groundY } from './grid';
 import { GATE_CLEAR } from './CampusGate';
-import { MOTO_RAMP_POLY, STAR_PLAZA_POLY, TRI_POLY } from './spotsHidden';
+import { MOTO_RAMP_POLY, stadium, STAR_PLAZA_POLY, TRACK, TRI_POLY } from './spotsHidden';
+import { NIGHT_LIT } from './buildingGeometry';
 import { domeSpot } from './LibraryDome';
 import { glowTexture } from './materials';
 import { skyNow } from './skyNow';
@@ -81,20 +85,41 @@ function lampGlassGeometry() {
   return g;
 }
 
-function placeLamps(): THREE.Vector3[] {
+export function placeLamps(): THREE.Vector3[] {
   const g = getGrid();
-  const boxes = campus.buildings.filter((b) => b.name && !b.generated).map((b) => bbox(b.poly));
+  const boxes = campus.buildings.filter((b) => b.name && !b.generated && NIGHT_LIT.has(b.name)).map((b) => bbox(b.poly));
   const nearBuilding = (x: number, z: number, pad: number) =>
     boxes.some((b) => x > b.minX - pad && x < b.maxX + pad && z > b.minZ - pad && z < b.maxZ + pad);
   const out: THREE.Vector3[] = [];
   const dome = domeSpot();
   const order = { main: 0, service: 1, plaza: 2, foot: 3 } as const;
+  // 進校門那段：校門（標籤位置）160 公尺內的主要道路，路燈放在路中間
+  const gate = campus.labels.find((l) => l.text === '校門')?.at;
+  const GATE_MID_R = 160;
   const roads = [...campus.roads].sort((a, b) => order[a.kind] - order[b.kind]);
+  const cont = new Map<string, { carry: number; side: number }>();
+  // 放一盞（檢查地面、建築、水、重疊）
+  const tryPut = (x: number, z: number) => {
+    const id = cellOf(g, x, z);
+    if (id < 0 || !g.inside[id] || g.sdf[id] < 6) return;
+    const cv = g.cover[id];
+    if (cv === C.Building || cv === C.Water || cv === C.Court || cv === C.Track) return;
+    if (out.some((p) => Math.abs(p.x - x * M) + Math.abs(p.z - z * M) < 1.3)) return;
+    if (out.length < MAX_LAMPS) out.push(new THREE.Vector3(x * M, groundY(g, x, z) ?? g.h[id], z * M));
+  };
+  // 圖書館前的緩坡廣場：從大門往東下到馬路的通道南北兩側各一排（夾著中間的大階梯；靠馬路那側交給馬路自己的路燈）
+  for (const x of [-303, -290]) { tryPut(x, -139); tryPut(x, -53); }
+  // 田徑場（體育場）外圍一圈
+  { const ring = stadium(TRACK.r + TRACK.lanes * TRACK.lw + 5, 4); for (let i = 0; i < ring.length; i += 1) tryPut(ring[i][0], ring[i][1]); }
   for (const r of roads) {
     const car = r.kind === 'main' || r.kind === 'service';
     const step = car ? 24 : 18;
-    const pad = car ? 45 : 35;
-    let carry = step / 2, side = 1;
+    const pad = car ? 30 : 24;
+    const moto = (r.name ?? '').includes('機車道'); // 機車道：整條都有路燈
+    // 同一條路在地圖資料裡常被切成很多小段：接續上一段同名道路的「左右」與間距，才會一路交錯，不會全排在同一側
+    const key = r.name + '|' + r.kind;
+    const prev = cont.get(key);
+    let carry = prev?.carry ?? step / 2, side = prev?.side ?? 1;
     for (let s = 1; s < r.pts.length; s++) {
       const [ax, az] = r.pts[s - 1], [bx, bz] = r.pts[s];
       const L = Math.hypot(bx - ax, bz - az);
@@ -104,10 +129,12 @@ function placeLamps(): THREE.Vector3[] {
       for (; d < L; d += step) {
         const t = d / L;
         const half = car ? Math.max(r.w, 8) / 2 : r.kind === 'plaza' ? 2.1 : 1.6;
-        const off = (half + 1.6) * side;
-        side = -side;
-        const x = ax + (bx - ax) * t + nx * off, z = az + (bz - az) * t + nz * off;
-        if (!nearBuilding(x, z, pad)) continue;
+        const cx = ax + (bx - ax) * t, cz = az + (bz - az) * t;
+        const mid = r.kind === 'main' && !!gate && Math.hypot(cx - gate[0], cz - gate[1]) < GATE_MID_R;
+        const off = mid ? 0 : (half + 1.6) * side; // 兩側交錯；進校門那段在中間
+        if (!mid) side = -side;
+        const x = cx + nx * off, z = cz + nz * off;
+        if (!moto && !mid && !nearBuilding(x, z, pad)) continue; // 機車道、進校門那段不限大樓周圍
         if (Math.hypot(x - dome.x, z - dome.z) < 13) continue; // 玻璃圓頂的石台上不放路燈
         if (x > -306 && x < -273 && z > -138 && z < -54) continue; // 圖資大樓門前的大階梯上不放路燈
         if (GATE_CLEAR.some(([cx, cz, r]) => Math.hypot(x - cx, z - cz) < r)) continue; // 校碑、環道大樹旁不放
@@ -122,6 +149,7 @@ function placeLamps(): THREE.Vector3[] {
       }
       carry = d - L;
     }
+    cont.set(key, { carry, side });
   }
   return out;
 }
@@ -143,7 +171,7 @@ export function StreetLamps() {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     const mat = new THREE.PointsMaterial({
-      size: 1.3, map: glowTexture(), color: '#ffc874', transparent: true, opacity: 0,
+      size: 1.0, map: glowTexture(), color: '#ffc874', transparent: true, opacity: 0,
       depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true,
     });
     return { geo, mat };
@@ -175,8 +203,9 @@ export function StreetLamps() {
     gr.visible = shown.current || k > 0.02;
     if (frameRef.current) frameRef.current.visible = shown.current;
     if (glassRef.current) glassRef.current.visible = shown.current;
-    glassMat.emissiveIntensity = 0.05 + 2.6 * k;
-    halo.mat.opacity = 0.7 * k;
+    // 不要太亮（2026-12-08 使用者）：燈籠自發光、光暈都比原本弱
+    glassMat.emissiveIntensity = 0.05 + 1.4 * k;
+    halo.mat.opacity = 0.38 * k;
     halo.mat.visible = k > 0.02;
   });
 

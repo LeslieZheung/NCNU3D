@@ -9,6 +9,8 @@ export type AnimalKey = 'magpie' | 'eagle' | 'muntjac' | 'hare' | 'pangolin';
 export type Weather = 'clear' | 'seaOfClouds' | 'rain';
 /** 四季：春櫻／夏綠／秋冬落羽松 */
 export type Season = 'spring' | 'summer' | 'autumn';
+/** 夜晚：路燈夜景（指定的大樓亮燈＋路燈）／全黑星空（燈全關，星星、銀河更清楚） */
+export type NightMode = 'lamps' | 'dark';
 
 export interface UiState {
   /** 目標時間（0–24）；畫面上的天色會平滑追上它 */
@@ -27,6 +29,7 @@ export interface UiState {
   pangolinRoll: number;
   weather: Weather;
   season: Season;
+  nightMode: NightMode;
   /** 畫質等級：0 最好（DPR 2、陰影 2048）→ 3 最省；由 FPS 自動調整，維持 45–60 */
   quality: number;
 }
@@ -45,6 +48,7 @@ let state: UiState = {
   pangolinRoll: 0,
   weather: 'clear',
   season: 'spring',
+  nightMode: 'lamps',
   // 手機（觸控、窄螢幕）一開始就用第 2 級（解析度倍率 1.15、陰影 1024），不用等 PerformanceMonitor 量好幾秒才降
   quality: LITE ? 2 : 0,
 };
