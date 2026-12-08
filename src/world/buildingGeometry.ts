@@ -1195,22 +1195,28 @@ function buildBuildings(): BuildingBuild {
     // 管理學院：大部分五樓；西翼北端（圓弧凸出那一頭）只有四樓，四樓頂是一大片白色地板的露台（2026-12-08 使用者）
     const wallTopFull = wallTop + (isMgmt ? FLOOR_H : 0);
     if (isMgmt) {
-      // 五樓：以 z＝-167 公尺為界，往南（主體）多蓋一層；以北是四樓露台
-      const cut = -167 * M;
-      const clip: P2[] = [];
-      for (let i = 0; i < poly.length; i++) {
-        const P0 = poly[i], P1 = poly[(i + 1) % poly.length];
-        const in0 = P0[1] >= cut, in1 = P1[1] >= cut;
-        if (in0) clip.push(P0);
-        if (in0 !== in1) { const t = (cut - P0[1]) / (P1[1] - P0[1]); clip.push([P0[0] + (P1[0] - P0[0]) * t, cut]); }
-      }
+      // 五樓：主體（z ≥ -167 公尺）＋整條西翼（x ≤ -208.5 公尺）；四樓露台只有西翼東邊那塊圓弧凸出的部分（2026-12-08 使用者補充）
+      const clipBy = (src: P2[], d: (q: P2) => number): P2[] => {
+        const out: P2[] = [];
+        for (let i = 0; i < src.length; i++) {
+          const P0 = src[i], P1 = src[(i + 1) % src.length];
+          const d0 = d(P0), d1 = d(P1);
+          if (d0 >= 0) out.push(P0);
+          if ((d0 >= 0) !== (d1 >= 0)) { const t = d0 / (d0 - d1); out.push([P0[0] + (P1[0] - P0[0]) * t, P0[1] + (P1[1] - P0[1]) * t]); }
+        }
+        return out;
+      };
+      const cutZ = -167 * M, cutX = -208.5 * M;
+      const parts = [clipBy(poly, (q) => q[1] - cutZ), clipBy(clipBy(poly, (q) => cutZ - q[1]), (q) => cutX - q[0])].filter((c) => c.length >= 3);
       const t5 = wallTopFull;
-      sweep(A(wall), clip, [[0, wallTop - 0.02, 1, 0], [0, t5 - 0.16, 1, 0]]);
-      sweep(A('band:coral'), clip, [[0, wallTop - 0.05, 0.3, -1], [0.035, wallTop - 0.025, 1, -0.3], [0.035, wallTop + 0.025, 1, 0.3], [0, wallTop + 0.05, 0.3, 1]]);
-      sweep(A('trim'), clip, [[0, t5 - 0.16, 1, -0.2], [0.07, t5 - 0.12, 0.8, -0.6], [0.11, t5 - 0.05, 1, 0], [0.08, t5 + 0.01, 0.6, 0.8], [0, t5 + 0.03, 0.1, 1]]);
-      capPoly(A('roof:flat'), clip, t5 + 0.03);
-      allWindows(clip, floors, floors + 1);
-      solarRoof(clip, t5 + 0.09);
+      for (const clip of parts) {
+        sweep(A(wall), clip, [[0, wallTop - 0.02, 1, 0], [0, t5 - 0.16, 1, 0]]);
+        sweep(A('band:coral'), clip, [[0, wallTop - 0.05, 0.3, -1], [0.035, wallTop - 0.025, 1, -0.3], [0.035, wallTop + 0.025, 1, 0.3], [0, wallTop + 0.05, 0.3, 1]]);
+        sweep(A('trim'), clip, [[0, t5 - 0.16, 1, -0.2], [0.07, t5 - 0.12, 0.8, -0.6], [0.11, t5 - 0.05, 1, 0], [0.08, t5 + 0.01, 0.6, 0.8], [0, t5 + 0.03, 0.1, 1]]);
+        capPoly(A('roof:flat'), clip, t5 + 0.03);
+        allWindows(clip, floors, floors + 1);
+        solarRoof(clip, t5 + 0.09);
+      }
       // 露台地板：白色
       capPoly(A('flag:white'), offsetPoly(poly, 0.07), wallTop + 0.05);
       top = Math.max(top, t5 + 0.16);
