@@ -674,11 +674,12 @@ function buildBuildings(): BuildingBuild {
           const px = x + nx * 0.24, pz = z + nz * 0.24;
           block(white, rectAt(px, pz, [ex, ez], [nx, nz], 0.06, 0.06), footY, colTop, 0.02);
           // 小山牆：屋脊朝外（從正面看是一個 ∧）
+          // 空拍：每個開間一片白色 ∧ 形雨庇，一片接一片排成鋸齒
           const gy = colTop + 0.07;
-          const hw = 0.13, h = 0.13;
-          const g0: V3 = [px - ex * hw - nx * 0.12, gy, pz - ez * hw - nz * 0.12], g1: V3 = [px + ex * hw - nx * 0.12, gy, pz + ez * hw - nz * 0.12];
-          const g2: V3 = [px + ex * hw + nx * 0.08, gy, pz + ez * hw + nz * 0.08], g3: V3 = [px - ex * hw + nx * 0.08, gy, pz - ez * hw + nz * 0.08];
-          const r0: V3 = [px - nx * 0.12, gy + h, pz - nz * 0.12], r1: V3 = [px + nx * 0.08, gy + h, pz + nz * 0.08];
+          const hw = Math.max(0.13, stepOf(e, bays, L) / 2 - 0.01), h = Math.min(0.24, hw * 0.55);
+          const g0: V3 = [px - ex * hw - nx * 0.22, gy, pz - ez * hw - nz * 0.22], g1: V3 = [px + ex * hw - nx * 0.22, gy, pz + ez * hw - nz * 0.22];
+          const g2: V3 = [px + ex * hw + nx * 0.14, gy, pz + ez * hw + nz * 0.14], g3: V3 = [px - ex * hw + nx * 0.14, gy, pz - ez * hw + nz * 0.14];
+          const r0: V3 = [px - nx * 0.22, gy + h, pz - nz * 0.22], r1: V3 = [px + nx * 0.14, gy + h, pz + nz * 0.14];
           quad(white, [g0, g3, r1, r0], [-ex * 0.7, 0.7, -ez * 0.7]);
           quad(white, [g1, r0, r1, g2], [ex * 0.7, 0.7, ez * 0.7]);
           tri(white, [g3, g2, r1], false, [nx, 0, nz]);
@@ -1258,9 +1259,9 @@ function buildBuildings(): BuildingBuild {
      * 體育健康中心的大弧形金屬屋頂（空拍：主館是一片往兩端彎下來的淺灰金屬屋頂，上面一條條太陽能板，端部一道白色弧形簷）。
      * rect：主館範圍（OSM 公尺 x0..x1、z0..z1）；弧線跨長邊。
      */
-    function gymVault(x0: number, x1: number, z0: number, z1: number) {
+    function gymVault(x0: number, x1: number, z0: number, z1: number, archAlongX: boolean) {
       const [ax, az] = tf(x0, z0), [bx, bz] = tf(x1, z1);
-      const longX = Math.abs(bx - ax) >= Math.abs(bz - az);
+      const longX = archAlongX; // true：弧線沿 x 方向彎（屋脊沿 z）
       const cx = (ax + bx) / 2, cz = (az + bz) / 2;
       const span = (longX ? Math.abs(bx - ax) : Math.abs(bz - az)) / 2, len = (longX ? Math.abs(bz - az) : Math.abs(bx - ax)) / 2;
       const u: P2 = longX ? [1, 0] : [0, 1], v: P2 = longX ? [0, 1] : [1, 0];
@@ -1288,6 +1289,15 @@ function buildBuildings(): BuildingBuild {
         }
       }
       // 空拍：主館屋頂是素面的淺灰金屬板（沒有太陽能板）
+      // 鐵皮浪板：沿弧線方向一條條細肋
+      const NR = Math.max(6, Math.round((2 * len) / 0.28));
+      for (let r = 0; r <= NR; r++) {
+        const sv = -1 + (2 * r) / NR;
+        for (let i = 0; i < NT; i += 2) {
+          const t0 = -1 + (2 * i) / NT, t1 = -1 + (2 * Math.min(NT, i + 2)) / NT;
+          tube(A('band:grey'), pt(t0, sv, 0.012), pt(t1, sv, 0.012), 0.012, 0.012, 3);
+        }
+      }
       return y0 + rise + 0.05;
     }
 
@@ -1395,7 +1405,12 @@ function buildBuildings(): BuildingBuild {
       // 中庭那一側是平的牆，沒有凸出來的圓筒；中間一～四樓是玻璃帷幕（2026-12-08 使用者）
       mgmtCurtain(tf(-176, -137));
     }
-    if (isGym) top = Math.max(top, gymVault(-356, -255, 266, 308));
+    // 空拍（2026-12-08 使用者：「鐵皮半弧形有交叉的屋頂」）：兩座弧形鐵皮屋頂互相垂直——
+    // 南邊沿球場的長館，弧線橫跨短邊（屋脊沿長邊）；北邊的大廳，弧線沿東西向彎、屋脊朝南北，跟長館交叉
+    if (isGym) {
+      top = Math.max(top, gymVault(-350, -244, 264, 314, false));
+      top = Math.max(top, gymVault(-349, -281, 207, 262, true));
+    }
     if (isAdmin) sweep(A('wall:stone'), poly, [[0.003, wallTop - FLOOR_H + 0.06, 1, 0], [0.003, wallTop - 0.16, 1, 0]]);
     if (isSAC) {
       // 一樓紅磚（窗戶在 0.005，比磚牆外面一點，照樣看得到）

@@ -67,7 +67,9 @@ export function noTreePolys(): P2[][] {
   const sheep: P2[] = [];
   for (let i = 0; i < 16; i++) { const t = (i / 16) * PI * 2; sheep.push([SHEEP_SPOT[0] + Math.cos(t) * 16, SHEEP_SPOT[1] + Math.sin(t) * 10]); }
   const bus: P2[] = [[BUS_STOP.x - 8, BUS_STOP.z - 8], [BUS_STOP.x + 8, BUS_STOP.z - 8], [BUS_STOP.x + 8, BUS_STOP.z + 8], [BUS_STOP.x - 8, BUS_STOP.z + 8]];
-  return [...extraPads().map((p) => p.poly), sheep, bus, ...techLots().moto, ...techLots().cars];
+  const plaza: P2[] = [];
+  for (let i = 0; i < 16; i++) { const t = (i / 16) * PI * 2; plaza.push([TECH_PLAZA.c[0] + Math.cos(t) * TECH_PLAZA.r, TECH_PLAZA.c[1] + Math.sin(t) * TECH_PLAZA.r]); }
+  return [...extraPads().map((p) => p.poly), sheep, bus, plaza, ...techLots().moto, ...techLots().cars];
 }
 
 /** 科技學院周圍的停車場（照 OSM 的範圍，用位置挑出來） */
@@ -151,3 +153,8 @@ export const HUM_WINGS: P2[][] = [hq(0, 1, 0, HW), hq(0, 1, 1 - HW, 1), hq(0, HW
 /** 中庭（比四翼內緣再縮 2 公尺） */
 export const HUM_COURT: P2[] = hq(HW + 0.03, 1 - HW - 0.03, HW + 0.03, 1 - HW - 0.03);
 export const HUM_TREES: P2[] = [HQ(0.42, 0.42), HQ(0.6, 0.5), HQ(0.47, 0.62)];
+
+/** 科技學院中間的圓形花台（空拍 2026-12-08）：一圈矮牆、中間十字步道、四棵椰子樹（OSM 公尺） */
+export const TECH_PLAZA = { c: [-287.2, -488] as P2, r: 9 };
+/** 大草原上彎彎曲曲的小水溝（空拍，長滿草的淺溝；OSM 公尺） */
+export const LAWN_DITCH: P2[] = [[-246, -60], [-236, -48], [-226, -44], [-214, -50], [-202, -46], [-194, -32], [-198, -18], [-188, -8], [-172, -12], [-160, -4], [-152, 10], [-138, 14], [-126, 6]];

@@ -29,6 +29,7 @@ import { StarPlaza } from './StarPlaza';
 import { OutdoorCenter } from './OutdoorCenter';
 import { LibraryLots } from './LibraryLots';
 import { Sheep } from './Sheep';
+import { CampusDetails } from './CampusDetails';
 import { BusStop, MgmtSign, MotoGuardHouse, SacEntrance, SewageGate } from './BusStop';
 import { Courts } from './Courts';
 import { SeismicLab } from './SeismicLab';
@@ -73,6 +74,7 @@ export function Scene() {
         <OutdoorCenter />
         <LibraryLots />
         <Sheep />
+        <CampusDetails />
         <BusStop />
         <SewageGate />
         <SacEntrance />
