@@ -592,21 +592,21 @@ function buildBuildings(): BuildingBuild {
       const dp = xz(0, 0.012);
       doors.push(dp[0], baseY + 0.22, dp[1], Math.atan2(n[0], n[1]), bi);
 
-      // 門廊兩旁的塔：跟主體一樣 5 樓（2026-12-08 使用者：圖書館最高就是五層樓），只多一圈女兒牆；頂樓每面一個 V 形斜撐
+      // 門廊兩旁的塔：比主體高一層，頂樓每面一個 V 形斜撐
       let t2 = rt;
       for (const s of [-1, 1]) {
         const tp = fillet(rectAt(...xz(s * (W / 2 + 0.75), -0.55), u, n, 0.7, 0.7), 0.18, 3);
-        const tTop = wallTop + 0.16;
-        towerBlock(tp, 'wall:stone', 'band:grey', tTop, floors);
+        const tTop = wallTop + FLOOR_H;
+        towerBlock(tp, 'wall:stone', 'band:grey', tTop, floors + 1);
         sweep(trim, offsetPoly(tp, 0.05), [[0, tTop + 0.03, 1, 0], [0, tTop + 0.15, 1, 0], [-0.03, tTop + 0.19, 0.4, 1], [-0.07, tTop + 0.15, -1, 0.3]]);
-        allWindows(tp, floors - 2, floors - 1);
+        allWindows(tp, floors, floors + 1);
         for (let e = 0; e < tp.length; e++) {
           const [ax, az] = tp[e], [bx, bz] = tp[(e + 1) % tp.length];
           const L = Math.hypot(bx - ax, bz - az);
           if (L < 0.8) continue;
           const ex = (bx - ax) / L, ez = (bz - az) / L, ox = ez * 0.06, oz = -ex * 0.06;
-          for (const t of [0, 0.5, 1]) block(white, rectAt(ax + (bx - ax) * t + ez * 0.035, az + (bz - az) * t - ex * 0.035, [ex, ez], [ez, -ex], 0.045, 0.05), wallTop - FLOOR_H - 0.1, tTop - 0.1, 0.015);
-          const y0 = wallTop - FLOOR_H + 0.05, y1 = tTop - 0.16;
+          for (const t of [0, 0.5, 1]) block(white, rectAt(ax + (bx - ax) * t + ez * 0.035, az + (bz - az) * t - ex * 0.035, [ex, ez], [ez, -ex], 0.045, 0.05), wallTop - 0.1, tTop - 0.1, 0.015);
+          const y0 = wallTop + 0.05, y1 = tTop - 0.14;
           const m = [(ax + bx) / 2 + ox, (az + bz) / 2 + oz];
           tube(white, [ax + ox + ex * 0.12, y1, az + oz + ez * 0.12], [m[0], y0, m[1]], 0.025);
           tube(white, [bx + ox - ex * 0.12, y1, bz + oz - ez * 0.12], [m[0], y0, m[1]], 0.025);

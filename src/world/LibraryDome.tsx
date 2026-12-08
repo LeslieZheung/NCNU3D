@@ -53,7 +53,7 @@ function buildDome() {
       return [dc[0] + Math.cos(t) * r, dc[1] + Math.sin(t) * r];
     });
   block(stone, ring(RB), top, top + 0.035, 0);
-  capPoly(dark, ring(RB - 0.03), top + 0.038);
+  capPoly(steel, ring(RB - 0.03), top + 0.038); // 底座面：中灰（太黑的話玻璃看起來像實心）
   const yb = top + 0.038;
   const dome = new THREE.SphereGeometry(R, 48, 18, 0, Math.PI * 2, 0, Math.PI / 2);
   dome.translate(dc[0], yb, dc[1]);
@@ -118,7 +118,7 @@ export function LibraryDome() {
   );
   // 鏡面玻璃（半透明、帶一點金屬反光，看得到裡面的小拱）、不鏽鋼拱
   const glassMat = useMemo(
-    () => new THREE.MeshStandardMaterial({ color: '#A9B6C0', metalness: 0.3, roughness: 0.1, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false }),
+    () => new THREE.MeshStandardMaterial({ color: '#D6ECF5', emissive: new THREE.Color('#A8D2E6'), emissiveIntensity: 0.18, metalness: 0.1, roughness: 0.05, transparent: true, opacity: 0.32, side: THREE.DoubleSide, depthWrite: false }),
     [],
   );
   const ribMat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#C3C8CD', metalness: 0.3, roughness: 0.35 }), []);
