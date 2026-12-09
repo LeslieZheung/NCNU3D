@@ -378,6 +378,7 @@ const REAL_FLOORS: Record<string, number> = {
   行政大樓: 4, 科技一館: 4, 科技二館: 4, 科技三館: 4, 科技四館: 4,
   男生宿舍: 4, 女生宿舍: 4, 男研究生宿舍: 6, 女研究生宿舍: 6, // 研究生宿舍：街景數起來六層（2026-12-09）
   學生餐廳: 2, // 2026-12-08 使用者：學生餐廳這棟是兩層樓
+  教職員公寓: 5, // 學人會館後方北邊兩棟五層公寓（2026-12-09 衛星圖＋街景）；雙併小屋照校長宿舍的比例（模板高度誇張，兩層會變高塔）
 };
 export const NIGHT_LIT = new Set(['男生宿舍', '女生宿舍', '男研究生宿舍', '女研究生宿舍', '學生活動中心', '體育健康中心', '學生餐廳', '圖書資訊大樓']);
 
@@ -439,7 +440,6 @@ function buildBuildings(): BuildingBuild {
 
   // 人文學院拆成四翼、中間留中庭（campusExtras.ts）；地基高度照整棟外框算
   const BLIST: Array<Building & { full?: P2[]; floorsDelta?: number }> = campus.buildings.flatMap((b) => {
-    if (b.generated) return []; // 教師宿舍：FacultyHouses.tsx 自己畫（2026-12-09 使用者附街景）
     if (b.name === '人文學院') return HUM_WINGS.map((w) => ({ ...b, poly: w, full: b.poly }));
     // 男研究生宿舍：正面（北面）東端那一段少一層樓（2026-12-09 使用者附街景）→ 拆成兩塊
     if (b.name === '男研究生宿舍') {

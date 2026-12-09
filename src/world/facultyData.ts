@@ -22,10 +22,10 @@ export function facHouseYaw(h: { p: P2; out: boolean }): number {
   return Math.atan2(dx * s, dz * s);
 }
 
-/** 小屋佔地（含門前地坪）：給隨機種樹避開、取代建置腳本放的格點小屋 */
-export function facHousePoly(h: { p: P2; out: boolean }): P2[] {
+/** 小屋佔地（yard＝含門前地坪）：取代建置腳本放的格點小屋 */
+export function facHousePoly(h: { p: P2; out: boolean }, yard = true): P2[] {
   const yaw = facHouseYaw(h), c = Math.cos(yaw), s = Math.sin(yaw);
-  return ([[-5.6, -4.3], [5.6, -4.3], [5.6, 10.5], [-5.6, 10.5]] as P2[]).map(([x, z]) => [h.p[0] + x * c + z * s, h.p[1] - x * s + z * c] as P2);
+  return ([[-6.5, -4.8], [6.5, -4.8], [6.5, yard ? 10.5 : 4.8], [-6.5, yard ? 10.5 : 4.8]] as P2[]).map(([x, z]) => [h.p[0] + x * c + z * s, h.p[1] - x * s + z * c] as P2);
 }
 
 /**
