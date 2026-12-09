@@ -32,6 +32,7 @@ import { OutdoorCenter } from './OutdoorCenter';
 import { LibraryLots } from './LibraryLots';
 import { Sheep } from './Sheep';
 import { CampusDetails } from './CampusDetails';
+import { SolarCarport } from './SolarCarport';
 import { BusStop, MgmtSign, MotoGuardHouse, SacEntrance, SewageGate } from './BusStop';
 import { Courts } from './Courts';
 import { SeismicLab } from './SeismicLab';
@@ -78,6 +79,7 @@ export function Scene() {
         <Sheep />
         <CampusDetails />
         <BusStop />
+        <SolarCarport />
         <SewageGate />
         <SacEntrance />
         <MgmtSign />
