@@ -34,6 +34,7 @@ import { Sheep } from './Sheep';
 import { CampusDetails } from './CampusDetails';
 import { LibrarySunken } from './LibrarySunken';
 import { SolarCarport } from './SolarCarport';
+import { SportsLights } from './SportsLights';
 import { BusStop, MgmtSign, MotoBarrier, MotoGuardHouse, SacEntrance, SewageGate, TaomiSign } from './BusStop';
 import { Courts } from './Courts';
 import { SeismicLab } from './SeismicLab';
@@ -79,6 +80,7 @@ export function Scene() {
         <LibraryLots />
         <Sheep />
         <CampusDetails />
+        <SportsLights />
         <BusStop />
         <SolarCarport />
         <LibrarySunken />
