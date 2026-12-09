@@ -524,7 +524,7 @@ function buildBuildings(): BuildingBuild {
     const wall: MatKey = isGuest ? 'wall:greystone' : isLib ? 'wall:stone' : isGrad ? 'wall:tan' : isSAC || isEduGroup || isUgDorm ? 'wall:white' : isAdmin ? 'wall:coral' : WALL[b.style];
     const isDorm = b.style === 'band' || isGrad || isUgDorm;
     const lineKey: MatKey = isGrad || isLib || isGuest ? 'band:grey' : isDorm ? 'band:coral' : 'trim';
-    const roofTone = isAdmin || name === '人文學院' || isUgDorm || isGrad || isGuest ? 2 : 0; // 研究生宿舍：灰色斜屋頂（街景）
+    const roofTone = isAdmin || name === '人文學院' || isUgDorm || isGrad || isGuest ? 2 : 0; // 研究生宿舍走平屋頂（衛星圖：平頂＋灰色機房）
 
     // 圖資大樓正面兩翼：OSM 兩翼長度不一樣（北翼約 25.6、南翼約 19.6 公尺），各自照長度切開間會變成左三右二
     // （2026-12-08 使用者：「圖書館窗戶不對稱 左三右二 修改成一樣數量」）→ 門廊兩側朝外的牆，開間數一律取兩翼平均
@@ -1427,7 +1427,7 @@ function buildBuildings(): BuildingBuild {
       return hi;
     }
     if (isGuest) top = guestRoof(top);
-    else if (!isLib && !isMgmt && !isGym && !isSAC && !isTech && !isEduGroup && !isCafe && (b.roof === 'hip' || b.roof === 'gable')) top = tiledRoof(poly, top, b.style === 'gym' ? 5 : small ? 3 : 4, 0.15, roofTone, bi);
+    else if (!isLib && !isMgmt && !isGym && !isSAC && !isTech && !isEduGroup && !isCafe && !isGrad && (b.roof === 'hip' || b.roof === 'gable')) top = tiledRoof(poly, top, b.style === 'gym' ? 5 : small ? 3 : 4, 0.15, roofTone, bi);
     else if (b.style !== 'utility') {
       // 平屋頂：奶油白女兒牆（圓頂）
       const inner = offsetPoly(poly, 0.06);

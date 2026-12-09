@@ -256,7 +256,12 @@ export const RESERVE_POLY: P2[] = (() => {
   return out;
 })();
 
-export const NO_TREE_POLYS: P2[][] = [SEISMIC_POLY, MOTO_RAMP_POLY, STAND_POLY, ...DIRT_PATH_POLYS, BALL_CLEARING, BALLFIELD, TRI_POLY, STAR_PLAZA_POLY, FARM, DOG_POLY, RESERVE_POLY, OUTDOOR.site, OUTDOOR.low, LIB_PLAZA_E, LIB_PLAZA_S, LIB_PLAZA_N, LIB_CAR_LOT, LIB_MOTO_LOT];
+/** 研究生宿舍兩個門口前的空地（2026-12-09 街景：門前是廣場與車道，模型的樹擋住門口） */
+const GRAD_DOOR_CLEAR: P2[][] = [
+  [[-464, 488], [-440, 488], [-440, 507], [-464, 507]],
+  [[-438, 460], [-417, 460], [-417, 484], [-438, 484]],
+];
+export const NO_TREE_POLYS: P2[][] = [...GRAD_DOOR_CLEAR, SEISMIC_POLY, MOTO_RAMP_POLY, STAND_POLY, ...DIRT_PATH_POLYS, BALL_CLEARING, BALLFIELD, TRI_POLY, STAR_PLAZA_POLY, FARM, DOG_POLY, RESERVE_POLY, OUTDOOR.site, OUTDOOR.low, LIB_PLAZA_E, LIB_PLAZA_S, LIB_PLAZA_N, LIB_CAR_LOT, LIB_MOTO_LOT];
 
 /** 標籤 */
 export const HIDDEN_LABELS: Array<{ text: string; at: [number, number] }> = [
