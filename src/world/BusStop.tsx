@@ -189,7 +189,7 @@ export function MotoGuardHouse() {
     // 局部：x＝沿屋脊（平行道路）、z＝朝路（正面）
     box('white', 6, 2.8, 4, 0, 1.4 + 0.3, 0);
     box('maroon', 6.06, 0.75, 4.06, 0, 0.37 + 0.3, 0);
-    box('grey', 7.2, 0.3, 6.5, 0, 0.15, 0.8); // 地坪
+    box('grey', 7.2, 0.3, 6.4, 0, 0.15, 0.2); // 地坪（不伸到路面上）
     // 雙坡屋頂（屋脊沿 x）＋山牆三角
     const W = 3.3, Hr = 1.3, L = 3.6, y0 = 3.1;
     const roofGeo = new THREE.BufferGeometry();
@@ -214,13 +214,12 @@ export function MotoGuardHouse() {
     box('dark', 1.6, 0.9, 0.05, 1.4, 2.0, 2.03);
     box('dark', 0.9, 0.6, 0.05, 0, 2.2, -2.03);
     // 綠色木格棚架（正面往外 2 公尺）
-    for (const sx of [-2.6, 0, 2.6]) box('white', 0.18, 2.6, 0.18, sx, 1.6, 3.8);
-    box('green', 6.2, 0.12, 0.2, 0, 2.95, 3.8);
-    for (let i = 0; i < 9; i++) box('green', 0.12, 0.1, 2.2, -2.8 + i * 0.7, 3.05, 2.9);
+    for (const sx of [-2.6, 0, 2.6]) box('white', 0.18, 2.6, 0.18, sx, 1.6, 3.2);
+    box('green', 6.2, 0.12, 0.2, 0, 2.95, 3.2);
+    for (let i = 0; i < 9; i++) box('green', 0.12, 0.1, 1.4, -2.8 + i * 0.7, 3.05, 2.6);
     // 台階
     for (let k = 0; k < 3; k++) box('grey', 1.6, 0.18, 0.4, -0.6, 0.3 + k * 0.18 - 0.36, 2.5 + (2 - k) * 0.35);
-    // 黃色路障
-    for (const sx of [-1.4, 0.2]) box('yellow', 1.5, 0.9, 0.5, sx, 0.45, 6.6);
+    // 路上的黃色水馬另外在 MotoBarrier（沿著道路西側路緣）
     const colors: Record<string, string> = { white: '#F2EFE8', maroon: '#7E3A45', roof: '#4A4D52', green: '#5E9A78', dark: '#3E4650', yellow: '#F2C230', grey: '#B9B7B2' };
     const meshes = Object.entries(groups).filter(([, l]) => l.length).map(([k, l]) => ({
       geo: mergeGeometries(l.map((q) => (q.index ? q.toNonIndexed() : q)).map((q) => { q.deleteAttribute('uv'); return q; }))!,
@@ -244,24 +243,31 @@ export function MotoGuardHouse() {
 export function MotoBarrier() {
   const built = useMemo(() => {
     const g = getGrid();
-    const A: [number, number] = [213, 439];
-    const d: [number, number] = [0.364, -0.932], e: [number, number] = [0.932, 0.364];
-    const at = (s: number, v: number): [number, number] => [A[0] + d[0] * s + e[0] * v, A[1] + d[1] * s + e[1] * v];
-    const yaw = Math.atan2(d[0], d[1]);
+    // 沿著模型的機車道（往校園方向）：警衛室在（245,280）那個彎；水馬排在西側路緣（往校園方向的左手邊）
+    const P: Array<[number, number]> = [[252, 311], [252, 293], [245, 280], [226, 270], [214, 260]];
+    const cum = [0];
+    for (let i = 1; i < P.length; i++) cum.push(cum[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
+    /** 沿路 s 公尺處、往左 v 公尺（v＜0＝左）的點與路的方向 */
+    const at = (s: number, v: number): { p: [number, number]; d: [number, number] } => {
+      let i = 1;
+      while (i < P.length - 1 && cum[i] < s) i++;
+      const L = cum[i] - cum[i - 1], t = Math.max(0, Math.min(1, (s - cum[i - 1]) / L));
+      const d: [number, number] = [(P[i][0] - P[i - 1][0]) / L, (P[i][1] - P[i - 1][1]) / L];
+      const lft: [number, number] = [d[1], -d[0]];
+      return { p: [P[i - 1][0] + (P[i][0] - P[i - 1][0]) * t - lft[0] * v, P[i - 1][1] + (P[i][1] - P[i - 1][1]) * t - lft[1] * v], d };
+    };
     const yellow: THREE.BufferGeometry[] = [], band: THREE.BufferGeometry[] = [];
-    /** 一節水馬：中心在 (s,v)，ang＝0 時長邊橫跨道路，π/2 時順著路 */
-    const unit = (s: number, v: number, along: boolean) => {
-      const [x, z] = at(s, v);
+    const unit = (s: number, v: number) => {
+      const { p: [x, z], d } = at(s, v);
       const y = groundY(g, x, z) ?? 0;
-      const ry = yaw + (along ? 0 : Math.PI / 2);
+      const ry = Math.atan2(d[0], d[1]);
       const L = 1.5, W = 0.5, H = 0.85;
       yellow.push(new THREE.BoxGeometry(W * K, H * K, L * K).rotateY(ry).translate(x * M, y + (H / 2) * K, z * M));
       band.push(new THREE.BoxGeometry((W + 0.04) * K, 0.12 * K, (L - 0.2) * K).rotateY(ry).translate(x * M, y + 0.55 * K, z * M));
     };
-    const S = 53; // 橫擋那一排，在警衛室（s≈47）往上坡一點
-    for (let s = S - 1.3; s > S - 16; s -= 1.55) unit(s, -4.4, true); // 西側路緣下坡那段（雙排）
-    for (let s = S - 2; s > S - 12; s -= 1.55) unit(s, -3.8, true);
-    for (let s = S + 1.3; s < S + 18; s += 1.55) unit(s, -4.4, true); // 往上坡那段
+    const S0 = cum[2]; // 警衛室那個彎
+    for (let s = S0 - 16; s < S0 + 18; s += 1.55) unit(s, -4.4);
+    for (let s = S0 - 12; s < S0 - 2; s += 1.55) unit(s, -3.8); // 下坡那段雙排
     const mat = (c: string) => new THREE.MeshStandardMaterial({ color: c, ...CLAY });
     return {
       meshes: [

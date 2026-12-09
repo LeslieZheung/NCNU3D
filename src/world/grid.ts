@@ -416,6 +416,8 @@ const BLDG_EDGE_M = 11;
     // 福安宮（土地公廟）也屬於暨大（使用者 2026-12-08），在半島上，照常保留
     const named = !!b.name && b.name !== '廁所';
     if (b.name === '警衛室') continue;
+    // 機車道的四果坑（桃米）警衛室：BusStop.tsx MotoGuardHouse 照街景另外做（2026-12-09 衛星圖確認位置）
+    if (b.name === '四果坑警衛室') continue;
     // 研究生宿舍中間的「水塔、熱水器」：現場沒有這棟白色方塊（使用者 2026-12-08）
     if (b.name === '研究生宿舍水塔、熱水器') continue;
     // 福安宮（土地公廟）與旁邊的小屋在 HiddenSpots 照街景另外做

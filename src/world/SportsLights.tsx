@@ -15,7 +15,8 @@ import { getGrid, groundY } from './grid';
 import { skyNow } from './skyNow';
 
 const data = campus as unknown as CampusData;
-const OFF_HOUR = 21.5;
+import { SPORTS_OFF } from './campusLights';
+const OFF_HOUR = SPORTS_OFF; // 跟建築物、投光燈同一個熄燈時間（campusLights.ts）
 
 function build() {
   const g = getGrid();

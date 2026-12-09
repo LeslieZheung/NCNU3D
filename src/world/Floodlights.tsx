@@ -1,5 +1,5 @@
 // 戶外體育場（田徑場）、宿舍旁球場的迷你投光燈柱（2026-12-09 使用者，CampusLightingSchedule）：
-// 17:30 亮、22:00 整「啪」一聲瞬間熄滅（模擬球場定時斷電）。時間表在 campusLights.ts。
+// 17:30 亮、21:30 整「啪」一聲瞬間熄滅（模擬球場定時斷電；2026-12-09 起跟建築物一樣 21:30）。時間表在 campusLights.ts。
 // 效能：不新增任何 PointLight——燈柱一個 InstancedMesh、燈頭（發光小球）一個 InstancedMesh、光暈一個 Points，共 3 個 draw call。
 
 import { useFrame } from '@react-three/fiber';
@@ -97,7 +97,7 @@ export function Floodlights() {
 
   const cl = useMemo(() => ({}) as CampusLights, []);
   useFrame(() => {
-    // 22:00 整瞬間關（flood 直接變 0，不慢慢暗）
+    // 21:30 整瞬間關（flood 直接變 0，不慢慢暗）
     const k = campusLightsAt(live.hour, cl).flood * skyNow.lightsOn;
     headMat.emissiveIntensity = 2.6 * k;
     headMat.color.set(k > 0.01 ? '#FFF4D6' : '#4B5563');
