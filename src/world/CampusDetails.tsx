@@ -36,34 +36,6 @@ function build() {
     const q = (a: number, b: number): V3 => [(cx + ux * a + vx * b) * M, y, (cz + uz * a + vz * b) * M];
     quad(A.path, [q(-L, -W), q(L, -W), q(L, W), q(-L, W)], [0, 1, 0]);
   }
-  const palm = (bx: number, bz: number, yb: number, h: number, seed: number) => {
-    const lean = seed + 0.6, lx = Math.cos(lean) * 0.7, lz = Math.sin(lean) * 0.7;
-    let prev: V3 = [bx * M, yb, bz * M];
-    for (let i = 1; i <= 5; i++) {
-      const t = i / 5;
-      const cur: V3 = [(bx + lx * t * t) * M, yb + h * t * M, (bz + lz * t * t) * M];
-      tube(A.trunk, prev, cur, (0.3 - 0.08 * t) * M, (0.3 - 0.08 * t) * M, 7);
-      prev = cur;
-    }
-    const crown = prev;
-    for (let f = 0; f < 9; f++) {
-      const fa = (f / 9) * Math.PI * 2 + seed;
-      const dx = Math.cos(fa), dz = Math.sin(fa), Lf = 3.6;
-      const pts: V3[] = [];
-      for (let s2 = 0; s2 <= 4; s2++) {
-        const t = s2 / 4, r = Lf * t * M, drop = (Math.sin(t * Math.PI * 0.5) * 0.6 - t * t * 2.0) * M;
-        pts.push([crown[0] + dx * r, crown[1] + drop, crown[2] + dz * r]);
-      }
-      const sx = -dz, sz = dx;
-      for (let s2 = 0; s2 < 4; s2++) {
-        const w0 = (Math.sin((s2 / 4) * Math.PI) * 0.6 + 0.05) * M, w1 = (Math.sin(((s2 + 1) / 4) * Math.PI) * 0.6 + 0.02) * M;
-        const a0 = pts[s2], a1 = pts[s2 + 1];
-        const q: V3[] = [[a0[0] - sx * w0, a0[1], a0[2] - sz * w0], [a1[0] - sx * w1, a1[1], a1[2] - sz * w1], [a1[0] + sx * w1, a1[1], a1[2] + sz * w1], [a0[0] + sx * w0, a0[1], a0[2] + sz * w0]];
-        quad(A.leaf, q, [0, 1, 0]);
-        quad(A.leaf, q, [0, -1, 0]);
-      }
-    }
-  };
 
   // 低多邊形球（樹冠、灌木）
   const ball = (acc: Acc, x: number, y: number, z: number, r: number, sy = 1) => {
@@ -283,11 +255,7 @@ function build() {
         quad(A.brick, [p0, p1, [p1[0], p1[1] + 0.07, p1[2]], [p0[0], p0[1] + 0.07, p0[2]]], n);
         quad(A.soil, [[cx2 * M, y0 + 0.06, cz2 * M], [p0[0], y0 + 0.06, p0[2]], [p1[0], y0 + 0.06, p1[2]], [cx2 * M, y0 + 0.06, cz2 * M]], [0, 1, 0]);
       }
-      const top: V3 = [(cx2 + 0.4) * M, y0 + 0.9, (cz2 - 0.2) * M];
-      tube(A.trunk, [cx2 * M, y0, cz2 * M], top, 0.035, 0.025, 6);
-      ball(A.canopy, top[0], top[1] + 0.25, top[2], 0.5, 0.6);
-      ball(A.canopy, top[0] + 0.3, top[1] + 0.15, top[2] + 0.15, 0.35, 0.6);
-      ball(A.canopy, top[0] - 0.25, top[1] + 0.12, top[2] - 0.2, 0.33, 0.6);
+      // 花台裡的大樹拿掉（2026-12-09 使用者）
     }
     // 黑色桌椅（圓桌＋四張椅子）
     for (const [a00, r] of [[0.1, RI + 5.5], [0.45, RI + 6], [0.75, RI + 5.2], [-0.05, RI + 9.5]] as const) {
@@ -301,12 +269,7 @@ function build() {
         block(A.chair, rectAt(cx3 + Math.cos(t) * 0.016, cz3 + Math.sin(t) * 0.016, [Math.cos(t), Math.sin(t)], [-Math.sin(t), Math.cos(t)], 0.004, 0.018), y0 + 0.045, y0 + 0.09, 0.002);
       }
     }
-    // 椰子樹（路易莎門口那一排）
-    for (const [a00, r] of [[1.25, RI + 10], [1.4, RI + 11.5], [1.55, RI + 10.5], [-0.35, RI + 11]] as const) {
-      const a = oa(a00);
-      const x = qx + Math.cos(a) * r, z = qz + Math.sin(a) * r;
-      palm(x, z, hAt(x, z), 11, a * 3);
-    }
+    // 路易莎門口那一排椰子樹拿掉（2026-12-09 使用者）
   }
 
   // ── 宿舍中庭開口：紅磚圍牆（一道連續的牆、順著地形）＋紅磚門柱、綠瓦門頂、黑色鐵門 ──
