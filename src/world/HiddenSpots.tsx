@@ -1,4 +1,4 @@
-// 研究生宿舍後方的棒球場、科技學院後方的暨大咖啡園、暨大農場、暨大狗舍（位置與說明見 spotsHidden.ts）。
+// 研究生宿舍後方的棒球場、科技學院後方的暨大咖啡園、暨大農場、咆嘯山莊（原暨大狗舍；狗狗在 WutheringHeights.tsx）（位置與說明見 spotsHidden.ts）。
 // 地面一律「貼著地形」鋪（drapePad），不會在斜坡上浮起一塊；每種顏色一個 mesh，灌木、咖啡豆、遮蔭樹各一個 InstancedMesh。
 
 import { useLayoutEffect, useMemo, useRef } from 'react';
@@ -9,7 +9,7 @@ import { mulberry32 } from '../lib/rng';
 import { drapePad } from './AreaPads';
 import { Acc, block, quad, rectAt, tube, type V3 } from './buildingGeometry';
 import { getGrid, groundY } from './grid';
-import { ARCHERY, BALL, BALL_ARC, BALL_SHEDS, COFFEE, COFFEE_POLY, DOG, FARM, GOLF_NET, TEMPLE } from './spotsHidden';
+import { ARCHERY, BALL, BALL_ARC, BALL_SHEDS, COFFEE, COFFEE_POLY, FARM, GOLF_NET, TEMPLE, WH } from './spotsHidden';
 
 const K = M * 1.6; // Q 版公尺（跟校門、校碑一樣）
 
@@ -26,11 +26,11 @@ function build() {
   const gy = (x: number, z: number, fb = 0) => groundY(g, x, z) ?? fb;
   const keys = ['outfield', 'dirt', 'infield', 'white', 'fence', 'yellow', 'concrete', 'blueRoof', 'grey', 'litter', 'soil', 'crop', 'fallow', 'house', 'roof', 'dark', 'yard', 'post', 'shedRoof',
     'granite', 'templeRed', 'tile', 'brickRed', 'gold', 'tileWhite', 'steel', 'shedGrey', 'shedRoof2', 'plaza', 'parapet',
-    'wall', 'wRoof', 'rRoof', 'bRoof', 'turf', 'straw', 'tgtW', 'tgtK', 'tgtB', 'tgtR', 'tgtY', 'slab'] as const;
+    'wall', 'wRoof', 'rRoof', 'bRoof', 'turf', 'straw', 'tgtW', 'tgtK', 'tgtB', 'tgtR', 'tgtY', 'slab', 'stone', 'trunk', 'gateBlue', 'ironRoof', 'warn', 'cement', 'slabRoof'] as const;
   const A = Object.fromEntries(keys.map((k) => [k, new Acc()])) as Record<(typeof keys)[number], Acc>;
   for (const a of Object.values(A)) a.b = -1;
   const net = new Acc(); net.b = -1;
-  const shrubs: Inst[] = [], berries: Inst[] = [], shade: Inst[] = [], dogs: Inst[] = [], lanterns: Inst[] = [], golds: Inst[] = [];
+  const shrubs: Inst[] = [], berries: Inst[] = [], shade: Inst[] = [], lanterns: Inst[] = [], golds: Inst[] = [];
   const roundWins: Array<{ pos: THREE.Vector3; yaw: number }> = [];
   const greenhouses: Array<{ pos: THREE.Vector3; len: number; r: number; yaw: number }> = [];
   const rnd = mulberry32(8812);
@@ -263,27 +263,120 @@ function build() {
     box(A.shedRoof, -556, -200, u, 2.8, 2.2, 2.4, 2.6, 0.01);
   }
 
-  // ---------- 暨大狗舍：一圈柵欄，前後兩棟一層樓白色長房子，中間一條石板棧道（一片片石板、中間留縫），幾隻狗 ----------
+  // ---------- 咆嘯山莊（原暨大狗舍，2026-12-09 使用者）：石磚階梯 → 鐵網門 → 前棟 → 30 公尺步道 → 30×30 柵欄＋後棟 ----------
+  // 狗狗與遛狗動畫在 WutheringHeights.tsx；這裡只有不會動的房子、步道、柵欄
   {
-    const { x, z, hx, hz } = DOG;
+    const W = WH, ax = W.ax;
     const u: P2 = [1, 0], nn: P2 = [0, 1];
-    drapePad(A.yard, toScene(rectAt(x, z, u, nn, hx, hz)), 0.03, gy(x, z));
-    fence([[x - hx, z - hz], [x + hx, z - hz], [x + hx, z + hz], [x - hx, z + hz]], 1.6, 3, true, A.post, A.post);
-    // 前棟（南）、後棟（北）：沿東西向的長房子
-    for (const [hz0, door] of [[z + hz - 6, -1], [z - hz + 6, 1]] as const) {
-      box(A.house, x, hz0, u, 14, 3.2, 0, 3.0, 0.012);
-      box(A.roof, x, hz0, u, 14.5, 3.7, 3.0, 3.25, 0.012);
-      const face = hz0 + door * 3.22;
-      for (const dx of [-10, -4, 2, 8]) box(A.dark, x + dx, face, u, 0.6, 0.04, 0.05, 2.0, 0.003);
-      for (const dx of [-7, -1, 5, 11]) box(A.dark, x + dx, face, u, 0.8, 0.04, 1.2, 2.2, 0.003);
+    // 服務道路終點接到第一階：一小段泥土路
+    drapePad(A.soil, toScene(rectAt(ax, (W.road[1] + W.stepS) / 2 + 1, u, nn, 2.2, 2.2)), 0.03, gy(ax, W.stepS));
+    // 上坡踏石（照使用者 2026-12-09 照片）：草坡上一塊一塊單片的長方形米黃踏石，中間露出綠草；左邊（西）是裸露的泥土坡、右邊整片草
+    // 每塊都比下面那塊高一點，看得出在爬坡
+    drapePad(A.turf, toScene(rectAt(ax + 1.2, (W.stepS + W.stepN) / 2, u, nn, 3.8, (W.stepS - W.stepN) / 2)), 0.03, gy(ax, (W.stepS + W.stepN) / 2));
+    drapePad(A.soil, toScene(rectAt(ax - 4.6, (W.stepS + W.stepN) / 2, u, nn, 2.6, (W.stepS - W.stepN) / 2 + 0.5)), 0.035, gy(ax - 4.6, (W.stepS + W.stepN) / 2));
+    const rows = Math.round((W.stepS - W.stepN) / 1.25);
+    for (let i = 0; i < rows; i++) {
+      const z = W.stepS - 0.6 - i * 1.25;
+      const off = (i % 2 ? 0.25 : -0.2) + (i % 3 === 0 ? 0.15 : 0);
+      const yb = gy(ax, z);
+      block(A.stone, rectAt((ax + off) * M, z * M, u, nn, 1.05 * M, 0.38 * M), yb - 0.3, yb + (0.05 + i * 0.045) * K, 0.01);
     }
-    // 兩棟中間：南北向的石板棧道（一片片灰色石板），兩頭接到兩棟的門前
-    const z0 = z - hz + 10, z1 = z + hz - 10;
-    for (let zz = z0; zz <= z1; zz += 1.5) drapePad(A.slab, toScene(rectAt(x, zz, u, nn, 1.8, 0.6)), 0.06, gy(x, zz));
-    // 兩棟門前各一條東西向的石板走道
-    for (const zz of [z0 - 0.5, z1 + 0.5]) for (let xx = x - 12; xx <= x + 12; xx += 1.5) drapePad(A.slab, toScene(rectAt(xx, zz, u, nn, 0.6, 1.1)), 0.06, gy(xx, zz));
-    for (const [dx, dz] of [[-9, -3], [6, 4], [12, -6], [-4, 8], [14, 9], [-14, 2], [3, -9]]) {
-      dogs.push({ pos: new THREE.Vector3((x + dx) * M, gy(x + dx, z + dz), (z + dz) * M), scale: new THREE.Vector3(1, 1, 1).multiplyScalar(K), });
+    // 鐵網門右邊一棵粗壯的大樹（照片右上角）：樹幹＋三團樹冠
+    {
+      const tx = ax + 4.6, tz = W.gateZ + 1.2, yb = gy(tx, tz);
+      tube(A.trunk, [tx * M, yb - 0.05, tz * M], [tx * M, yb + 3.6 * K, tz * M], 0.45 * K, 0.3 * K, 10);
+      tube(A.trunk, [tx * M, yb + 2.8 * K, tz * M], [(tx + 1.2) * M, yb + 3.8 * K, (tz + 0.6) * M], 0.16 * K, 0.12 * K, 8);
+      for (const [dx, dz, dy, r] of [[0.4, 0.4, 4.8, 2.3], [1.8, 1.2, 4.2, 1.7], [-0.6, 1.4, 4.3, 1.5]] as const) {
+        shade.push({ pos: new THREE.Vector3((tx + dx) * M, yb + dy * K, (tz + dz) * M), scale: new THREE.Vector3(r, r * 0.82, r).multiplyScalar(K) });
+      }
+    }
+    // 鐵網圍欄＋鐵網門（照片）：灰藍色鋼管框、整面鐵網，門在中間偏左、兩扇往裡開；黃色警示牌掛在網上
+    const gw = W.outer.x1; // 圍欄東端＝外圍大圍欄
+    {
+      const z = W.gateZ, yb = gy(ax, z), H = 2.1, hw = 1.6;
+      const P = (x: number, y: number, zz = z): V3 => [x * M, yb + y * K, zz * M];
+      const panel = (x0: number, x1: number) => {
+        for (const y of [0.08, H]) tube(A.gateBlue, P(x0, y), P(x1, y), 0.045 * K, 0.045 * K, 6);
+        tube(A.gateBlue, P(x1, -0.1), P(x1, H + 0.1), 0.07 * K, 0.07 * K, 8);
+        const i0 = net.pos.length / 3;
+        for (const q of [P(x0, 0.08), P(x1, 0.08), P(x1, H), P(x0, H)]) net.v(q[0], q[1], q[2], 0, 0, 1);
+        net.idx.push(i0, i0 + 1, i0 + 2, i0, i0 + 2, i0 + 3, i0, i0 + 2, i0 + 1, i0, i0 + 3, i0 + 2);
+      };
+      tube(A.gateBlue, P(W.outer.x0, -0.1), P(W.outer.x0, H + 0.1), 0.07 * K, 0.07 * K, 8);
+      for (let x = W.outer.x0; x < ax - hw - 0.1; x += 2.8) panel(x, Math.min(ax - hw, x + 2.8));
+      panel(ax + hw, ax + 2.6);
+      for (let x = ax + 2.6; x < gw - 0.1; x += 2.8) panel(x, Math.min(gw, x + 2.8));
+      // 兩扇門往裡開（北）
+      for (const s of [-1, 1]) {
+        const hx = ax + s * hw, ex = ax + s * 0.35, ez = z - 1.3;
+        for (const y of [0.12, 1.05, 1.95]) tube(A.gateBlue, P(hx, y), P(ex, y, ez), 0.04 * K, 0.04 * K, 6);
+        tube(A.gateBlue, P(ex, 0.12, ez), P(ex, 1.95, ez), 0.05 * K, 0.05 * K, 6);
+        const i0 = net.pos.length / 3;
+        for (const q of [P(hx, 0.12), P(ex, 0.12, ez), P(ex, 1.95, ez), P(hx, 1.95)]) net.v(q[0], q[1], q[2], 0, 0, 1);
+        net.idx.push(i0, i0 + 1, i0 + 2, i0, i0 + 2, i0 + 3, i0, i0 + 2, i0 + 1, i0, i0 + 3, i0 + 2);
+      }
+      // 黃色警示牌（掛在門右邊那片網上）
+      block(A.warn, rectAt((ax + hw + 0.55) * M, (z + 0.06) * M, u, nn, 0.4 * M, 0.03 * M), yb + 1.05 * K, yb + 1.75 * K, 0.004);
+      block(A.templeRed, rectAt((ax + hw + 0.55) * M, (z + 0.1) * M, u, nn, 0.16 * M, 0.02 * M), yb + 1.45 * K, yb + 1.62 * K, 0.002);
+      block(A.dark, rectAt((ax + hw + 0.55) * M, (z + 0.1) * M, u, nn, 0.28 * M, 0.02 * M), yb + 1.15 * K, yb + 1.3 * K, 0.002);
+    }
+    // 門後一大片鐵皮屋簷（照片）：細鋼柱撐著、往南微微斜，從鐵網圍欄蓋到前棟中段，步道走在底下
+    {
+      const z0 = W.gateZ - 0.3, z1 = W.front.z - 1, x0 = ax - 5.5, x1 = W.front.x - W.front.hx;
+      const yb = gy(ax, (z0 + z1) / 2);
+      for (const x of [x0, ax - 1.8, ax + 2]) for (const z of [z0, (z0 + z1) / 2, z1]) {
+        if (x === ax - 1.8 || x === ax + 2) { if (z !== z0 && z !== z1) continue; }
+        tube(A.steel, [x * M, gy(x, z) - 0.05, z * M], [x * M, yb + (z === z0 ? 2.75 : 3.05) * K, z * M], 0.06 * K, 0.06 * K, 6);
+      }
+      tube(A.steel, [x0 * M, yb + 2.75 * K, z0 * M], [x1 * M, yb + 2.75 * K, z0 * M], 0.06 * K, 0.06 * K, 6);
+      const quadIron = (p: V3[]) => {
+        for (const [dy, ny] of [[0, 1], [-0.06 * K, -1]] as const) {
+          const q = p.map((v) => [v[0], v[1] + dy, v[2]] as V3);
+          quad(A.ironRoof, ny > 0 ? q : [q[0], q[3], q[2], q[1]], [0, ny, 0]);
+        }
+      };
+      quadIron([[(x0 - 0.4) * M, yb + 2.85 * K, (z0 + 0.6) * M], [(x1 + 0.2) * M, yb + 2.85 * K, (z0 + 0.6) * M], [(x1 + 0.2) * M, yb + 3.15 * K, (z1 - 0.4) * M], [(x0 - 0.4) * M, yb + 3.15 * K, (z1 - 0.4) * M]]);
+    }
+    // 步道：鐵門到柵欄門 30 公尺，一片片米黃石板
+    for (let z = W.gateZ - 0.8; z >= W.pathN + 0.5; z -= 1.4) drapePad(A.stone, toScene(rectAt(ax, z, u, nn, 1.5, 0.55)), 0.05, gy(ax, z));
+    // 前棟：步道東側、門朝步道（西）；照片是灰白水泥一層樓、平屋頂，屋頂板往外伸出一圈
+    {
+      const F = W.front, wx = F.x - F.hx;
+      box(A.cement, F.x, F.z, nn, F.hz, F.hx, 0, 3.0, 0.012);
+      box(A.slabRoof, F.x - 0.3, F.z, nn, F.hz + 0.6, F.hx + 0.9, 3.0, 3.3, 0.012);
+      // 屋簷下兩根細柱
+      // 西面（朝步道）：兩扇門、三扇窗
+      for (const dz of [-3, 4]) box(A.dark, wx - 0.02, F.z + dz, nn, 0.7, 0.04, 0.05, 2.1, 0.003);
+      for (const dz of [-6, 0.5, 6.5]) box(A.dark, wx - 0.02, F.z + dz, nn, 0.9, 0.04, 1.2, 2.2, 0.003);
+      // 門前水泥地
+      drapePad(A.concrete, toScene(rectAt(wx - 1.2, F.z, u, nn, 1.2, F.hz)), 0.04, gy(wx - 1.2, F.z));
+    }
+    // 外圍大圍欄：從鐵網門那一道往北，把前棟、步道、活動空間、後棟整個圍起來
+    {
+      const O = W.outer;
+      fence([[O.x1, W.gateZ], [O.x1, O.z0], [O.x0, O.z0], [O.x0, W.gateZ]], 2.1, 2.8, false, A.gateBlue, A.gateBlue, net);
+    }
+    // 開放式 30×30 狗狗活動空間（不另圍柵欄）：一片土黃地、步道走到底、兩個狗屋、水盆
+    {
+      const Y = W.yard;
+      drapePad(A.yard, toScene([[Y.x0, Y.z0], [Y.x1, Y.z0], [Y.x1, Y.z1], [Y.x0, Y.z1]]), 0.03, gy(ax, (Y.z0 + Y.z1) / 2));
+      for (let z = Y.z1 - 1; z >= Y.z0 + 3; z -= 1.6) drapePad(A.stone, toScene(rectAt(ax, z, u, nn, 1.1, 0.5)), 0.05, gy(ax, z));
+      for (const [dx, dz, s] of [[-11, -6, 1], [-10, -22, 1]] as const) {
+        const hx = ax + dx, hz = Y.z1 + dz;
+        box(A.bRoof, hx, hz, u, 1.3, 1.1, 0, 1.3, 0.02);
+        box(A.rRoof, hx, hz, u, 1.5, 1.3, 1.3, 1.6, 0.02);
+        box(A.dark, hx + s * 1.32, hz, nn, 0.45, 0.03, 0.05, 0.9, 0.004);
+      }
+      box(A.gateBlue, ax - 5, Y.z1 - 3, u, 0.5, 0.5, 0, 0.25, 0.05);
+    }
+    // 後棟：活動空間東側、跟前棟一樣（灰白水泥一層樓、平屋頂、長邊往內、門朝步道）
+    {
+      const B = W.back, wx = B.x - B.hx;
+      box(A.cement, B.x, B.z, nn, B.hz, B.hx, 0, 3.0, 0.012);
+      box(A.slabRoof, B.x - 0.3, B.z, nn, B.hz + 0.6, B.hx + 0.9, 3.0, 3.3, 0.012);
+      for (const dz of [-3, 4]) box(A.dark, wx - 0.02, B.z + dz, nn, 0.7, 0.04, 0.05, 2.1, 0.003);
+      for (const dz of [-6, 0.5, 6.5]) box(A.dark, wx - 0.02, B.z + dz, nn, 0.9, 0.04, 1.2, 2.2, 0.003);
+      drapePad(A.concrete, toScene(rectAt(wx - 1.2, B.z, u, nn, 1.2, B.hz)), 0.04, gy(wx - 1.2, B.z));
     }
   }
 
@@ -404,11 +497,12 @@ function build() {
     steel: '#B3B9BF', shedGrey: '#BABEC1', shedRoof2: '#9E4A36', plaza: '#C9C4BA', parapet: '#EDEAE3',
     wall: '#EDEBE5', wRoof: '#E4E8EB', rRoof: '#C4553E', bRoof: '#8A5A3C', turf: '#4FA34A', straw: '#D9B86A',
     tgtW: '#F7F7F2', tgtK: '#2E2E33', tgtB: '#3E8FD8', tgtR: '#D9443A', tgtY: '#F2CF3A', slab: '#A9A7A1',
+    stone: '#E6D3A3', trunk: '#7A5636', gateBlue: '#6F8796', ironRoof: '#A7B1B8', warn: '#F2C230', cement: '#D8D9D3', slabRoof: '#BDBFBA',
   };
   return {
     parts: keys.map((k) => ({ geo: A[k].geometry(), color: colors[k] })),
     net: net.geometry(),
-    shrubs, berries, shade, dogs, greenhouses, lanterns, golds, roundWins,
+    shrubs, berries, shade, greenhouses, lanterns, golds, roundWins,
   };
 }
 
@@ -424,25 +518,6 @@ function Instances({ items, geo, mat }: { items: Inst[]; geo: THREE.BufferGeomet
   }, [items]);
   if (!items.length) return null;
   return <instancedMesh ref={ref} args={[geo, mat, items.length]} castShadow receiveShadow />;
-}
-
-/** 一隻小狗（黏土風：身體、頭、耳朵、尾巴），跟 Instances 一樣用 K 縮放 */
-function Dog({ it, color, seed }: { it: Inst; color: string; seed: number }) {
-  const mat = useMemo(() => new THREE.MeshStandardMaterial({ color, ...CLAY }), [color]);
-  const ball = useMemo(() => new THREE.SphereGeometry(1, 14, 10), []);
-  const yaw = seed * 1.7;
-  return (
-    <group position={it.pos} rotation={[0, yaw, 0]} scale={it.scale}>
-      <mesh geometry={ball} material={mat} position={[0, 0.45, 0]} scale={[0.32, 0.28, 0.55]} castShadow />
-      <mesh geometry={ball} material={mat} position={[0, 0.72, 0.5]} scale={[0.24, 0.22, 0.24]} castShadow />
-      <mesh geometry={ball} material={mat} position={[0.14, 0.92, 0.48]} scale={[0.07, 0.12, 0.05]} />
-      <mesh geometry={ball} material={mat} position={[-0.14, 0.92, 0.48]} scale={[0.07, 0.12, 0.05]} />
-      <mesh geometry={ball} material={mat} position={[0, 0.62, -0.55]} rotation={[0.7, 0, 0]} scale={[0.06, 0.2, 0.06]} />
-      {[[-0.16, 0.3], [0.16, 0.3], [-0.16, -0.3], [0.16, -0.3]].map(([lx, lz], i) => (
-        <mesh key={i} geometry={ball} material={mat} position={[lx, 0.14, lz]} scale={[0.08, 0.16, 0.08]} />
-      ))}
-    </group>
-  );
 }
 
 export function HiddenSpots() {
@@ -467,7 +542,6 @@ export function HiddenSpots() {
     c.rotateZ(Math.PI / 2);
     return c;
   }, []);
-  const dogColors = ['#E8DCC6', '#8A5A3C', '#F3F0EA', '#3B3330', '#C9934F'];
   return (
     <group>
       {built.parts.map((p, i) => (
@@ -487,9 +561,6 @@ export function HiddenSpots() {
       ))}
       {built.greenhouses.map((gh, i) => (
         <mesh key={i} geometry={ghGeo} material={ghMat} position={gh.pos} rotation={[0, gh.yaw, 0]} scale={[gh.len, gh.r, gh.r]} castShadow />
-      ))}
-      {built.dogs.map((d, i) => (
-        <Dog key={i} it={d} color={dogColors[i % dogColors.length]} seed={i + 1} />
       ))}
     </group>
   );

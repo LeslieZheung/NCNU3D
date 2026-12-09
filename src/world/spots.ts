@@ -9,6 +9,7 @@ import { getBuildings } from './buildingGeometry';
 import { getGrid, groundY } from './grid';
 import { BUS_STOP, SHEEP_SPOT, SUN_POND } from './campusExtras';
 import { MOTO_STELE } from './CampusGate';
+import { WH } from './spotsHidden';
 
 export interface Spot { label: string; target: THREE.Vector3; offset: THREE.Vector3 }
 
@@ -39,6 +40,8 @@ export function getSpots(): Record<FlyKey, Spot> {
     motoGate: { label: '桃米坑機車道校門口', target: at([MOTO_STELE.x, MOTO_STELE.z], (groundY(g, MOTO_STELE.x, MOTO_STELE.z) ?? 0) + 0.6), offset: new THREE.Vector3(-4.2, 6, 5.8) },
     busStop: { label: '學人會館公車站', target: at([BUS_STOP.x + 4, BUS_STOP.z], (groundY(g, BUS_STOP.x, BUS_STOP.z) ?? 0) + 0.6), offset: new THREE.Vector3(6, 5, 6.5) },
     sunPond: { label: '日池', target: at(SUN_POND, (groundY(g, SUN_POND[0], SUN_POND[1]) ?? 0) + 0.3), offset: new THREE.Vector3(5, 6, 8) },
+    // 咆嘯山莊：鏡頭從東南方看石磚步道、鐵網門、前後棟（2026-12-09）
+    wuthering: { label: '咆嘯山莊', target: at([WH.ax, -560], (groundY(g, WH.ax, -560) ?? 0) + 0.4), offset: new THREE.Vector3(7, 7.5, 9.5) },
     admin: { label: '行政大樓', target: at(admin, (tops.get('行政大樓') ?? 3) * 0.55), offset: new THREE.Vector3(20, 9, 9) },
   };
   return SPOTS;

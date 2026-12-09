@@ -87,6 +87,8 @@ export function lampOn(zone: LampZone, index: number, eco: boolean) {
 
 // ───── 動態島作息廣播 ─────
 export const CAMPUS_NOTICES: Array<{ at: number; text: string }> = [
+  // 咆嘯山莊下午遛狗（WutheringHeights.tsx；時段 DOG_WALK）
+  { at: 15, text: '🐕 下午時光15-17:30：咆嘯山莊的狗狗會由同學正帶著往土地公廟、學餐與圖書館機車道散步' },
   { at: 17.5, text: '🟠 1900K 生態低照度鈉燈開啟｜低藍光減壓設計，守護夜行性動物與埔里星空' },
   { at: LIB_CLOSE, text: '📖 21:30 圖書館閉館熄燈，同學們辛苦了！' },
   { at: SPORTS_OFF, text: '💡 22:00 校園進入夜間節能模式，僅保留宿舍、餐廳與機車道照明' },

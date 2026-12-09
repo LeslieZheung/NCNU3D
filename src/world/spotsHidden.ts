@@ -203,25 +203,40 @@ export const FARM: P2[] = [
  */
 export const TEMPLE = { x: -604, z: -79, f: [-0.5, 0.866] as P2 };
 
-/** 狗舍（2026-12-08 使用者：放大、前後兩棟房子、中間石板棧道、周圍柵欄）：hx＝東西半寬、hz＝南北半長（公尺） */
-export const DOG = { x: -502, z: -541, hx: 22, hz: 25 };
-
-const rect = (x: number, z: number, hu: number, hn: number, u: P2): P2[] => {
-  const n: P2 = [-u[1], u[0]];
-  return [
-    [x - u[0] * hu - n[0] * hn, z - u[1] * hu - n[1] * hn],
-    [x + u[0] * hu - n[0] * hn, z + u[1] * hu - n[1] * hn],
-    [x + u[0] * hu + n[0] * hn, z + u[1] * hu + n[1] * hn],
-    [x - u[0] * hu + n[0] * hn, z - u[1] * hu + n[1] * hn],
-  ];
+/**
+ * 咆嘯山莊（原暨大狗舍；2026-12-09 使用者改名重做，WutheringHeights.tsx 是狗狗與遛狗動畫）。
+ * 動線由南往北（往上坡）：大學路岔出的服務道路走到底（-480, -529）→ 米黃色圓角石磚階梯 → 灰藍色鐵網門（遮雨鐵皮棚、黃色警示牌）
+ * → 門後大片鐵皮屋簷、進門右手邊（東側）前棟：灰白水泥一層樓長房子、門朝步道 → 直行 30 公尺 → 開放式 30×30 公尺狗狗活動空間，
+ * 後棟在活動空間右側（東）、跟前棟一樣長邊往內、門朝西。整座山莊外圍一圈大鐵網圍欄（南邊就是鐵網門那一道）。
+ * （2026-12-09 使用者附照片與標示圖：後棟改到右上、跟前棟一樣；整體一個超大圍欄；30×30 改開放式、位置差不多）座標都是地圖公尺（x 東、z 南）。
+ */
+export const WH = {
+  ax: -482, // 步道中線
+  road: [-480, -529] as P2, // 服務道路終點
+  stepS: -527, stepN: -541, // 石磚階梯（南端、北端）
+  gateZ: -542, // 鐵網門
+  front: { x: -472, z: -553, hx: 4, hz: 8 }, // 前棟（步道東側）
+  pathN: -572, // 步道北端＝柵欄門
+  yard: { x0: -497, x1: -467, z0: -602, z1: -572 }, // 30×30 柵欄
+  back: { x: -472, z: -590, hx: 4, hz: 8 }, // 後棟（活動空間東側，跟前棟一樣）
+  outer: { x0: -501, x1: -464, z0: -606 }, // 外圍大圍欄（南邊＝鐵網門那一道）
 };
+/** 下午遛狗時段（2026-12-09 使用者選 15:00～17:30） */
+export const DOG_WALK = { from: 15, to: 17.5 };
+/** 遛狗三條路線的終點（地圖公尺）：福安宮（土地公廟）、學生餐廳、圖書館機車停車場 */
+export const DOG_WALK_DEST: Array<{ name: string; at: P2 }> = [
+  { name: '土地公廟', at: [-593, -84] },
+  { name: '學生餐廳', at: [-362, 71] },
+  { name: '圖書館機車道', at: [-290, -243] },
+];
+
 
 /** 咖啡園外框：上寬下窄的蛋形（照使用者圈的形狀） */
 export const COFFEE_POLY: P2[] = Array.from({ length: 28 }, (_, i) => {
   const t = (i / 28) * Math.PI * 2, s = Math.sin(t);
   return [COFFEE.x + Math.cos(t) * COFFEE.hu * (s > 0 ? 1 : 1 + 0.45 * s), COFFEE.z + s * COFFEE.hn] as P2;
 });
-export const DOG_POLY = rect(DOG.x, DOG.z, DOG.hx + 2, DOG.hz + 2, [1, 0]);
+export const DOG_POLY: P2[] = [[WH.outer.x0 - 2, WH.outer.z0 - 2], [WH.outer.x1 + 2, WH.outer.z0 - 2], [WH.outer.x1 + 2, WH.stepS + 1], [WH.outer.x0 - 2, WH.stepS + 1]];
 /** 咖啡園、狗舍一帶都是森林（樹種密一點）；農場、狗舍不算 */
 export const HIDDEN_FOREST: P2[] = [[-610, -365], [-455, -365], [-450, -590], [-615, -590]];
 
@@ -249,7 +264,7 @@ export const HIDDEN_LABELS: Array<{ text: string; at: [number, number] }> = [
   { text: '高爾夫球練習場', at: [-505, 628] },
   { text: '暨大咖啡園', at: [COFFEE.x, COFFEE.z] },
   { text: '暨大農場', at: centroid(FARM) as [number, number] },
-  { text: '暨大狗舍', at: [DOG.x, DOG.z] },
+  { text: '咆嘯山莊', at: [WH.ax, (WH.gateZ + WH.yard.z0) / 2] },
   { text: '暨大原住民保留地', at: [RESERVE.x, RESERVE.z] },
   { text: '福安宮（土地公廟）', at: [TEMPLE.x, TEMPLE.z] },
   // 原點．暨大行旅（校園實習旅館，CampusInn.tsx）

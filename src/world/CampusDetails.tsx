@@ -7,7 +7,8 @@ import * as THREE from 'three';
 import { CLAY, M } from '../lib/config';
 import { pointInPoly, type P2 } from '../lib/geo';
 import { Acc, block, FLOOR_H, quad, rectAt, tube, type V3 } from './buildingGeometry';
-import { CAFE_COURT, DORM_YARDS, LAWN_DITCH, TECH_PLAZA } from './campusExtras';
+import { campus } from '../data/types';
+import { CAFE_COURT, CAFE_FRONT, DORM_YARDS, LAWN_DITCH, TECH_PLAZA } from './campusExtras';
 import { getGrid, groundY } from './grid';
 
 function build() {
@@ -256,10 +257,24 @@ function build() {
         quad(i % 6 === 0 || r === RI + 5 ? A.court : A.red, [v(a0, r), v(a0, r + 2), v(a1, r + 2), v(a1, r)], [0, 1, 0]);
       }
     }
-    // 紅磚矮牆花台＋大樹
-    for (const [a00, r, rr] of [[-0.25, RI + 7, 1.6], [0.35, RI + 9.5, 1.8], [0.95, RI + 8, 1.6], [1.45, RI + 6.5, 1.4]] as const) {
-      const a = oa(a00);
-      const cx2 = qx + Math.cos(a) * r, cz2 = qz + Math.sin(a) * r, y0 = hAt(cx2, cz2);
+    // 正面（L 型主樓朝中庭）到下沉廣場之間原本是草地 → 整片紅色壓花地坪（2026-12-09 使用者）；
+    // 2 公尺一格，建築底下、下沉廣場、上面那圈已經鋪過的不鋪；每 8 公尺一道灰色條帶
+    {
+      const blds = campus.buildings.filter((b) => b.name === '學生餐廳' || b.name === '米娅私廚').map((b) => b.poly);
+      const xs = CAFE_FRONT.map((p) => p[0]), zs = CAFE_FRONT.map((p) => p[1]);
+      const inArc = (a: number) => { const t = (((a - A0) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI); return t <= A1 - A0; };
+      for (let x = Math.min(...xs); x < Math.max(...xs); x += 2) for (let z = Math.min(...zs); z < Math.max(...zs); z += 2) {
+        const cx = x + 1, cz = z + 1, d = Math.hypot(cx - qx, cz - qz), a = Math.atan2(cz - qz, cx - qx);
+        if (!pointInPoly(cx, cz, CAFE_FRONT) || d < RI + 1.2) continue;
+        if (!inArc(a) && d < RI + 13) continue; // 上面那圈已經鋪了
+        if (blds.some((p) => pointInPoly(cx, cz, p))) continue;
+        const v = (xx: number, zz: number): V3 => [xx * M, hAt(xx, zz), zz * M];
+        quad(Math.round(z) % 8 === 0 ? A.court : A.red, [v(x, z), v(x, z + 2), v(x + 2, z + 2), v(x + 2, z)], [0, 1, 0]);
+      }
+    }
+    // 紅磚矮牆花台＋大樹（2026-12-09：原本有兩棵算在 L 型主樓裡面、卡在建築上 → 改成固定放在正面地坪上）
+    for (const [cx2, cz2, rr] of [[-367, 98, 1.6], [-358, 84, 1.8], [-346, 88, 1.6], [-350, 75, 1.4]] as const) {
+      const y0 = hAt(cx2, cz2);
       const ring: V3[] = [];
       for (let k = 0; k <= 12; k++) { const t = (k / 12) * Math.PI * 2; ring.push([(cx2 + Math.cos(t) * rr) * M, y0, (cz2 + Math.sin(t) * rr) * M]); }
       for (let k = 0; k < 12; k++) {

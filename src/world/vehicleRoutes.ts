@@ -270,3 +270,13 @@ export function nearestOnRoute(r: Route, x: number, z: number): { u: number; d: 
   return { u: bu, d: bd, s: bu * r.length };
 }
 
+
+/**
+ * 咆嘯山莊遛狗路線（2026-12-09）：先走山莊裡的固定一段（柵欄門 → 步道 → 鐵網門 → 石階 → 服務道路終點），
+ * 再沿道路圖的最短路徑走到目的地。人走路靠路邊（右側 2.6 公尺）。
+ */
+export function walkRoute(inside: P2[], dest: P2): Route {
+  const road = chain([inside[inside.length - 1], dest], false);
+  const pts = [...inside, ...keepRight(resample(road, 3, false), 2.6, false)];
+  return makeRoute(resample(pts, 1.5, false), false, 0.03);
+}

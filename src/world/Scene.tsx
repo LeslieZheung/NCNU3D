@@ -22,6 +22,7 @@ import { AdaptiveQuality, FpsProbe, FrameLimiter } from './Performance';
 import { OVERVIEW_CAM } from './spots';
 import { StreetLamps } from './StreetLamps';
 import { Floodlights } from './Floodlights';
+import { WutheringHeights } from './WutheringHeights';
 import { Vehicles } from './Vehicles';
 import { HiddenSpots } from './HiddenSpots';
 import { CampusInn } from './CampusInn';
@@ -86,6 +87,7 @@ export function Scene() {
         <Trees />
         <StreetLamps />
         <Floodlights />
+        <WutheringHeights />
         <NcnuLetters />
         <Fireflies />
         <Fauna />
