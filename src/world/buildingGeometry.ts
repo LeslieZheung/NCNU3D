@@ -1303,12 +1303,18 @@ function buildBuildings(): BuildingBuild {
         t = Math.max(t, tt + 0.05);
       }
       const [cx, cz] = centroid(poly);
-      const dish = A('wall:white');
-      for (let i = 0; i < 7; i++) {
-        const x = cx + ((i % 4) - 1.5) * 0.32, z = cz + (Math.floor(i / 4) - 0.5) * 0.36 - 0.3;
-        if (!pointInPoly(x, z, offsetPoly(poly, -0.4))) continue;
-        tube(dish, [x, y, z], [x, y + 0.08, z], 0.015, 0.015, 5);
-        tube(dish, [x, y + 0.08, z], [x + 0.02, y + 0.16, z - 0.04], 0.03, 0.12, 12);
+      // 衛星接收器（2026-12-09 使用者：空拍看得出來）：兩排共 6 座，Q 版放大；灰色平台＋深灰支架＋白色碟面，
+      // 碟面朝南上方（台灣看同步衛星），白碟放在米白屋頂上看不出來，所以墊一塊灰色平台
+      const dish = A('wall:white'), stand = A('band:grey'), leg = A('pole');
+      const DX = 0.62, DZ = 0.66, ox = cx + 1.45; // 往東避開屋頂中間的機房
+      block(stand, rectAt(ox, cz - 0.3, [1, 0], [0, 1], DX * 1.5 + 0.35, DZ * 0.5 + 0.35), y - 0.02, y + 0.04, 0.02);
+      for (let i = 0; i < 6; i++) {
+        const x = ox + ((i % 3) - 1) * DX, z = cz - 0.3 + (Math.floor(i / 3) - 0.5) * DZ;
+        if (!pointInPoly(x, z, offsetPoly(poly, -0.3))) continue;
+        tube(leg, [x, y + 0.04, z], [x, y + 0.16, z], 0.025, 0.025, 6);
+        tube(dish, [x, y + 0.13, z - 0.02], [x, y + 0.3, z + 0.08], 0.05, 0.24, 14);
+        tube(leg, [x, y + 0.24, z + 0.03], [x, y + 0.34, z + 0.1], 0.012, 0.012, 4);
+        t = Math.max(t, y + 0.34);
       }
       return t;
     }
