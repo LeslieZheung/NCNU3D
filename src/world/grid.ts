@@ -14,6 +14,7 @@ import { bbox, centroid, distToSeg, pointInPoly, type P2 } from '../lib/geo';
 import elevGate21 from '../data/elevGate21.json';
 import { GATE21_PENINSULAS, GATE21_ROADS } from './spotsGate21';
 import { HUM_COURT } from './campusExtras';
+import { FAC_APTS, FAC_HOUSES, facHousePoly } from './facultyData';
 import { BALL_CLEARING, BALLFIELD, LIB_CAR_LOT, LIB_MOTO_LOT, LIB_PLAZA_N, OUTDOOR, RESERVE_POLY, SEISMIC_POLY, STAR_PLAZA, stadium, TRACK, TRI_POLY } from './spotsHidden';
 
 /** 勵學坡兩側的學院大門（OSM 公尺；f＝門面朝外的方向，朝勵學坡）。CampusArt.tsx 畫門，這裡鋪步道 */
@@ -309,6 +310,18 @@ export const OUTLINE = chaikin(campus.boundary, 3);
     };
     // 學人會館：東端靠迴車道那一塊凸出（x 510～523、z 116～139）是一層樓的候車長廊＋白色門廳（BusStop.tsx 自己畫），
     // 從四層樓主樓切掉（2026-12-09 使用者附照片：「右側有屋簷就是等公車地方」）
+    // 教職員宿舍區（2026-12-09 使用者給座標，衛星圖＋街景）：建置腳本照格點放的小屋換成衛星圖上的實際位置（馬蹄形兩圈）
+    // ＋北邊兩棟五層公寓。仍標 generated：buildingGeometry 跳過、FacultyHouses.tsx 自己畫；這裡的佔地給種樹避開。
+    // 外圈那條 U 形路 OSM 標成步道，衛星圖上是一條車道（大學路）→ 改成 service。
+    if (campus.buildings.some((b) => b.generated && String(b.id).startsWith('house-'))) {
+      const keep = campus.buildings.filter((b) => !b.generated);
+      campus.buildings.length = 0;
+      campus.buildings.push(...keep);
+      FAC_HOUSES.forEach((h, i) => campus.buildings.push({ id: `fac-house-${i}`, name: '', levels: 2, est: true, style: 'cream', roof: 'flat', tower: 0, generated: true, poly: facHousePoly(h) }));
+      FAC_APTS.forEach((a, i) => a.slabs.forEach(([x0, z0, x1, z1], k) => campus.buildings.push({ id: `fac-apt-${i}-${k}`, name: '', levels: 5, est: true, style: 'cream', roof: 'flat', tower: 0, generated: true, poly: [[x0, z0], [x1, z0], [x1, z1], [x0, z1]] })));
+      const ring = campus.roads.find((r) => r.kind === 'foot' && r.pts.some((p) => Math.abs(p[0] - 595) < 2 && Math.abs(p[1] - 267) < 2) && r.pts.some((p) => Math.abs(p[0] - 430) < 2));
+      if (ring) { ring.kind = 'service'; ring.w = 5; ring.name = '大學路'; }
+    }
     const guest = campus.buildings.find((b) => b.name === '學人會館');
     if (guest && guest.poly.some((p) => p[1] < 125 && p[0] > 512)) {
       const i0 = guest.poly.findIndex((p) => Math.abs(p[0] - 510) < 2 && Math.abs(p[1] - 139) < 2);
