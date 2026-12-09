@@ -8,7 +8,6 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CLAY, LITE } from '../lib/config';
 import { DOOR_H, DOOR_W, getBuildings, MAT_COLOR, WIN_H, WIN_W, type Inst } from './buildingGeometry';
-import { campus } from '../data/types';
 import { live } from '../state/store';
 import { campusLightsAt, dormFewCount, type CampusLights } from './campusLights';
 import { stepJelly, withJelly } from './jelly';
@@ -208,7 +207,7 @@ export function Buildings() {
     let dorm = 0;
     for (let i = 0; i < n; i++) {
       const o = i * 6, l = d[o + 4], b = d[o + 5];
-      const g = WIN_GROUP[campus.buildings[b]?.name ?? ''] ?? (l >= 0 ? 4 : 0);
+      const g = WIN_GROUP[built.names[b] ?? ''] ?? (l >= 0 ? 4 : 0);
       grp[i] = g;
       lit[i] = Math.max(0, l);
       f0[i] = d[o + 1] - (minY.get(b) ?? 0) < 0.3 ? 1 : 0;

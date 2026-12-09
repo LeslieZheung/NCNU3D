@@ -93,6 +93,8 @@ export const DOOR_W = 0.44, DOOR_H = 0.62;
 export interface Inst { data: Float32Array; count: number }
 export interface BuildingBuild {
   geoms: Map<MatKey, THREE.BufferGeometry>;
+  /** 實例資料的大樓編號 → 大樓名稱 */
+  names: string[];
   /** 窗：x, y, z, rotY, lit, bld（每 6 個一組） */
   windows: Inst;
   /** 門、陽台：x, y, z, rotY, bld（每 5 個一組） */
@@ -1688,6 +1690,8 @@ function buildBuildings(): BuildingBuild {
   for (const [k, acc] of accs) geoms.set(k, acc.geometry());
   return {
     geoms,
+    /** 窗、門等實例資料最後一欄的大樓編號 → 大樓名稱（大樓清單有拆翼，編號不是 campus.buildings 的索引） */
+    names: BLIST.map((b) => b.name ?? ''),
     windows: { data: new Float32Array(win), count: win.length / 6 },
     doors: { data: new Float32Array(doors), count: doors.length / 5 },
     balconies: { data: new Float32Array(balc), count: balc.length / 5 },

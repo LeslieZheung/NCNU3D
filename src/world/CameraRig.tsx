@@ -132,7 +132,7 @@ export function CameraRig() {
       const cam = q.get('cam')?.split(',').map(Number);
       if (cam && cam.length === 6 && cam.every(Number.isFinite)) c.setLookAt(cam[0], cam[1], cam[2], cam[3], cam[4], cam[5], false);
       const hour = Number(q.get('hour'));
-      if (q.has('hour') && Number.isFinite(hour)) { store.set({ hour }); live.hour = hour; }
+      if (q.has('hour') && Number.isFinite(hour)) { store.set({ hour, playing: false }); live.hour = hour; }
     }
   }, []);
 
