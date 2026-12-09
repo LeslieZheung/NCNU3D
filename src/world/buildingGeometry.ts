@@ -1306,11 +1306,30 @@ function buildBuildings(): BuildingBuild {
       // 衛星接收器（2026-12-09 使用者：空拍看得出來）：兩排共 6 座，Q 版放大；灰色平台＋深灰支架＋白色碟面，
       // 碟面朝南上方（台灣看同步衛星），白碟放在米白屋頂上看不出來，所以墊一塊灰色平台
       const dish = A('wall:white'), stand = A('band:grey'), leg = A('pole');
-      const DX = 0.62, DZ = 0.66, ox = cx + 1.45; // 往東避開屋頂中間的機房
-      block(stand, rectAt(ox, cz - 0.3, [1, 0], [0, 1], DX * 1.5 + 0.35, DZ * 0.5 + 0.35), y - 0.02, y + 0.04, 0.02);
-      for (let i = 0; i < 6; i++) {
-        const x = ox + ((i % 3) - 1) * DX, z = cz - 0.3 + (Math.floor(i / 3) - 0.5) * DZ;
-        if (!pointInPoly(x, z, offsetPoly(poly, -0.3))) continue;
+      // 屋頂正中央有一間機房（半寬 0.55×0.4）、四周凸角有方形小塔：先排好六座碟子的位置，
+      // 每座（半徑 0.24）都要離機房與小塔夠遠、在屋頂內，再照碟子的範圍鋪灰色平台
+      const DX = 0.62, DZ = 0.66;
+      const towers: P2[] = [];
+      for (const k of corners(rawPoly)) {
+        if (!k.convex || Math.min(k.la, k.lc) < 0.5) continue;
+        const ux = (k.c[0] - k.v[0]) / k.lc, uz = (k.c[1] - k.v[1]) / k.lc, bx = (k.a[0] - k.v[0]) / k.la, bz = (k.a[1] - k.v[1]) / k.la;
+        towers.push([k.v[0] + (ux + bx) * 0.27, k.v[1] + (uz + bz) * 0.27]);
+      }
+      const okAt = (x: number, z: number) => Math.hypot(x - cx, z - cz) > 0.75 + 0.24 + 0.15
+        && towers.every(([tx, tz]) => Math.hypot(x - tx, z - tz) > 0.35 + 0.24 + 0.2)
+        && pointInPoly(x, z, offsetPoly(poly, -0.35));
+      let spots: P2[] = [];
+      for (const [ox, oz] of [[cx, cz + 1.5], [cx - 0.3, cz + 1.5], [cx + 0.3, cz + 1.5], [cx, cz - 1.5], [cx, cz + 1.8], [cx, cz - 1.8]] as const) {
+        const ss: P2[] = [];
+        for (let i = 0; i < 6; i++) ss.push([ox + ((i % 3) - 1) * DX, oz + (Math.floor(i / 3) - 0.5) * DZ]);
+        if (ss.every(([x, z]) => okAt(x, z))) { spots = ss; break; }
+      }
+      if (spots.length) {
+        const xs = spots.map((p) => p[0]), zs = spots.map((p) => p[1]);
+        const px = (Math.min(...xs) + Math.max(...xs)) / 2, pz = (Math.min(...zs) + Math.max(...zs)) / 2;
+        block(stand, rectAt(px, pz, [1, 0], [0, 1], (Math.max(...xs) - Math.min(...xs)) / 2 + 0.36, (Math.max(...zs) - Math.min(...zs)) / 2 + 0.36), y - 0.02, y + 0.04, 0.02);
+      }
+      for (const [x, z] of spots) {
         tube(leg, [x, y + 0.04, z], [x, y + 0.16, z], 0.025, 0.025, 6);
         tube(dish, [x, y + 0.13, z - 0.02], [x, y + 0.3, z + 0.08], 0.05, 0.24, 14);
         tube(leg, [x, y + 0.24, z + 0.03], [x, y + 0.34, z + 0.1], 0.012, 0.012, 4);
