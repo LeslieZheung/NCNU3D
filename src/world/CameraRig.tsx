@@ -13,6 +13,8 @@ import { live, store, type AnimalKey } from '../state/store';
 import { FOLLOW_OFFSET, OVERVIEW_CAM, OVERVIEW_TARGET, getSpots } from './spots';
 import { reducedMotion } from '../lib/motion';
 import { labelItems } from './Labels';
+import { M } from '../lib/config';
+import { getGrid, groundY } from './grid';
 
 const { ACTION } = CameraControlsImpl;
 
@@ -174,6 +176,13 @@ export function CameraRig() {
       }
     }
 
+    // 鏡頭不鑽進地形（2026-12-09 使用者）：鏡頭所在位置低於那裡的地面就往上推到地面上方一點；
+    // 另外 maxPolarAngle 改成略小於 90°，鏡頭不會低於它看的那一點（不會從地底往上看）
+    {
+      const p = c.getPosition(tmp.current);
+      const gy = groundY(getGrid(), p.x / M, p.z / M);
+      if (gy != null && p.y < gy + live.floatY + 0.3) c.setPosition(p.x, gy + live.floatY + 0.3, p.z, false);
+    }
     c.getTarget(live.camTarget);
     live.camDist = c.distance;
   });
@@ -184,7 +193,7 @@ export function CameraRig() {
       makeDefault
       minDistance={2.2}
       maxDistance={760}
-      maxPolarAngle={Math.PI * 0.62}
+      maxPolarAngle={Math.PI * 0.495}
       dollySpeed={1}
       dollyToCursor
       verticalDragToForward

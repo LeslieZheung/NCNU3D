@@ -340,7 +340,7 @@ export const OUTLINE = chaikin(campus.boundary, 3);
   }
   // 圖書資訊大樓：正門前的緩坡廣場在 buildingGeometry（libraryFront）；這裡是北側小廣場、兩個停車場（樹圍著，南邊靠大樓那側不種）
   campus.areas.push(
-    { kind: 'plaza', name: '圖書館北側廣場', poly: LIB_PLAZA_N },
+    // 2026-12-09：北側小廣場的鋪面拿掉——它整塊壓在北邊地下室下沉入口上（坑被一片平地蓋住一半），那裡交給 LibrarySunken 的坑＋外圈地坪
     { kind: 'parking', name: '圖資大樓停車場', poly: LIB_CAR_LOT },
     { kind: 'paved', name: '圖書館機車停車場', poly: LIB_MOTO_LOT },
   );
