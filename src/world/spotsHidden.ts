@@ -268,7 +268,11 @@ const LIB_SUNKEN_CLEAR: P2[][] = LIB_SUNKEN.map((c) => {
   const z0 = Math.min(...zs) - 2, z1 = Math.max(...zs) + 2, x0 = c.x0 - SUNKEN_COLLAR, x1 = c.x1 + SUNKEN_COLLAR;
   return [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
 });
-export const NO_TREE_POLYS: P2[][] = [...GRAD_DOOR_CLEAR, ...LIB_SUNKEN_CLEAR, SEISMIC_POLY, MOTO_RAMP_POLY, STAND_POLY, ...DIRT_PATH_POLYS, BALL_CLEARING, BALLFIELD, TRI_POLY, STAR_PLAZA_POLY, FARM, DOG_POLY, RESERVE_POLY, OUTDOOR.site, OUTDOOR.low, LIB_PLAZA_E, LIB_PLAZA_S, LIB_PLAZA_N, LIB_CAR_LOT, LIB_MOTO_LOT];
+/** 學生活動中心東端的挑空構架與前面的台階（buildingGeometry.ts）：不種樹 */
+const SAC_FRAME_CLEAR: P2[] = [[-216, 146], [-190, 146], [-190, 196], [-216, 196]];
+/** 學生活動中心四周的草皮：衛星圖上都是樹林（2026-12-09 使用者「學生活動中心前草皮都是樹木」）；Trees.tsx 照這塊加密 */
+export const SAC_WOODS: P2[] = [[-305, 100], [-140, 100], [-140, 255], [-245, 255], [-245, 200], [-305, 200]]; // 西南角讓開體育館
+export const NO_TREE_POLYS: P2[][] = [SAC_FRAME_CLEAR, STAR_PLAZA_POLY, ...GRAD_DOOR_CLEAR, ...LIB_SUNKEN_CLEAR, SEISMIC_POLY, MOTO_RAMP_POLY, STAND_POLY, ...DIRT_PATH_POLYS, BALL_CLEARING, BALLFIELD, TRI_POLY, STAR_PLAZA_POLY, FARM, DOG_POLY, RESERVE_POLY, OUTDOOR.site, OUTDOOR.low, LIB_PLAZA_E, LIB_PLAZA_S, LIB_PLAZA_N, LIB_CAR_LOT, LIB_MOTO_LOT];
 
 /** 標籤 */
 export const HIDDEN_LABELS: Array<{ text: string; at: [number, number] }> = [

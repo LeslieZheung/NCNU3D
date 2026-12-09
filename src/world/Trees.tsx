@@ -5,7 +5,7 @@
 //  - 換季：樹冠那幾段頂點登記到 season.ts（顏色 × 每個頂點的明暗），只改這份幾何的頂點顏色
 
 import { GATE_CLEAR } from './CampusGate';
-import { COFFEE_POLY, HIDDEN_FOREST, LIB_BACK_FOREST, LIB_FRONT, SOUTH_FOREST, NO_TREE_POLYS, SHED_POLYS } from './spotsHidden';
+import { COFFEE_POLY, HIDDEN_FOREST, LIB_BACK_FOREST, LIB_FRONT, SAC_WOODS, SOUTH_FOREST, NO_TREE_POLYS, SHED_POLYS } from './spotsHidden';
 import { CAR_ROAD_OUT } from './spotsGate21';
 import { pointInPoly } from '../lib/geo';
 import { useThree } from '@react-three/fiber';
@@ -170,6 +170,8 @@ function placeTrees(): Record<Species, Placement[]> {
       // 西半邊（農場、福安宮、宿舍區、研究生宿舍）、主環道兩側：後面都是森林（2026-12-08 使用者）
       p = Math.max(p, 0.5); wc = Math.min(wc, 0.06); wp = Math.max(wp, 0.3);
     }
+    // 學生活動中心四周的草皮都是樹林（2026-12-09 使用者）；道路、廣場、建築本來就不種
+    if ((cv === C.Lawn || cv === C.Green || cv === C.Park) && pointInPoly(xm, zm, SAC_WOODS)) { p = nearRoad ? 0.35 : 0.65; wc = 0; wp = 0.12; }
     if (pointInPoly(xm, zm, COURT_RECT)) p = 0; // 管理學院中庭另外種櫻花
     if ((cv === C.Lawn || cv === C.Green || cv === C.Forest || cv === C.Park) && CHERRY_ZONES.some((z) => pointInPoly(xm, zm, z))) { p = 0.5; wc = 1; wp = 0; }
     if (p && rnd() < p) put(pick(wc, wp), xm + jx, zm + jz);

@@ -1616,7 +1616,16 @@ function buildBuildings(): BuildingBuild {
     // 空拍：人文學院灰瓦斜屋頂的兩端也是一道道白色馬頭牆
     if (name === '人文學院') top = Math.max(top, mahouWalls(wallTop - 0.05, [0.55, 0.8, 1.05, 0.8, 0.55]));
     if (isLib) top = Math.max(top, libraryRoof());
-    if (isSAC) capPoly(A('brick:paving'), offsetPoly(poly, 0.065), wallTop + 0.05); // 空拍：屋頂是一大片紅褐色地磚的露台
+    if (isSAC) {
+      // 三樓頂是一整片紅褐色地磚的大平台（衛星圖；2026-12-09 使用者「三樓是大平台」），中間一塊方格天窗
+      capPoly(A('brick:paving'), offsetPoly(poly, 0.065), wallTop + 0.05);
+      const sk = rectAt(-24.1, 16.8, [1, 0], [0, 1], 0.35, 0.3);
+      block(A('glass'), sk, wallTop + 0.05, wallTop + 0.1, 0.01);
+      for (let i = -2; i <= 2; i++) {
+        block(A('wall:white'), rectAt(-24.1 + i * 0.14, 16.8, [1, 0], [0, 1], 0.012, 0.3), wallTop + 0.1, wallTop + 0.12, 0.003);
+        block(A('wall:white'), rectAt(-24.1, 16.8 + i * 0.12, [1, 0], [0, 1], 0.35, 0.012), wallTop + 0.1, wallTop + 0.12, 0.003);
+      }
+    }
 
     // 窗戶、陽台
     if (!NO_WINDOWS.has(b.style) && !isGym) { // 體育館：照片四周是整片紅磚，沒有一般窗戶和門
@@ -1737,15 +1746,122 @@ function buildBuildings(): BuildingBuild {
     }
     if (isAdmin) sweep(A('wall:stone'), poly, [[0.003, wallTop - FLOOR_H + 0.06, 1, 0], [0.003, wallTop - 0.16, 1, 0]]);
     if (isSAC) {
-      // 一樓紅磚（窗戶在 0.005，比磚牆外面一點，照樣看得到）
-      sweep(A('wall:coral'), poly, [[0.003, baseY + 0.22, 1, 0], [0.003, baseY + FLOOR_H - 0.03, 1, 0]]);
-      // 屋頂上的白色機房小盒子
-      const [scx, scz] = centroid(poly);
-      for (const [dx, dz, w2, d2] of [[-1.6, 0, 0.45, 0.35], [1.2, -0.3, 0.35, 0.3], [0.1, 0.4, 0.3, 0.25]]) {
-        const q = rectAt(scx + dx, scz + dz, [1, 0], [0, 1], w2, d2);
-        if (!q.every(([x, z]) => pointInPoly(x, z, poly))) continue;
-        block(A('wall:white'), q, wallTop, wallTop + 0.3, 0.05);
-        capPoly(A('trim'), offsetPoly(q, 0.02), wallTop + 0.31);
+      // 二、三樓紅磚，一樓米色、頂樓白色（2026-12-09 使用者附空拍與街景；窗戶在 0.005，比磚牆外面一點，照樣看得到）
+      sweep(A('wall:coral'), poly, [[0.003, baseY + FLOOR_H + 0.04, 1, 0], [0.003, baseY + FLOOR_H * 3 - 0.04, 1, 0]]);
+      // 南北兩翼比中間平台高兩層（衛星圖、空拍；2026-12-09 使用者）：白牆、每層一排窗，屋頂是往中庭斜的灰色單斜屋簷（沒有太陽能板），
+      // 兩端各一座凸出屋頂的白色樓梯塔、頂上紅磚城垛；四樓前後兩道空橋連接兩翼
+      const WING_H = FLOOR_H * 2, wTop = wallTop + WING_H;
+      const wings: Array<{ q: P2[]; out: P2 }> = [
+        { q: [[-270.5, 144.4], [-207.4, 151.2], [-208.6, 159.8], [-271.4, 153.2]].map(([x, z]) => [x * M, z * M] as P2), out: [-0.106, -0.994] },
+        { q: [[-275.6, 176.4], [-211.4, 182.6], [-212.6, 191.2], [-276.3, 185.1]].map(([x, z]) => [x * M, z * M] as P2), out: [0.095, 0.995] },
+      ];
+      for (const w of wings) {
+        block(A('wall:white'), w.q, wallTop, wTop, 0.02);
+        sweep(A('trim'), w.q, [[0.004, wallTop + FLOOR_H - 0.02, 1, 0], [0.004, wallTop + FLOOR_H + 0.02, 1, 0]]);
+        // 窗：外側長邊與內側（朝中庭）長邊
+        const edges: Array<[P2, P2, P2]> = [[w.q[0], w.q[1], w.out], [w.q[2], w.q[3], [-w.out[0], -w.out[1]]]];
+        if (w.out[1] > 0) { edges[0] = [w.q[3], w.q[2], w.out]; edges[1] = [w.q[1], w.q[0], [-w.out[0], -w.out[1]]]; }
+        for (const [ea, eb, nn] of edges) {
+          const L = Math.hypot(eb[0] - ea[0], eb[1] - ea[1]), bays = Math.floor(L / 0.32);
+          for (let f = 0; f < 2; f++) for (let k = 0; k < bays; k++) {
+            const t = (k + 0.5) / bays;
+            win.push(ea[0] + (eb[0] - ea[0]) * t + nn[0] * 0.005, wallTop + (f + 0.5) * FLOOR_H, ea[1] + (eb[1] - ea[1]) * t + nn[1] * 0.005, Math.atan2(nn[0], nn[1]), hash2(bi * 131 + k, (f + 9) * 977, 11), bi);
+          }
+        }
+        // 單斜屋簷：外側高、往中庭低，四邊出簷一點
+        const c = centroid(w.q);
+        const ex = w.q.map(([x, z]) => [c[0] + (x - c[0]) * 1.04, c[1] + (z - c[1]) * 1.12] as P2);
+        const hy = (p2: P2) => ((p2[0] - c[0]) * w.out[0] + (p2[1] - c[1]) * w.out[1]) > 0 ? wTop + 0.2 : wTop + 0.04;
+        const rv = ex.map((p2) => [p2[0], hy(p2), p2[1]] as V3);
+        const roof = A('band:grey');
+        const nUp: V3 = [w.out[0] * 0.3, 1, w.out[1] * 0.3];
+        quad(roof, rv, nUp);
+        quad(roof, rv.map(([x, y, z]) => [x, y - 0.03, z] as V3), [-nUp[0], -1, -nUp[2]]);
+        // 兩端的三角形山牆封起來（白牆）
+        for (const [i0, i1] of [[0, 3], [1, 2]]) {
+          const pA = w.q[i0], pB = w.q[i1];
+          const hA = hy(pA) - wTop, hB = hy(pB) - wTop;
+          block(A('wall:white'), rectAt((pA[0] + pB[0]) / 2, (pA[1] + pB[1]) / 2, [w.out[0], w.out[1]], [-w.out[1], w.out[0]], Math.hypot(pB[0] - pA[0], pB[1] - pA[1]) / 2, 0.02), wTop, wTop + Math.min(hA, hB) + 0.01, 0.003);
+        }
+        top = Math.max(top, wTop + 0.22);
+        // 兩端的樓梯塔＋紅磚城垛
+        for (const [i0, i1] of [[0, 3], [1, 2]]) {
+          const tx = (w.q[i0][0] * 0.75 + w.q[i1][0] * 0.25), tz = (w.q[i0][1] * 0.75 + w.q[i1][1] * 0.25);
+          const ax0 = w.q[1][0] - w.q[0][0], az0 = w.q[1][1] - w.q[0][1], al = Math.hypot(ax0, az0);
+          const tu: P2 = [ax0 / al, az0 / al], tn: P2 = [-tu[1], tu[0]];
+          const sx = i0 === 0 ? 0.2 : -0.2;
+          const cx = tx + tu[0] * sx, cz = tz + tu[1] * sx;
+          block(A('wall:white'), rectAt(cx, cz, tu, tn, 0.2, 0.2), wTop, wTop + 0.42, 0.02);
+          block(A('wall:coral'), rectAt(cx, cz, tu, tn, 0.22, 0.22), wTop + 0.42, wTop + 0.47, 0.01);
+          for (const [mx, mz] of [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, -1], [0, 1], [-1, 0], [1, 0]]) {
+            block(A('wall:coral'), rectAt(cx + (tu[0] * mx + tn[0] * mz) * 0.16, cz + (tu[1] * mx + tn[1] * mz) * 0.16, tu, tn, 0.045, 0.045), wTop + 0.47, wTop + 0.55, 0.008);
+          }
+          top = Math.max(top, wTop + 0.55);
+        }
+      }
+      // 四樓前後兩道空橋（橫過中庭平台）：白色、中間一道玻璃帶
+      for (const bxm of [-265, -214.5]) {
+        const zN = 153.2 + (bxm + 271.4) * 0.1051, zS = 176.4 + (bxm + 275.6) * 0.0966; // 北翼、南翼朝中庭那條邊
+        const q = rectAt(bxm * M, ((zN + zS) / 2) * M, [1, 0], [0, 1], 0.2, ((zS - zN) / 2) * M + 0.02);
+        block(A('wall:white'), q, wallTop + 0.05, wallTop + FLOOR_H, 0.01);
+        block(A('glass'), rectAt(bxm * M, ((zN + zS) / 2) * M, [1, 0], [0, 1], 0.205, ((zS - zN) / 2) * M - 0.03), wallTop + 0.22, wallTop + FLOOR_H - 0.12, 0.003);
+      }
+      // 靠機車道（東）那一面的挑空構架（2026-12-09 使用者；Google 街景 2026/9、衛星圖）：
+      // 東牆外一座白色方柱＋橫樑的大方格，底下架空、從地面撐到比屋頂高一點，頂上一片灰色大雨庇往外伸
+      const fa: P2 = [-206.8 * M, 151.1 * M], fb: P2 = [-212.6 * M, 191.2 * M];
+      const fl = Math.hypot(fb[0] - fa[0], fb[1] - fa[1]);
+      const fu: P2 = [(fb[0] - fa[0]) / fl, (fb[1] - fa[1]) / fl], fn: P2 = [fu[1], -fu[0]]; // fn＝往東（牆外）
+      const fmx = (fa[0] + fb[0]) / 2, fmz = (fa[1] + fb[1]) / 2;
+      const HW = 1.0, D = 0.75, fTop = wTop + 0.05, white = A('wall:white');
+      const at2 = (s2: number, d2: number): P2 => [fmx + fu[0] * s2 + fn[0] * d2, fmz + fu[1] * s2 + fn[1] * d2];
+      // 前排一排 6 根圓柱（2011/3 街景：一樓架空、柱子後面是退縮的捲門牆），貼牆那排方柱
+      for (let i = 0; i < 6; i++) {
+        const [x, z] = at2(-HW + (2 * HW * i) / 5, D);
+        const gy = Math.min(baseY, groundY(g, x / M, z / M) ?? baseY) - 0.05;
+        tube(white, [x, gy, z], [x, fTop, z], 0.045, 0.045, 12);
+      }
+      for (const s2 of [-HW, -HW / 3, HW / 3, HW]) {
+        const [x, z] = at2(s2, 0.12);
+        block(white, rectAt(x, z, fu, fn, 0.05, 0.05), baseY - 0.05, fTop, 0.015);
+      }
+      { // 一樓退縮的捲門牆（灰白）
+        const [x, z] = at2(0, 0.06);
+        block(A('band:grey'), rectAt(x, z, fu, fn, HW, 0.05), baseY, baseY + FLOOR_H, 0.005);
+      }
+      for (const yb of [baseY + FLOOR_H, wallTop, wallTop + FLOOR_H, fTop - 0.06]) {
+        for (const d2 of [0.12, D]) { const [x, z] = at2(0, d2); block(white, rectAt(x, z, fu, fn, HW + 0.05, 0.045), yb - 0.06, yb, 0.01); }
+        for (let i = 0; i < 6; i++) { const [x, z] = at2(-HW + (2 * HW * i) / 5, (0.12 + D) / 2); block(white, rectAt(x, z, fu, fn, 0.035, (D - 0.12) / 2), yb - 0.06, yb, 0.01); }
+      }
+      // 三樓的平台（空拍：構架裡那一層是鋪紅磚的露台，前緣藍色欄杆）
+      {
+        const y3 = wallTop; // 三樓頂＝中庭大平台那一層
+        const [x, z] = at2(0, D / 2 + 0.04);
+        block(A('wall:white'), rectAt(x, z, fu, fn, HW + 0.05, D / 2 + 0.06), y3 - 0.07, y3, 0.01);
+        capPoly(A('brick:paving'), rectAt(x, z, fu, fn, HW, D / 2), y3 + 0.004);
+        const [rx, rz] = at2(0, D + 0.02);
+        block(A('steel:blue'), rectAt(rx, rz, fu, fn, HW, 0.012), y3, y3 + 0.11, 0.004);
+      }
+      // 頂上一道往外彎的弧形大雨庇（像半根管子剖開；空拍、街景）：從牆頂水平往外，到前緣往下彎
+      {
+        const shell = A('band:grey'), R = 0.55, N = 8, L0 = -HW - 0.25, L1 = HW + 0.25;
+        // 弧心在牆頂上方 R 處：θ＝0 在牆邊底部，往外一路翹起來（凹面朝上，像剖半的管子）
+        const P = (sv: number, th: number, off: number): V3 => {
+          const [x, z] = at2(sv, 0.05 + (R + off) * Math.sin(th));
+          return [x, fTop + 0.05 + R - (R + off) * Math.cos(th), z];
+        };
+        for (let i = 0; i < N; i++) {
+          const t0 = Math.PI * (0.05 + (0.5 * i) / N), t1 = Math.PI * (0.05 + (0.5 * (i + 1)) / N), tm = (t0 + t1) / 2;
+          const nOut: V3 = [fn[0] * Math.sin(tm), -Math.cos(tm), fn[1] * Math.sin(tm)]; // 凸面（朝下、朝外）
+          quad(shell, [P(L0, t0, 0), P(L1, t0, 0), P(L1, t1, 0), P(L0, t1, 0)], nOut);
+          quad(shell, [P(L0, t0, -0.03), P(L1, t0, -0.03), P(L1, t1, -0.03), P(L0, t1, -0.03)], [-nOut[0], -nOut[1], -nOut[2]]);
+        }
+        // 兩端封口的弧形肋（街景看得到一道道肋）
+        for (const sv of [L0, -HW / 3, HW / 3, L1]) for (let i = 0; i < N; i += 2) {
+          const t0 = Math.PI * (0.05 + (0.5 * i) / N), t1 = Math.PI * (0.05 + (0.5 * (i + 2)) / N);
+          const p0 = P(sv, t0, 0), p1 = P(sv, t1, 0);
+          tube(shell, p0, p1, 0.02, 0.02, 5);
+        }
+        top = Math.max(top, fTop + 0.05 + R);
       }
     }
 
