@@ -17,7 +17,7 @@ import { passed } from './campusLights';
 import { dampHour, skyAt } from './sky';
 import { skyNow } from './skyNow';
 
-const PLAY_SPEED = 0.1; // 自動播放：每秒 0.1 小時（一天約 4 分鐘，光影慢慢移動看得清楚）
+const PLAY_SPEED = 1 / 30; // 2026-12-09 使用者：現實 30 秒＝遊戲 1 小時（一天 12 分鐘）
 const smoothstep = (a: number, b: number, x: number) => {
   const t = THREE.MathUtils.clamp((x - a) / (b - a), 0, 1);
   return t * t * (3 - 2 * t);

@@ -39,9 +39,9 @@ export interface UiState {
 
 // React 外的小型 store：UI 用 useStore 訂閱；3D 每一幀直接讀 store.get()，不觸發 React 重繪。
 let state: UiState = {
-  // 2026-12-08 使用者：一進來是早上 10 點，時間自動往前走，看得到一整天的光影變化（系統「減少動態效果」時不自動播放）
+  // 一進來是早上 10 點（2026-12-08）；2026-12-09 使用者改成預設暫停
   hour: 10,
-  playing: !reducedMotion(),
+  playing: false, // 2026-12-09 使用者：預設暫停，按播放才走
   labels: true,
   hiddenLabels: [],
   // 系統設定「減少動態效果」時，飄落櫻花預設關閉（面板裡照樣可以打開）
