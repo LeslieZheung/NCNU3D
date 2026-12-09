@@ -234,3 +234,105 @@ export function MotoGuardHouse() {
     </group>
   );
 }
+
+/**
+ * 桃米警衛室前的黃色水馬（2026-12-09 使用者：「桃米坑機車道的閘門」；Google 街景 2025/3）：
+ * 警衛室往上坡一點，西側（左）路緣一長排黃色塑膠水馬（橫擋路面那排不做：使用者「就做馬路」，騎士照常通過）。
+ * 告示牌上的字不做（使用者：這種細節不需要）。
+ * 位置照模型的機車道那一段（213,439）→（239.7,370.6）：s＝沿路往上坡公尺、v＝往東公尺。
+ */
+export function MotoBarrier() {
+  const built = useMemo(() => {
+    const g = getGrid();
+    const A: [number, number] = [213, 439];
+    const d: [number, number] = [0.364, -0.932], e: [number, number] = [0.932, 0.364];
+    const at = (s: number, v: number): [number, number] => [A[0] + d[0] * s + e[0] * v, A[1] + d[1] * s + e[1] * v];
+    const yaw = Math.atan2(d[0], d[1]);
+    const yellow: THREE.BufferGeometry[] = [], band: THREE.BufferGeometry[] = [];
+    /** 一節水馬：中心在 (s,v)，ang＝0 時長邊橫跨道路，π/2 時順著路 */
+    const unit = (s: number, v: number, along: boolean) => {
+      const [x, z] = at(s, v);
+      const y = groundY(g, x, z) ?? 0;
+      const ry = yaw + (along ? 0 : Math.PI / 2);
+      const L = 1.5, W = 0.5, H = 0.85;
+      yellow.push(new THREE.BoxGeometry(W * K, H * K, L * K).rotateY(ry).translate(x * M, y + (H / 2) * K, z * M));
+      band.push(new THREE.BoxGeometry((W + 0.04) * K, 0.12 * K, (L - 0.2) * K).rotateY(ry).translate(x * M, y + 0.55 * K, z * M));
+    };
+    const S = 53; // 橫擋那一排，在警衛室（s≈47）往上坡一點
+    for (let s = S - 1.3; s > S - 16; s -= 1.55) unit(s, -4.4, true); // 西側路緣下坡那段（雙排）
+    for (let s = S - 2; s > S - 12; s -= 1.55) unit(s, -3.8, true);
+    for (let s = S + 1.3; s < S + 18; s += 1.55) unit(s, -4.4, true); // 往上坡那段
+    const mat = (c: string) => new THREE.MeshStandardMaterial({ color: c, ...CLAY });
+    return {
+      meshes: [
+        { geo: mergeGeometries(yellow)!, mat: mat('#F2BE1D') },
+        { geo: mergeGeometries(band)!, mat: mat('#D99A10') },
+      ],
+    };
+  }, []);
+  return (
+    <group>
+      {built.meshes.map((p, i) => <mesh key={i} geometry={p.geo} material={p.mat} castShadow receiveShadow />)}
+    </group>
+  );
+}
+
+/**
+ * 桃米路上、全家金牛店往機車道口那段的指路牌（2026-12-09 使用者：暨大學生的迷因之一；Google 街景 2026/10）：
+ * 路北側一支灰色 L 形桿，橫臂伸到路上，掛兩塊牌：綠底「↑ 成功 Chenggong」、藍底「暨南大學 National Chi Nan University →」，
+ * 牌面朝往西開的來車。模型的桃米路（140,702.7）→（105.1,700.1），機車道口在西端；牌子立在路口前。
+ */
+export const TAOMI_SIGN = { x: 125, z: 696.4 };
+export function TaomiSign() {
+  const built = useMemo(() => {
+    const g = getGrid();
+    const y = groundY(g, TAOMI_SIGN.x, TAOMI_SIGN.z) ?? 0;
+    const n: [number, number] = [0.997, 0.074]; // 牌面朝東（來車方向）
+    const yaw = Math.atan2(n[0], n[1]); // 局部 +z＝牌面朝向、局部 -x＝往南（伸到路上）
+    const H = 5.2, ARM = 3.4, PW = 2.8, PH = 1.0;
+    const pole: THREE.BufferGeometry[] = [
+      new THREE.CylinderGeometry(0.11 * K, 0.13 * K, H * K, 10).translate(0, (H / 2) * K, 0),
+      new THREE.CylinderGeometry(0.07 * K, 0.07 * K, ARM * K, 8).rotateZ(Math.PI / 2).translate((-ARM / 2) * K, (H - 0.25) * K, -0.12 * K),
+      new THREE.CylinderGeometry(0.07 * K, 0.07 * K, ARM * K, 8).rotateZ(Math.PI / 2).translate((-ARM / 2) * K, (H - 1.4) * K, -0.12 * K),
+    ];
+    const cx = -ARM + PW / 2 + 0.15;
+    const back = [
+      new THREE.BoxGeometry(PW * K, PH * K, 0.06 * K).translate(cx * K, (H - 0.6) * K, -0.03 * K),
+      new THREE.BoxGeometry(PW * K, PH * K, 0.06 * K).translate(cx * K, (H - 1.65) * K, -0.03 * K),
+    ];
+    const face = (bg: string, big: string, small: string) => {
+      const c = document.createElement('canvas');
+      c.width = 560; c.height = 200;
+      const ctx = c.getContext('2d')!;
+      ctx.fillStyle = bg; ctx.fillRect(0, 0, 560, 200);
+      ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 8; ctx.strokeRect(10, 10, 540, 180);
+      ctx.fillStyle = '#FFFFFF'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.font = 'bold 84px sans-serif'; ctx.fillText(big, 280, 82, 520);
+      ctx.font = 'bold 34px sans-serif'; ctx.fillText(small, 280, 156, 520);
+      const t = new THREE.CanvasTexture(c);
+      t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+      return t;
+    };
+    return {
+      pos: [TAOMI_SIGN.x * M, y, TAOMI_SIGN.z * M] as [number, number, number], yaw,
+      pole: mergeGeometries(pole)!, back: mergeGeometries(back)!,
+      faces: [
+        { tex: face('#1F7A4D', '↑  成　功', 'Chenggong'), y: (H - 0.6) * K },
+        { tex: face('#1F4E9C', '暨南大學  →', 'National Chi Nan University'), y: (H - 1.65) * K },
+      ],
+      cx: cx * K, pw: PW * K, ph: PH * K,
+    };
+  }, []);
+  return (
+    <group position={built.pos} rotation={[0, built.yaw, 0]}>
+      <mesh geometry={built.pole} castShadow><meshStandardMaterial color="#A4AAB0" {...CLAY} metalness={0.3} roughness={0.5} /></mesh>
+      <mesh geometry={built.back} castShadow><meshStandardMaterial color="#9AA0A6" {...CLAY} /></mesh>
+      {built.faces.map((f, i) => (
+        <mesh key={i} position={[built.cx, f.y, 0.005]}>
+          <planeGeometry args={[built.pw, built.ph]} />
+          <meshStandardMaterial map={f.tex} {...CLAY} />
+        </mesh>
+      ))}
+    </group>
+  );
+}

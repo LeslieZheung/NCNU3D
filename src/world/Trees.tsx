@@ -63,8 +63,28 @@ function placeTrees(): Record<Species, Placement[]> {
     [[-242, -228], [-92, -228], [-92, -203], [-242, -203]],
     [[-266, -296], [-238, -296], [-238, -212], [-266, -212]],
   ];
-  const put = (sp0: Species, xm: number, zm: number, row = false) => {
-    const sp: Species = CHERRY_ZONES.some((z) => pointInPoly(xm, zm, z)) ? 'cherry' : sp0;
+  // 櫻花只出現在（2026-12-09 使用者）：管理學院（上面兩塊＋中庭）、櫻花林（櫻花步道大草皮）、往土地公廟的路上，
+  // 人文學院、行政大樓旁各幾株；其他地方原本是櫻花的一律換成一般闊葉樹
+  const nearBld = (name: string, pad: number) => {
+    const b = campus.buildings.find((bb) => bb.name === name);
+    if (!b) return () => false;
+    const xs = b.poly.map((q) => q[0]), zs = b.poly.map((q) => q[1]);
+    const x0 = Math.min(...xs) - pad, x1 = Math.max(...xs) + pad, z0 = Math.min(...zs) - pad, z1 = Math.max(...zs) + pad;
+    return (x: number, z: number) => x >= x0 && x <= x1 && z >= z0 && z <= z1;
+  };
+  const FEW: Array<{ hit: (x: number, z: number) => boolean; left: number }> = [
+    { hit: nearBld('人文學院', 22), left: 5 },
+    { hit: nearBld('行政大樓', 22), left: 5 },
+  ];
+  const cherryOk = (xm: number, zm: number, keep: boolean) => {
+    if (keep || CHERRY_ZONES.some((z) => pointInPoly(xm, zm, z))) return true;
+    const id = cellOf(g, xm, zm);
+    if (id >= 0 && g.area[id] === cherryLawn) return true;
+    return false;
+  };
+  const put = (sp0: Species, xm: number, zm: number, row = false, keep = false) => {
+    const sp1: Species = CHERRY_ZONES.some((z) => pointInPoly(xm, zm, z)) ? 'cherry' : sp0;
+    let sp: Species = sp1 === 'cherry' && !cherryOk(xm, zm, keep) ? 'broad' : sp1;
     if ((xm - sx) ** 2 + (zm - sz) ** 2 < 36 * 36) return;
     if (big && (xm - big.x) ** 2 + (zm - big.z) ** 2 < 22 * 22) return;
     // 圖資大樓、行政大樓正門前不種樹（照片上正門前是開闊的廣場、草坪，樹會擋住雨庇與門廊）
@@ -79,6 +99,9 @@ function placeTrees(): Record<Species, Placement[]> {
     const cv = g.cover[id];
     if (cv === C.Water || cv === C.Building || cv === C.Main || cv === C.Service || cv === C.Track || cv === C.Court || cv === C.Parking || cv === C.Plaza) return;
     if (g.sdf[id] < 8) return; // 島緣圓角上不種
+    // 人文學院、行政大樓旁：最先種到的幾棵闊葉樹改成櫻花（只有幾株）
+    const f = sp !== 'pine' ? FEW.find((q) => q.hit(xm, zm) && q.left > 0) : undefined;
+    if (f) { f.left--; sp = 'cherry'; row = true; } // 當成樹列：總數超過上限抽樹時不會被抽掉
     if (row && trackRows) rowCells.add(`${Math.round(xm / 5)},${Math.round(zm / 5)}`);
     cand.push({ sp, p: { x: xm * M, y: groundY(g, xm, zm) ?? g.h[id], z: zm * M, s: M * TREE_EXAG * sizeOf[sp] * (0.8 + rnd() * 0.45), r: rnd() * Math.PI * 2, tint: 0.9 + rnd() * 0.18, row } });
   };
@@ -153,7 +176,7 @@ function placeTrees(): Record<Species, Placement[]> {
   }
 
   // 管理學院中庭：步道兩旁的草地都是櫻花
-  for (const [x, z] of courtyardCherries()) put('cherry', x, z, true);
+  for (const [x, z] of courtyardCherries()) put('cherry', x, z, true, true);
   // 人文學院中庭：兩三棵大樹
   for (const [x, z] of HUM_TREES) put('broad', x, z, true);
 
@@ -166,7 +189,7 @@ function placeTrees(): Record<Species, Placement[]> {
       const off = row.off ?? 4, step = row.step ?? 10;
       for (let d = 0; d < L; d += step) {
         const t = d / L;
-        for (const side of [-off, off]) put(row.species === 'cherry' ? 'cherry' : row.species === 'cypress' ? 'pine' : 'broad', ax + (bx - ax) * t + nx * side, az + (bz - az) * t + nz * side, true);
+        for (const side of [-off, off]) put(row.species === 'cherry' ? 'cherry' : row.species === 'cypress' ? 'pine' : 'broad', ax + (bx - ax) * t + nx * side, az + (bz - az) * t + nz * side, true, row.name === '往福安宮的櫻花');
       }
     }
   }

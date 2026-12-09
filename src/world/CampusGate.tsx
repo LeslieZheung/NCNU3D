@@ -189,6 +189,7 @@ export const GATE_CLEAR: Array<[number, number, number]> = [
   [LOOP_TREE.x, LOOP_TREE.z, 14],
   [MOTO_STELE.x, MOTO_STELE.z, 15],
   [MOTO_GUARD.x, MOTO_GUARD.z, 10],
+  [230, 394, 13], [236, 378, 9], [125, 697, 7], // 桃米路指路牌（BusStop.tsx TaomiSign） // 警衛室前的黃色水馬（BusStop.tsx MotoBarrier）
   [641, 21, 17],
   ...GATE_MEDIAN_LAMPS.map(([x, z]) => [x, z, 4] as [number, number, number]),
 ];
