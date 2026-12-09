@@ -1386,20 +1386,25 @@ function buildBuildings(): BuildingBuild {
      * 兩面斜坡鋪滿一格一格的太陽能板。西翼南北向（屋脊南北）、南翼分東西兩段（屋脊東西）。r＝地圖公尺 [x0, z0, x1, z1]。
      */
     function guestRoof(y0: number): number {
+      // 大樓本身斜了約 6 度（南翼的牆 (450,138)→(486,142)）：屋頂在跟牆對齊的 (u, v) 座標裡畫，r＝[u0, v0, u1, v1]
+      const TH = Math.atan2(4, 36), cT = Math.cos(TH), sT = Math.sin(TH);
       const wings: Array<{ r: [number, number, number, number]; ridgeX: boolean }> = [
-        { r: [433, 97, 452, 141], ridgeX: false },
-        { r: [438, 140, 486, 156.5], ridgeX: true },
-        { r: [486, 138, 519, 156], ridgeX: true },
+        { r: [443.2, 45.6, 462.5, 95], ridgeX: false },
+        { r: [452.2, 87.8, 498.7, 105], ridgeX: true },
+        { r: [498.7, 82.1, 532.7, 99], ridgeX: true },
       ];
       const pv = A('pv'), slate = A('roof:slate'), wallK = A('wall:greystone');
       let hi = y0;
       for (const { r, ridgeX } of wings) {
         const O = 0.06; // 屋簷伸出
-        const x0 = r[0] * M - O, z0 = r[1] * M - O, x1 = r[2] * M + O, z1 = r[3] * M + O;
+        const x0 = r[0] * M - O, z0 = r[1] * M - O, x1 = r[2] * M + O, z1 = r[3] * M + O; // (u, v)，場景單位
         // 局部：a＝沿屋脊、b＝橫跨（0～w）；P(a, b, h) 轉回場景座標
         const len = ridgeX ? x1 - x0 : z1 - z0, w = ridgeX ? z1 - z0 : x1 - x0;
         const rise = Math.min(0.42, w * 0.22);
-        const P = (a: number, bb: number, h: number): V3 => (ridgeX ? [x0 + a, h, z0 + bb] : [x0 + bb, h, z0 + a]);
+        const P = (a: number, bb: number, h: number): V3 => {
+          const u = ridgeX ? x0 + a : x0 + bb, v = ridgeX ? z0 + bb : z0 + a;
+          return [u * cT - v * sT, h, u * sT + v * cT];
+        };
         const yE = y0 + 0.02, yR = yE + rise;
         // 兩片斜屋面（灰）、兩端山牆（三角形，牆色）
         plate(slate, [P(0, 0, yE), P(len, 0, yE), P(len, w / 2, yR), P(0, w / 2, yR)], 0.04);
