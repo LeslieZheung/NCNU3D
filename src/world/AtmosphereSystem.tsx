@@ -84,6 +84,7 @@ export function stepAtmosphere(dt: number, fog: THREE.FogExp2 | null) {
   const darkTarget = s.nightMode === 'dark' ? 1 : 0;
   darkMode = darkMode < 0 ? darkTarget : THREE.MathUtils.damp(darkMode, darkTarget, 3, dt);
   const dk = darkMode * sky.night;
+  sky.lightsOn = 1 - dk;
   if (dk > 0.001) {
     sky.window *= 1 - dk;
     sky.lamp *= 1 - dk;

@@ -13,6 +13,7 @@ import { mulberry32 } from '../lib/rng';
 import { live, store, useStore } from '../state/store';
 import { QUALITY_SHADOW } from './Performance';
 import { createFog, stepAtmosphere } from './AtmosphereSystem';
+import { passed } from './campusLights';
 import { dampHour, skyAt } from './sky';
 import { skyNow } from './skyNow';
 
@@ -51,8 +52,12 @@ export function TimeDriver() {
     } else {
       playHour.current = s.hour;
     }
+    const prevHour = live.hour;
     live.hour = dampHour(live.hour, target, 3.2, dt);
-    skyAt(live.hour, skyNow);
+    // 每次時間往前經過中午 12:00：重新抽今天的晚霞（A 金黃暖陽／B 暮色藍紫）
+    if (passed(prevHour, live.hour, 12)) store.set({ sunsetMood: Math.random() < 0.5 ? 'golden' : 'twilight' });
+    live.moodMix = THREE.MathUtils.damp(live.moodMix, store.get().sunsetMood === 'twilight' ? 1 : 0, 2.5, dt);
+    skyAt(live.hour, skyNow, live.moodMix);
     stepAtmosphere(dt, scene.fog as THREE.FogExp2 | null); // 天氣、季節疊加到天色＋霧
     gl.toneMappingExposure = skyNow.exposure;
     // 陰影：時間變了才重畫；自動播放時時間每幀都在變，最多每 0.25 秒重畫一次（每幀重算幾千棵樹的陰影會掉到 45 FPS 以下）
@@ -161,7 +166,8 @@ export function Stars() {
 export function SunLight() {
   const ref = useRef<THREE.DirectionalLight>(null);
   const target = useMemo(() => new THREE.Object3D(), []);
-  const moonColor = useMemo(() => new THREE.Color('#4A6FA5'), []);
+  // 月光：清冷銀藍 #7A9CC6（2026-12-09）；月亮也是東升西落，維持夜裡柔和的立體陰影
+  const moonColor = useMemo(() => new THREE.Color('#7A9CC6'), []);
   useEffect(() => {
     if (ref.current) ref.current.target = target;
   }, [target]);
@@ -189,7 +195,7 @@ export function SunLight() {
     } else {
       l.position.copy(skyNow.moonDir).multiplyScalar(260);
       l.color.copy(moonColor);
-      l.intensity = 0.3 * smoothstep(-0.04, -0.2, y);
+      l.intensity = 0.34 * smoothstep(-0.04, -0.2, y) * smoothstep(0.0, 0.18, skyNow.moonDir.y);
     }
   });
   return (

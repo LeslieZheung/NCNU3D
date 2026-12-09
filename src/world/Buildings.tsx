@@ -8,6 +8,9 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CLAY, LITE } from '../lib/config';
 import { DOOR_H, DOOR_W, getBuildings, MAT_COLOR, WIN_H, WIN_W, type Inst } from './buildingGeometry';
+import { campus } from '../data/types';
+import { live } from '../state/store';
+import { campusLightsAt, dormFewCount, type CampusLights } from './campusLights';
 import { stepJelly, withJelly } from './jelly';
 import { skyNow } from './skyNow';
 
@@ -91,19 +94,56 @@ function tileGeometry() {
   return g;
 }
 
-/** 窗戶材質：白天淡藍玻璃；黃昏、夜晚暖黃自發光（每扇窗 aLit 決定幾點熄燈） */
-function makeWindowMaterial(litCut: { value: number }) {
-  const m = new THREE.MeshStandardMaterial({ color: '#9CC6E8', roughness: 0.3, metalness: 0.05, emissive: new THREE.Color('#ffb54f'), emissiveIntensity: 0 });
+/** 窗戶分組（2026-12-09 使用者：照暨大真實作息亮燈，見 campusLights.ts） */
+const WIN_GROUP: Record<string, number> = {
+  圖書資訊大樓: 1,
+  學生活動中心: 2, 體育健康中心: 2,
+  男生宿舍: 3, 女生宿舍: 3, 男研究生宿舍: 3, 女研究生宿舍: 3,
+};
+/** 每扇窗的燈色（instanceColor）：圖書館書香黃、活動中心暖白、宿舍讀書暖黃／螢幕冷白混著、其他暖橘 */
+const WIN_COLOR = {
+  lib: new THREE.Color('#FFE082'), sac: new THREE.Color('#FFF1D8'),
+  dormWarm: new THREE.Color('#FFD54F'), dormCool: new THREE.Color('#E1F5FE'), other: new THREE.Color('#ffb54f'),
+};
+
+/** 窗戶材質：白天淡藍玻璃；夜裡照作息自發光。所有窗戶（含宿舍數百扇）是同一個 InstancedMesh、同一個材質：
+ *  每扇窗的燈色放 instanceColor（不染玻璃本身的顏色，只當自發光顏色），亮不亮在著色器裡照分組與時間算，不用每幀改 CPU 資料。
+ *  aGrp：0 不亮、1 圖書館、2 活動中心／體育館、3 宿舍、4 其他夜裡亮燈的大樓（照舊跟著天色）；aLit＝每扇窗固定的亂數；aF0＝1 樓 */
+function makeWindowMaterial(u: Record<string, { value: number }>) {
+  const m = new THREE.MeshStandardMaterial({ color: '#9CC6E8', roughness: 0.3, metalness: 0.05, emissive: new THREE.Color('#ffffff'), emissiveIntensity: 1 });
   m.onBeforeCompile = (s) => {
-    s.uniforms.uLitCut = litCut;
+    Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aLit;\nvarying float vLit;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLit = aLit;');
+      .replace('#include <common>', '#include <common>\nattribute float aLit;\nattribute float aGrp;\nattribute float aF0;\nvarying float vLit;\nvarying float vGrp;\nvarying float vF0;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLit = aLit; vGrp = aGrp; vF0 = aF0;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vLit;\nuniform float uLitCut;')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= step(uLitCut, vLit) * (0.65 + 0.35 * vLit);\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.2, 0.3), step(uLitCut, 1.0) * (1.0 - step(uLitCut, vLit)) * 0.85);');
+      .replace('#include <common>', `#include <common>
+varying float vLit; varying float vGrp; varying float vF0;
+uniform float uHour, uLibMain, uLibCut, uLibSafe, uSac, uDormP, uDormJ, uLitCut, uGenI, uNight, uMaster;
+float winLit() {
+  if (vGrp < 0.5) return 0.0;
+  if (vGrp < 1.5) return max(uLibMain * step(vLit, uLibCut), vF0 * uLibSafe) * 1.2;
+  if (vGrp < 2.5) return uSac;
+  if (vGrp < 3.5) {
+    // 宿舍：每 15 分鐘（虛擬時間）一格，格子換了就有一部分窗戶隨機切換開關
+    float slot = floor(uHour * 4.0);
+    float r = fract(sin(dot(vec2(vLit * 517.3, slot), vec2(12.9898, 78.233))) * 43758.5453);
+    float v = vLit * (1.0 - uDormJ) + uDormJ * r;
+    return step(v, uDormP) * 0.95;
+  }
+  return step(uLitCut, vLit) * (0.65 + 0.35 * vLit) * uGenI;
+}`)
+      .replace('#include <color_fragment>', '')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+float wl = winLit() * uMaster;
+#ifdef USE_INSTANCING_COLOR
+totalEmissiveRadiance = vColor.rgb * wl;
+#else
+totalEmissiveRadiance = vec3(1.0, 0.71, 0.31) * wl;
+#endif
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.2, 0.3), uNight * (1.0 - step(0.005, wl)) * 0.85);`);
   };
-  m.customProgramCacheKey = () => 'ncnu-window';
+  m.customProgramCacheKey = () => 'ncnu-window-schedule';
   return m;
 }
 
@@ -132,8 +172,9 @@ function useInstances(ref: React.RefObject<THREE.InstancedMesh | null>, inst: In
 
 export function Buildings() {
   const built = useMemo(() => getBuildings(), []);
-  const litCut = useMemo(() => ({ value: 1.1 }), []);
-  const winMat = useMemo(() => withJelly(makeWindowMaterial(litCut), 'win'), [litCut]);
+  const wu = useMemo(() => Object.fromEntries(['uHour', 'uLibMain', 'uLibCut', 'uLibSafe', 'uSac', 'uDormP', 'uDormJ', 'uLitCut', 'uGenI', 'uNight', 'uMaster'].map((k) => [k, { value: 0 }])) as Record<string, { value: number }>, []);
+  const winMat = useMemo(() => withJelly(makeWindowMaterial(wu), 'win'), [wu]);
+  const cl = useMemo(() => ({}) as CampusLights, []);
   const mats = useMemo(() => {
     const out = new Map<string, THREE.Material>();
     for (const k of built.geoms.keys()) out.set(k, withJelly(new THREE.MeshStandardMaterial({ color: MAT_COLOR[k], ...CLAY }), 'b'));
@@ -146,6 +187,8 @@ export function Buildings() {
   const geos = useMemo(() => {
     const win = glassGeometry();
     win.setAttribute('aLit', new THREE.InstancedBufferAttribute(new Float32Array(built.windows.count), 1));
+    win.setAttribute('aGrp', new THREE.InstancedBufferAttribute(new Float32Array(built.windows.count), 1));
+    win.setAttribute('aF0', new THREE.InstancedBufferAttribute(new Float32Array(built.windows.count), 1));
     return { frame: windowFrameGeometry(), win, doorF: doorFrameGeometry(), doorP: doorPanelGeometry(), balc: balconyGeometry(), tile: tileGeometry() };
   }, [built]);
 
@@ -156,10 +199,36 @@ export function Buildings() {
   const balcRef = useRef<THREE.InstancedMesh>(null);
   const tileRef = useRef<THREE.InstancedMesh>(null);
 
-  const setLit = useMemo(() => (i: number, o: number, mesh: THREE.InstancedMesh) => {
-    (mesh.geometry.getAttribute('aLit') as THREE.InstancedBufferAttribute).setX(i, built.windows.data[o + 4]);
-    if (i === built.windows.count - 1) mesh.geometry.getAttribute('aLit').needsUpdate = true;
+  // 每扇窗：分組、亂數、是不是 1 樓、燈色；宿舍窗戶依亂數排名（凌晨只剩前幾扇亮）
+  const winInfo = useMemo(() => {
+    const d = built.windows.data, n = built.windows.count;
+    const grp = new Float32Array(n), lit = new Float32Array(n), f0 = new Float32Array(n);
+    const minY = new Map<number, number>();
+    for (let i = 0; i < n; i++) { const b = d[i * 6 + 5], y = d[i * 6 + 1]; minY.set(b, Math.min(minY.get(b) ?? Infinity, y)); }
+    let dorm = 0;
+    for (let i = 0; i < n; i++) {
+      const o = i * 6, l = d[o + 4], b = d[o + 5];
+      const g = WIN_GROUP[campus.buildings[b]?.name ?? ''] ?? (l >= 0 ? 4 : 0);
+      grp[i] = g;
+      lit[i] = Math.max(0, l);
+      f0[i] = d[o + 1] - (minY.get(b) ?? 0) < 0.3 ? 1 : 0;
+      if (g === 3) dorm++;
+    }
+    // 宿舍的亂數重新排成 0..1 均勻分布（照比例亮燈才準）
+    const di = [...grp.keys()].filter((i) => grp[i] === 3).sort((x, y) => lit[x] - lit[y]);
+    di.forEach((i, r) => { lit[i] = (r + 0.5) / Math.max(1, di.length); });
+    return { grp, lit, f0, dorm };
   }, [built]);
+  const setLit = useMemo(() => (i: number, _o: number, mesh: THREE.InstancedMesh) => {
+    const geo = mesh.geometry;
+    (geo.getAttribute('aLit') as THREE.InstancedBufferAttribute).setX(i, winInfo.lit[i]);
+    (geo.getAttribute('aGrp') as THREE.InstancedBufferAttribute).setX(i, winInfo.grp[i]);
+    (geo.getAttribute('aF0') as THREE.InstancedBufferAttribute).setX(i, winInfo.f0[i]);
+    const g = winInfo.grp[i];
+    const c = g === 1 ? WIN_COLOR.lib : g === 2 ? WIN_COLOR.sac : g === 3 ? (((i * 2654435761) >>> 0) % 10 < 6 ? WIN_COLOR.dormWarm : WIN_COLOR.dormCool) : WIN_COLOR.other;
+    mesh.setColorAt(i, c);
+    if (i === built.windows.count - 1) for (const k of ['aLit', 'aGrp', 'aF0']) geo.getAttribute(k).needsUpdate = true;
+  }, [built, winInfo]);
   useInstances(frameRef, built.windows, 6, 5);
   useInstances(glassRef, built.windows, 6, 5, setLit);
   useInstances(doorFRef, built.doors, 5, 4);
@@ -194,8 +263,19 @@ export function Buildings() {
   // 黃昏、夜晚：窗戶亮起；Q 彈動畫
   useFrame(({ clock }) => {
     const w = skyNow.window;
-    winMat.emissiveIntensity = w > 0.01 ? 0.6 + 1.8 * w : 0;
-    litCut.value = 1 - 0.92 * w;
+    campusLightsAt(live.hour, cl);
+    wu.uHour.value = live.hour;
+    wu.uLibMain.value = cl.libMain;
+    wu.uLibCut.value = cl.libCut;
+    wu.uLibSafe.value = cl.libSafe;
+    wu.uSac.value = cl.sac;
+    // 凌晨：宿舍只剩幾扇（照排名前幾名）
+    wu.uDormP.value = cl.dormFew ? dormFewCount(live.hour) / Math.max(1, winInfo.dorm) : cl.dormP;
+    wu.uDormJ.value = cl.dormJ;
+    wu.uLitCut.value = 1 - 0.92 * w;
+    wu.uGenI.value = w > 0.01 ? 0.6 + 1.8 * w : 0;
+    wu.uNight.value = skyNow.night;
+    wu.uMaster.value = skyNow.lightsOn;
     stepJelly(clock.elapsedTime);
   });
 

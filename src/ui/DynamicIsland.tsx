@@ -1,7 +1,8 @@
 // 畫面上方的 Apple 風格「動態島」（與 3D 畫布分離，是一般 DOM，疊在畫布上）。
-// 收合：校區時間（含時段名稱，如 17:45 魔幻時刻）、微縮天氣圖示、校徽＋「國立暨南國際大學」；有動物出沒時輪流顯示「🐾 發現 ○○ 出沒」。
+// 收合：校區時間（含時段名稱，如 17:45 夕陽晚霞）、微縮天氣圖示、校徽＋「國立暨南國際大學」；有動物出沒時輪流顯示「🐾 發現 ○○ 出沒」。
 // 點一下展開成控制面板：
-//  - 時段快速切換：晨曦／晴空／魔幻黃昏／星空夜晚（另有時間滑桿、自動播放）
+//  - 時段快速切換：晨曦／晴空／夕陽晚霞／星空夜晚（另有時間滑桿、自動播放）；晚霞 A 金黃暖陽／B 暮色藍紫（每天中午重抽，也可以手動切換）
+//  - 校園作息廣播：時間經過 21:30、22:00 時，動態島跳出 3 秒提示（campusLights.ts 的 CAMPUS_NOTICES）
 //  - 地標導覽：圖書館／研究生宿舍／櫻花區（＋全島），鏡頭平滑飛過去
 //  - 飄落櫻花開關（Points 粒子）、天氣、季節
 //  - 地名標籤：全部開關，也可以依分類（大樓、宿舍、體育場館…）逐一開關（2026-12-08 使用者要求）
@@ -14,6 +15,8 @@ import { animalsAt, FAUNA, FAUNA_ORDER } from '../data/fauna';
 import { live, store, useStore, type AnimalKey, type FlyKey, type NightMode, type Season, type Weather } from '../state/store';
 import { LITE } from '../lib/config';
 import { LABEL_GROUPS, labelEntries, labelGroupOf } from '../world/labelList';
+import { CAMPUS_NOTICES, passed } from '../world/campusLights';
+import { dayGradientCss, type SunsetMood } from '../world/sky';
 import { EcoCard } from './EcoCard';
 
 const EMBLEM = `${import.meta.env.BASE_URL}brand/ncnu-emblem.png`;
@@ -22,7 +25,7 @@ const SPRING = { type: 'spring', stiffness: 380, damping: 32, mass: 0.9 } as con
 const PRESETS: Array<{ label: string; hour: number; icon: string }> = [
   { label: '晨曦', hour: 6.2, icon: '🌅' },
   { label: '晴空', hour: 11, icon: '☀️' },
-  { label: '魔幻黃昏', hour: 17.75, icon: '🌇' },
+  { label: '夕陽晚霞', hour: 17.75, icon: '🌇' },
   { label: '星空夜晚', hour: 21.5, icon: '🌌' },
 ];
 const LANDMARKS: Array<{ key: FlyKey; label: string; icon: string }> = [
@@ -49,12 +52,16 @@ const NIGHT_MODES: Array<{ key: NightMode; label: string; icon: string }> = [
   { key: 'lamps', label: '路燈夜景', icon: '🏮' },
   { key: 'dark', label: '全黑星空', icon: '🌌' },
 ];
+const MOODS: Array<{ key: SunsetMood; label: string; icon: string }> = [
+  { key: 'golden', label: 'A 金黃暖陽', icon: '🌅' },
+  { key: 'twilight', label: 'B 暮色藍紫', icon: '🌆' },
+];
 const ANIMAL_ICON: Record<AnimalKey, string> = { magpie: '🐦', eagle: '🦅', muntjac: '🦌', hare: '🐇', pangolin: '🦔' };
 
 function phaseOf(h: number) {
   if (h >= 5.5 && h < 7) return '晨曦';
   if (h >= 7 && h < 16.5) return '晴空';
-  if (h >= 16.5 && h < 19) return '魔幻時刻';
+  if (h >= 16.5 && h < 19) return '夕陽晚霞';
   return '星空夜晚';
 }
 function weatherIcon(w: Weather, h: number) {
@@ -177,6 +184,7 @@ export function DynamicIsland() {
   const weather = useStore((s) => s.weather);
   const season = useStore((s) => s.season);
   const nightMode = useStore((s) => s.nightMode);
+  const sunsetMood = useStore((s) => s.sunsetMood);
   const follow = useStore((s) => s.follow);
   const target = useStore((s) => s.hour);
   const { h: hour, fps } = useLiveHour();
@@ -187,6 +195,19 @@ export function DynamicIsland() {
   // 不在場的動物：點了只看介紹（不跟隨）
   const [info, setInfo] = useState<AnimalKey | null>(null);
   const pillRef = useRef<HTMLDivElement>(null);
+  // 校園作息廣播：時間往前經過 21:30、22:00 時跳出 3 秒（自動播放、拖滑桿經過都算；一次跳超過 3 小時不算）
+  const [notice, setNotice] = useState<string | null>(null);
+  const prevHour = useRef(hour);
+  useEffect(() => {
+    const prev = prevHour.current;
+    prevHour.current = hour;
+    const hit = CAMPUS_NOTICES.filter((n) => passed(prev, hour, n.at)).pop();
+    if (!hit) return;
+    setNotice(hit.text);
+    const id = window.setTimeout(() => setNotice((t) => (t === hit.text ? null : t)), 3000);
+    return () => window.clearTimeout(id);
+  }, [hour]);
+  const sliderBg = useMemo(dayGradientCss, []);
   const closeRef = useRef<HTMLButtonElement>(null);
 
   // 收合時的生態雷達：有動物出沒時每 4 秒換一隻顯示。
@@ -211,6 +232,8 @@ export function DynamicIsland() {
     const f = q.get('follow') as AnimalKey | null;
     if (f && f in FAUNA) store.set({ follow: f });
     if (q.get('night') === 'dark') store.set({ nightMode: 'dark' });
+    const mood = q.get('mood');
+    if (mood === 'golden' || mood === 'twilight') { store.set({ sunsetMood: mood }); live.moodMix = mood === 'twilight' ? 1 : 0; }
   }, []);
 
   useEffect(() => {
@@ -279,6 +302,15 @@ export function DynamicIsland() {
             <button ref={closeRef} type="button" onClick={toggle} aria-label="收合" className="ml-1 flex h-7 w-7 items-center justify-center rounded-full bg-white/10 text-sm hover:bg-white/20">✕</button>
           )}
         </div>
+
+        {/* 校園作息廣播（3 秒） */}
+        <AnimatePresence initial={false}>
+          {notice && (
+            <motion.div key={notice} initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} transition={SPRING} className="overflow-hidden" role="status" aria-live="polite">
+              <div className="px-4 pb-2.5 text-center text-[0.75rem] leading-snug text-amber-200">{notice}</div>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {/* 跟隨動物時（面板收起、不擋住畫面中央的動物）：動態島裡顯示這隻動物的簡短生態介紹 */}
         <AnimatePresence initial={false}>
@@ -365,10 +397,15 @@ export function DynamicIsland() {
                     aria-label="時間"
                     aria-valuetext={`${hhmm(target)} ${phaseOf(target)}`}
                     className="time-range flex-1"
-                    style={{ background: 'linear-gradient(90deg,#0b1a3a,#f7b267 25%,#8ec5ff 45%,#ffd166 62%,#ff7b54 72%,#1b2a5a 82%,#0b1a3a)' }}
+                    style={{ background: sliderBg }}
                   />
                   <Chip on={playing} onClick={() => store.set((s) => ({ playing: !s.playing }))} title="時間自動流動">{playing ? '⏸ 暫停' : '▶ 播放'}</Chip>
                 </div>
+
+                <Section title="傍晚晚霞（每天中午 12:00 重新隨機）">
+                  {MOODS.map((m) => <Chip key={m.key} on={sunsetMood === m.key} onClick={() => store.set({ sunsetMood: m.key })}>{m.icon} {m.label}</Chip>)}
+                  <Chip onClick={() => store.set({ sunsetMood: Math.random() < 0.5 ? 'golden' : 'twilight' })} title="隨機抽一種">🎲 隨機</Chip>
+                </Section>
 
                 <Section title="夜晚模式（天黑後生效）">
                   {NIGHT_MODES.map((m) => <Chip key={m.key} on={nightMode === m.key} onClick={() => store.set({ nightMode: m.key })}>{m.icon} {m.label}</Chip>)}

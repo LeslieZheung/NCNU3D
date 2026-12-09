@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import * as THREE from 'three';
 import { LITE } from '../lib/config';
 import { reducedMotion } from '../lib/motion';
+import type { SunsetMood } from '../world/sky';
 
 export type FlyKey = 'overview' | 'library' | 'gradDorm' | 'cherry' | 'admin' | 'sheep' | 'motoGate' | 'busStop' | 'sunPond';
 export type AnimalKey = 'magpie' | 'eagle' | 'muntjac' | 'hare' | 'pangolin';
@@ -30,6 +31,8 @@ export interface UiState {
   weather: Weather;
   season: Season;
   nightMode: NightMode;
+  /** 傍晚晚霞（A 金黃暖陽／B 暮色藍紫）：進網頁、每次經過中午 12:00 隨機抽一種；動態島也可以切換 */
+  sunsetMood: SunsetMood;
   /** 畫質等級：0 最好（DPR 2、陰影 2048）→ 3 最省；由 FPS 自動調整，維持 45–60 */
   quality: number;
 }
@@ -50,6 +53,7 @@ let state: UiState = {
   weather: 'clear',
   season: 'spring',
   nightMode: 'lamps',
+  sunsetMood: Math.random() < 0.5 ? 'golden' : 'twilight',
   // 手機（觸控、窄螢幕）一開始就用第 2 級（解析度倍率 1.15、陰影 1024），不用等 PerformanceMonitor 量好幾秒才降
   quality: LITE ? 2 : 0,
 };
@@ -95,4 +99,6 @@ export const live = {
   pangolinCrossing: false,
   /** 最近 0.5 秒的平均 FPS（動態島顯示） */
   fps: 60,
+  /** 晚霞混合：0＝A 金黃暖陽、1＝B 暮色藍紫（換晚霞時慢慢混過去） */
+  moodMix: state.sunsetMood === 'twilight' ? 1 : 0,
 };

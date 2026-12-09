@@ -21,6 +21,7 @@ import { Fireflies, Petals } from './Particles';
 import { AdaptiveQuality, FpsProbe, FrameLimiter } from './Performance';
 import { OVERVIEW_CAM } from './spots';
 import { StreetLamps } from './StreetLamps';
+import { Floodlights } from './Floodlights';
 import { Vehicles } from './Vehicles';
 import { HiddenSpots } from './HiddenSpots';
 import { CampusInn } from './CampusInn';
@@ -84,6 +85,7 @@ export function Scene() {
         <SeismicLab />
         <Trees />
         <StreetLamps />
+        <Floodlights />
         <NcnuLetters />
         <Fireflies />
         <Fauna />

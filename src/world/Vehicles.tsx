@@ -73,6 +73,9 @@ function placeOn(obj: THREE.Object3D, r: Route, s: number, lift = 0) {
 }
 
 // ======================= 接駁公車 =======================
+// 營業時間 07:00～21:00（2026-12-09 使用者：校內公車營業時間為早七到晚九）：收班後開到圖書館站停著、熄燈，07:00 再發車
+const BUS_OPEN = 7, BUS_CLOSE = 21;
+export const busInService = (h: number) => h >= BUS_OPEN && h < BUS_CLOSE;
 const HONK_NOW = -999;
 const BUS = { w: 0.34, l: 1.4, h: 0.42, cruise: 1.1, accel: 0.7, brake: 2.2 };
 
@@ -129,15 +132,17 @@ export function ShuttleBus() {
     const toCross = (((cross.s - front) % L) + L) % L;
     live.busAhead = toCross;
     let target = BUS.cruise;
-    // 圖書館站：停 3 秒
+    const open = busInService(live.hour);
+    // 圖書館站：停 3 秒；收班後開到圖書館站停著，等 07:00
     const toStop = (((libStop - front) % L) + L) % L;
     if (toStop > 3) s.served = false;
+    if (!open) s.served = false; // 收班：一律開到站、停著不走
     if (!s.served) {
       target = Math.min(target, Math.sqrt(Math.max(0, 2 * 0.9 * (toStop - 0.02))));
       if (toStop < 0.05 && s.v < 0.08) {
         s.dwell += dt;
         target = 0;
-        if (s.dwell > 3) { s.served = true; s.dwell = 0; }
+        if (s.dwell > 3 && open) { s.served = true; s.dwell = 0; }
       }
     }
     // 穿山甲在過馬路：停在斑馬線前 1 個單位
@@ -154,11 +159,13 @@ export function ShuttleBus() {
       b.position.y = Math.sin(t * 9) * 0.006 * Math.min(1, s.v) + Math.max(0, jig) * 0.05;
       b.scale.set(1 - jig * 0.06, 1 + jig * 0.12, 1 - jig * 0.04);
     }
-    const n = skyNow.night;
+    // 收班停在站上：大燈、車內燈、光束都關（站牌留一點微光）
+    const parked = !open && s.v < 0.05;
+    const n = skyNow.night * (parked ? 0 : 1);
     mats.head.emissiveIntensity = 0.25 + 3 * n;
     mats.tail.emissiveIntensity = 0.15 + 1.6 * n + (s.v < 0.3 ? 0.9 : 0); // 煞車燈
     mats.glass.emissiveIntensity = 0.55 * n;
-    mats.sign.emissiveIntensity = 0.2 + 0.9 * n;
+    mats.sign.emissiveIntensity = 0.2 + 0.9 * n + (parked ? 0.25 * skyNow.night : 0);
     mats.beam.opacity = 0.32 * n;
     mats.pool.opacity = 0.55 * n;
   });
