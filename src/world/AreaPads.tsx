@@ -177,6 +177,8 @@ function buildPads() {
     let acc = accs.get(k);
     if (!acc) { acc = new Acc(); accs.set(k, acc); }
     acc.b = -1;
+    // 圖書館兩側廣場（2026-12-09）：地形有坡，平板會半截埋進土裡、半截浮著 → 貼著地形鋪
+    if (a.name === '圖書館北側廣場' || a.name === '圖書館南側廣場') { drapePad(acc, poly, PARK_LIFT, lo); continue; }
     if (k === 'parking') {
       drapePad(acc, poly, PARK_LIFT, lo);
       if (Math.abs(signedArea(a.poly)) > 250) {

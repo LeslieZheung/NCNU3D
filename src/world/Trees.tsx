@@ -5,7 +5,7 @@
 //  - 換季：樹冠那幾段頂點登記到 season.ts（顏色 × 每個頂點的明暗），只改這份幾何的頂點顏色
 
 import { GATE_CLEAR } from './CampusGate';
-import { COFFEE_POLY, HIDDEN_FOREST, LIB_BACK_FOREST, LIB_FRONT, SAC_WOODS, SOUTH_FOREST, NO_TREE_POLYS, SHED_POLYS, stadium, TRACK } from './spotsHidden';
+import { COFFEE_POLY, HIDDEN_FOREST, LIB_BACK_FOREST, LIB_FRONT, LIB_SIDE_PLAZAS, SAC_WOODS, SOUTH_FOREST, NO_TREE_POLYS, SHED_POLYS, stadium, TRACK } from './spotsHidden';
 import { CAR_ROAD_OUT } from './spotsGate21';
 import { pointInPoly } from '../lib/geo';
 import { useThree } from '@react-three/fiber';
@@ -93,6 +93,7 @@ function placeTrees(): Record<Species, Placement[]> {
     for (const [ex, ez, er] of ENTRANCE_CLEAR) if ((xm - ex) ** 2 + (zm - ez) ** 2 < er * er) return;
     // 棒球場、農場、咖啡園、狗舍裡面不種（樹列照種，櫻花在路邊）
     if (!row && NO_TREE_POLYS.some((p) => pointInPoly(xm, zm, p))) return;
+    if (LIB_SIDE_PLAZAS.some((p) => pointInPoly(xm, zm, p))) return; // 圖書館兩側白色廣場：連行道樹也不種
     if (SHED_POLYS.some((p) => pointInPoly(xm, zm, p))) return;
     if (extraClear.some((p) => pointInPoly(xm, zm, p))) return;
     if (pointInPoly(xm, zm, LIB_FRONT)) return;

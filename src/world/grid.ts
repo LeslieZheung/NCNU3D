@@ -16,7 +16,7 @@ import { GATE21_PENINSULAS, GATE21_ROADS } from './spotsGate21';
 import { HUM_COURT } from './campusExtras';
 import { FAC_APTS, FAC_HOUSES, facHousePoly } from './facultyData';
 import { LIB_SUNKEN, LIB_SUNKEN_Y, wallZ } from './librarySunkenData';
-import { BALL_CLEARING, BALLFIELD, LIB_CAR_LOT, LIB_MOTO_LOT, LIB_PLAZA_N, OUTDOOR, RESERVE_POLY, SEISMIC_POLY, STAR_PLAZA, stadium, TRACK, TRI_POLY } from './spotsHidden';
+import { BALL_CLEARING, BALLFIELD, LIB_SIDE_PLAZAS, LIB_CAR_LOT, LIB_MOTO_LOT, LIB_PLAZA_N, OUTDOOR, RESERVE_POLY, SEISMIC_POLY, STAR_PLAZA, stadium, TRACK, TRI_POLY } from './spotsHidden';
 
 /** 勵學坡兩側的學院大門（OSM 公尺；f＝門面朝外的方向，朝勵學坡）。CampusArt.tsx 畫門，這裡鋪步道 */
 export const HUM_GATE = { x: -16.6, z: -31, fx: 0, fz: -1, text: '人文學院', en: 'COLLEGE OF HUMANITIES' };
@@ -344,10 +344,22 @@ export const OUTLINE = chaikin(campus.boundary, 3);
     { kind: 'parking', name: '圖資大樓停車場', poly: LIB_CAR_LOT },
     { kind: 'paved', name: '圖書館機車停車場', poly: LIB_MOTO_LOT },
   );
+  // 圖書館正面左右兩側（2026-12-09 使用者圈起來）：北側（機車停車場南邊到正門廣場）、南側（大樓南面到停車棚東邊、往南到大學路轉彎處）
+  // 都是白色地磚廣場。兩個地下室下沉入口的坑（含擋土牆、外圈地坪）挖掉不鋪，東邊停在大學路路緣外 1.5 公尺。
+  {
+    const roadX = (z: number) => -286 + ((14 - z) * 27.1) / 196.7 - 5; // 大學路中線 (-286,14)→(-259.1,-182.6)，往西 6 公尺
+    LIB_SIDE_PLAZAS.length = 0;
+    LIB_SIDE_PLAZAS.push(
+      [[-299, -159], [-288, -159], [-288, -186], [roadX(-186), -186], [roadX(-129), -129], [-299, -129]], // 也包住機車停車場東邊那條（使用者圈的範圍）
+      [[-345, -33], [-308, -33], [-308, -60], [roadX(-60), -60], [roadX(14), 14], [-345, 14]],
+    );
+    for (const [i, poly] of LIB_SIDE_PLAZAS.entries()) campus.areas.push({ kind: 'plaza', name: i ? '圖書館南側廣場' : '圖書館北側廣場', poly });
+  }
   for (const [lot, nm] of [[LIB_CAR_LOT, '圖資大樓停車場周圍的樹'], [LIB_MOTO_LOT, '圖書館機車停車場周圍的樹']] as Array<[P2[], string]>) {
     const xs = lot.map((p) => p[0]), zs = lot.map((p) => p[1]);
     const x0 = Math.min(...xs) - 3.5, x1 = Math.max(...xs) + 3.5, z0 = Math.min(...zs) - 3.5, z1 = Math.max(...zs);
-    campus.treeRows.push({ species: 'broadleaf', name: nm, off: 1.6, step: 6, pts: [[x0, z1], [x0, z0], [x1, z0], [x1, z1]] });
+    // 機車停車場東邊是圖書館北側白色廣場（2026-12-09）→ 只圍西、北兩邊
+    campus.treeRows.push({ species: 'broadleaf', name: nm, off: 1.6, step: 6, pts: lot === LIB_MOTO_LOT ? [[x0, z1], [x0, z0], [x1, z0]] : [[x0, z1], [x0, z0], [x1, z0], [x1, z1]] });
   }
   // 管理學院四周都是樹（2026-12-08 使用者）：外面繞一圈
   // 勵學坡兩側一路密密排著兩道高高的柏樹（空拍 2026-12-08）：圖書館前路口 → 大草原東端
