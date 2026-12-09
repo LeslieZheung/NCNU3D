@@ -7,6 +7,7 @@
 // 這裡只放資料（OSM 公尺），樹要讓開、HiddenSpots 照這些畫。
 
 import { centroid, type P2 } from '../lib/geo';
+import { LIB_SUNKEN, SUNKEN_COLLAR } from './librarySunkenData';
 
 /**
  * 棒球場（2026-12-08 照 Google 衛星重量）：本壘在東南角（研究生宿舍那條機車道旁），外野往西北展開。
@@ -261,7 +262,13 @@ const GRAD_DOOR_CLEAR: P2[][] = [
   [[-464, 488], [-440, 488], [-440, 507], [-464, 507]],
   [[-438, 460], [-417, 460], [-417, 484], [-438, 484]],
 ];
-export const NO_TREE_POLYS: P2[][] = [...GRAD_DOOR_CLEAR, SEISMIC_POLY, MOTO_RAMP_POLY, STAND_POLY, ...DIRT_PATH_POLYS, BALL_CLEARING, BALLFIELD, TRI_POLY, STAR_PLAZA_POLY, FARM, DOG_POLY, RESERVE_POLY, OUTDOOR.site, OUTDOOR.low, LIB_PLAZA_E, LIB_PLAZA_S, LIB_PLAZA_N, LIB_CAR_LOT, LIB_MOTO_LOT];
+/** 圖書館地下室下沉入口連外圈地坪（librarySunkenData.ts）：不種樹 */
+const LIB_SUNKEN_CLEAR: P2[][] = LIB_SUNKEN.map((c) => {
+  const zs = [c.wall[0][1], c.wall[1][1], c.out + SUNKEN_COLLAR * c.s];
+  const z0 = Math.min(...zs) - 2, z1 = Math.max(...zs) + 2, x0 = c.x0 - SUNKEN_COLLAR, x1 = c.x1 + SUNKEN_COLLAR;
+  return [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
+});
+export const NO_TREE_POLYS: P2[][] = [...GRAD_DOOR_CLEAR, ...LIB_SUNKEN_CLEAR, SEISMIC_POLY, MOTO_RAMP_POLY, STAND_POLY, ...DIRT_PATH_POLYS, BALL_CLEARING, BALLFIELD, TRI_POLY, STAR_PLAZA_POLY, FARM, DOG_POLY, RESERVE_POLY, OUTDOOR.site, OUTDOOR.low, LIB_PLAZA_E, LIB_PLAZA_S, LIB_PLAZA_N, LIB_CAR_LOT, LIB_MOTO_LOT];
 
 /** 標籤 */
 export const HIDDEN_LABELS: Array<{ text: string; at: [number, number] }> = [

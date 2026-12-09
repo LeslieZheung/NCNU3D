@@ -15,6 +15,7 @@ import elevGate21 from '../data/elevGate21.json';
 import { GATE21_PENINSULAS, GATE21_ROADS } from './spotsGate21';
 import { HUM_COURT } from './campusExtras';
 import { FAC_APTS, FAC_HOUSES, facHousePoly } from './facultyData';
+import { LIB_SUNKEN, LIB_SUNKEN_Y, wallZ } from './librarySunkenData';
 import { BALL_CLEARING, BALLFIELD, LIB_CAR_LOT, LIB_MOTO_LOT, LIB_PLAZA_N, OUTDOOR, RESERVE_POLY, SEISMIC_POLY, STAR_PLAZA, stadium, TRACK, TRI_POLY } from './spotsHidden';
 
 /** 勵學坡兩側的學院大門（OSM 公尺；f＝門面朝外的方向，朝勵學坡）。CampusArt.tsx 畫門，這裡鋪步道 */
@@ -735,6 +736,31 @@ function buildGrid(): Grid {
         const t = d <= FULL ? 1 : 1 - (d - FULL) / (W - FULL);
         const y = base + RISE * t * t * (3 - 2 * t);
         if (y > h[id]) { const dy = y - h[id]; h[id] += dy; hr[id] += dy; }
+      }
+    }
+  }
+
+  // 7g. 圖書館地下室的兩個下沉入口（librarySunkenData.ts）：坑內往下降一層樓。地形是 6 公尺一格的內插，
+  //     坑外再壓一格，坑底才會整片是平的；坑外接回原地面的斜坡由 LibrarySunken 的擋土牆＋地坪蓋住
+  {
+    const DROP = FLOOR_M * BUILDING_EXAG * M;
+    for (const c of LIB_SUNKEN) {
+      const zA = Math.min(wallZ(c, c.x0), wallZ(c, c.x1), c.out), zB = Math.max(wallZ(c, c.x0), wallZ(c, c.x1), c.out);
+      const inPit = (x: number, z: number, e: number) => x >= c.x0 - e && x <= c.x1 + e && z >= zA - e && z <= zB + e
+        && (z - wallZ(c, x)) * c.s >= -e;
+      let sum = 0, cnt = 0;
+      for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) {
+        const id = k * nx + i;
+        if (!inside[id] || cover[id] === C.Building || !inPit(cx(i), cz(k), CELL_M)) continue;
+        sum += h[id]; cnt++;
+      }
+      if (!cnt) continue;
+      const base = sum / cnt, floor = base - DROP;
+      LIB_SUNKEN_Y[c.name] = { base, floor };
+      for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) {
+        const id = k * nx + i;
+        if (!inside[id] || !inPit(cx(i), cz(k), CELL_M)) continue;
+        if (h[id] > floor) { const dy = floor - h[id]; h[id] += dy; hr[id] += dy; }
       }
     }
   }
