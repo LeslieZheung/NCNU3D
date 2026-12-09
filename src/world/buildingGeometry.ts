@@ -1957,10 +1957,12 @@ function buildBuildings(): BuildingBuild {
         block(A('wall:white'), r, w3 + 0.035, wTop, 0.008);
         block(grey, rectAt(x, z, fu, fn, hh + 0.004, D / 2 + 0.004), w3 + FLOOR_H - 0.025, w3 + FLOOR_H + 0.025, 0.006);
         capPoly(A('roof:metal'), r, wTop + 0.002);
-        const yaw = Math.atan2(fn[0], fn[1]);
-        for (const [yy, f] of [[y2 + FLOOR_H * 0.5, 1], [y3f + FLOOR_H * 0.5, 2], [w3 + FLOOR_H * 0.5, 3]] as Array<[number, number]>) for (const ds of [0]) {
-          const [wx, wz] = at2(sC + ds * hh * 1.2, D + 0.005);
-          win.push(wx, yy, wz, yaw, hash2(bi * 53 + f, Math.round(ds * 10) + sg * 7, 11), bi);
+        // 街景（2025/9）：端牆每層三個小方窗（不是一般的大窗）
+        for (const yy of [y2 + FLOOR_H * 0.52, y3f + FLOOR_H * 0.52, w3 + FLOOR_H * 0.52]) for (const ds of [-0.55, 0, 0.55]) {
+          const [fx, fz] = at2(sC + ds * hh, D + 0.004);
+          block(A('trim'), rectAt(fx, fz, fu, fn, 0.05, 0.006), yy - 0.105, yy + 0.105, 0.003);
+          const [gx, gz] = at2(sC + ds * hh, D + 0.009);
+          block(A('glass'), rectAt(gx, gz, fu, fn, 0.035, 0.005), yy - 0.09, yy + 0.09, 0.002);
         }
       }
       // 中間構架：兩根方柱從二樓一路到雨庇、每層一道橫樑（前緣）＋往牆裡的梁
@@ -1989,24 +1991,26 @@ function buildBuildings(): BuildingBuild {
       }
       // 三樓大平台靠機車道這一側的圍牆（平台四面圍起來，成一個完整長方形）
       { const [x, z] = at2(0, -0.04); block(A('wall:coral'), rectAt(x, z, fu, fn, HW + 0.02, 0.035), wallTop, wallTop + 0.17, 0.006); block(grey, rectAt(x, z, fu, fn, HW + 0.02, 0.045), wallTop + 0.17, wallTop + 0.19, 0.004); }
-      // 頂上一道弧形大雨庇（像半根管子剖開；空拍、街景）：跨在兩端實牆之間，從牆頂往外、前緣往上翹
+      // 頂上一道弧形大雨庇（2026-12-09 使用者附東北角照片）：像剖開的半根管子倒扣著，
+      // 從屋頂上方往前、往下彎，前緣垂到最上面那道橫樑的高度；底面一道道弧形肋
       {
-        const shell = grey, R = 0.5, N = 8, L0 = -HW - 0.12, L1 = HW + 0.12;
+        const shell = grey, R = 0.62, RV = 0.4, N = 8, L0 = -HW - 0.1, L1 = HW + 0.1;
         const P = (sv: number, th: number, off: number): V3 => {
-          const [x, z] = at2(sv, 0.1 + (R + off) * Math.sin(th));
-          return [x, fTop + R - (R + off) * Math.cos(th), z];
+          const [x, z] = at2(sv, 0.18 + (R + off) * Math.sin(th));
+          return [x, fTop + 0.02 + (RV + off) * Math.cos(th), z];
         };
         for (let i = 0; i < N; i++) {
-          const t0 = Math.PI * (0.05 + (0.5 * i) / N), t1 = Math.PI * (0.05 + (0.5 * (i + 1)) / N), tm = (t0 + t1) / 2;
-          const nOut: V3 = [fn[0] * Math.sin(tm), -Math.cos(tm), fn[1] * Math.sin(tm)];
+          const t0 = (Math.PI * 0.5 * i) / N, t1 = (Math.PI * 0.5 * (i + 1)) / N, tm = (t0 + t1) / 2;
+          const nOut: V3 = [fn[0] * Math.sin(tm), Math.cos(tm), fn[1] * Math.sin(tm)]; // 凸面（朝上、朝外）
           quad(shell, [P(L0, t0, 0), P(L1, t0, 0), P(L1, t1, 0), P(L0, t1, 0)], nOut);
-          quad(shell, [P(L0, t0, -0.03), P(L1, t0, -0.03), P(L1, t1, -0.03), P(L0, t1, -0.03)], [-nOut[0], -nOut[1], -nOut[2]]);
+          quad(shell, [P(L0, t0, -0.035), P(L1, t0, -0.035), P(L1, t1, -0.035), P(L0, t1, -0.035)], [-nOut[0], -nOut[1], -nOut[2]]);
         }
-        for (const sv of [L0, -HW / 3, HW / 3, L1]) for (let i = 0; i < N; i += 2) {
-          const t0 = Math.PI * (0.05 + (0.5 * i) / N), t1 = Math.PI * (0.05 + (0.5 * (i + 2)) / N);
-          tube(shell, P(sv, t0, 0), P(sv, t1, 0), 0.02, 0.02, 5);
+        for (const sv of [L0, -HW / 3, HW / 3, L1]) for (let i = 0; i < N; i += 2) { // 底面的弧形肋
+          const t0 = (Math.PI * 0.5 * i) / N, t1 = (Math.PI * 0.5 * (i + 2)) / N;
+          tube(shell, P(sv, t0, -0.035), P(sv, t1, -0.035), 0.022, 0.022, 5);
         }
-        top = Math.max(top, fTop + R);
+        { const [x, z] = at2(0, 0.14); block(shell, rectAt(x, z, fu, fn, HW + 0.1, 0.05), fTop - 0.02, fTop + RV + 0.02, 0.006); } // 後緣立板（接在屋頂上）
+        top = Math.max(top, fTop + RV + 0.05);
       }
     }
 
