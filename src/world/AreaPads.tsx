@@ -5,6 +5,7 @@
 // 停車場不做成一塊平板（斜坡上低的那一側會像隆起一塊，使用者 2026-12-08「停車場不要有隆起」）：
 // 貼著地形鋪一層薄薄的白色地面（三角形細分到 2 公尺以內、每個頂點照地表高度），格線也一段段貼著地形。
 
+import { TRACK } from './spotsHidden';
 import { useMemo } from 'react';
 import * as THREE from 'three';
 import { campus, type Area } from '../data/types';
@@ -154,9 +155,11 @@ function buildPads() {
     else continue;
     let poly: P2[] = a.poly.map(([x, z]) => [x * M, z * M]);
     if (signedArea(poly) < 0) poly.reverse();
-    poly = simplify(poly, 0.15);
+    // 田徑場的跑道與內場本來就是平順的標準橢圓（grid.ts 用 stadium() 換過），不再簡化、修圓角（會修歪、寬度不一）
+    const oval = k === 'track' || k === 'infield';
+    if (!oval) poly = simplify(poly, 0.15);
     if (poly.length < 3 || signedArea(poly) < 0.3) continue;
-    poly = fillet(poly, k === 'track' ? 1.2 : 0.45, 4);
+    if (!oval) poly = fillet(poly, 0.45, 4);
     // 這塊地的高度：外框＋內部每 3 公尺取樣
     const hs: number[] = [];
     for (const [x, z] of poly) { const y = groundY(g, x / M, z / M); if (y !== null) hs.push(y); }
@@ -168,7 +171,9 @@ function buildPads() {
     }
     if (!hs.length) continue;
     const lo = Math.min(...hs), hi = Math.max(...hs);
-    const top = (hi - lo < 0.5 ? hi : (lo + hi) / 2) + (k === 'infield' ? 0.08 : 0.05);
+    // 田徑場（grid.ts 7a 整平過）：跑道、內場用同一個基準（場中心），內場一定比跑道高一點，不會被跑道蓋住
+    const ovalBase = oval ? groundY(g, TRACK.c[0], TRACK.c[1]) : null;
+    const top = (ovalBase ?? (hi - lo < 0.5 ? hi : (lo + hi) / 2)) + (k === 'infield' ? 0.08 : 0.05);
     let acc = accs.get(k);
     if (!acc) { acc = new Acc(); accs.set(k, acc); }
     acc.b = -1;

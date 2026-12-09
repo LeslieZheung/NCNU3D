@@ -5,7 +5,7 @@
 //  - 換季：樹冠那幾段頂點登記到 season.ts（顏色 × 每個頂點的明暗），只改這份幾何的頂點顏色
 
 import { GATE_CLEAR } from './CampusGate';
-import { COFFEE_POLY, HIDDEN_FOREST, LIB_BACK_FOREST, LIB_FRONT, SAC_WOODS, SOUTH_FOREST, NO_TREE_POLYS, SHED_POLYS } from './spotsHidden';
+import { COFFEE_POLY, HIDDEN_FOREST, LIB_BACK_FOREST, LIB_FRONT, SAC_WOODS, SOUTH_FOREST, NO_TREE_POLYS, SHED_POLYS, stadium, TRACK } from './spotsHidden';
 import { CAR_ROAD_OUT } from './spotsGate21';
 import { pointInPoly } from '../lib/geo';
 import { useThree } from '@react-three/fiber';
@@ -82,7 +82,9 @@ function placeTrees(): Record<Species, Placement[]> {
     if (id >= 0 && g.area[id] === cherryLawn) return true;
     return false;
   };
+  const trackNoTree = stadium(TRACK.r + TRACK.lanes * TRACK.lw + 2.5, 16); // 田徑場（跑道＋內場）不長樹
   const put = (sp0: Species, xm: number, zm: number, row = false, keep = false) => {
+    if (pointInPoly(xm, zm, trackNoTree)) return;
     const sp1: Species = CHERRY_ZONES.some((z) => pointInPoly(xm, zm, z)) ? 'cherry' : sp0;
     let sp: Species = sp1 === 'cherry' && !cherryOk(xm, zm, keep) ? 'broad' : sp1;
     if ((xm - sx) ** 2 + (zm - sz) ** 2 < 36 * 36) return;

@@ -226,8 +226,8 @@ export const OUTLINE = chaikin(campus.boundary, 3);
     const tr = campus.areas.find((a) => a.kind === 'track' && a.name === '田徑場');
     const inner = campus.areas.find((a) => a.kind === 'field' && a.name === '田徑場');
     if (tr && inner) {
-      tr.poly = stadium(TRACK.r + TRACK.lanes * TRACK.lw + 0.6);
-      inner.poly = stadium(TRACK.r);
+      tr.poly = stadium(TRACK.r + TRACK.lanes * TRACK.lw + 0.6, 48);
+      inner.poly = stadium(TRACK.r, 48);
       const dup = campus.areas.findIndex((a) => a.kind === 'field' && !a.name && a.poly.length === 4 && pointInPoly(a.poly[0][0] + 2, a.poly[0][1] + 2, tr.poly));
       if (dup >= 0) campus.areas.splice(dup, 1);
     }
@@ -539,6 +539,16 @@ function buildGrid(): Grid {
     const mean = cells.reduce((s, id) => s + hm[id], 0) / cells.length;
     for (const id of cells) hm[id] = mean;
   }
+  // 田徑場（2026-12-09 使用者「操場橢圓形會破圖、寬度不一」）：跑道、內場、外面一圈 4 公尺整平成同一個高度，
+  // 西側上坡的草地格子才不會蓋住跑道邊緣（鋸齒）、內場與跑道也不會一高一低
+  {
+    const ring = cellsIn(stadium(TRACK.r + TRACK.lanes * TRACK.lw + 4.6));
+    const core = cellsIn(stadium(TRACK.r + TRACK.lanes * TRACK.lw + 0.6));
+    if (core.length) {
+      const mean = core.reduce((s2, id) => s2 + hm[id], 0) / core.length;
+      for (const id of ring) hm[id] = mean;
+    }
+  }
 
   // 5. 建築：地基整平
   for (const b of campus.buildings) {
@@ -590,6 +600,28 @@ function buildGrid(): Grid {
     hr[id] = hT[id] * M;
     h[id] = (hT[id] - rimDrop(sdf[id])) * M;
     hw[id] = (hBase[id] - 0.9) * M;
+  }
+
+  // 7a. 田徑場：平滑會把西側陡坡的高度滲進跑道（跑道內高低差將近 4 公尺，跑道板比內場高、邊緣鋸齒；2026-12-09 使用者「操場破圖」）
+  //     → 平滑之後跑道＋內場（外擴 1.5 公尺）壓成同一個高度，外面 8 公尺平順接回原地面
+  {
+    const outer = TRACK.r + TRACK.lanes * TRACK.lw;
+    const core = cellsIn(stadium(outer + 1.5));
+    if (core.length) {
+      const flat = core.reduce((s2, id) => s2 + h[id], 0) / core.length;
+      const { c: tc, u: tu, half: th } = TRACK;
+      const BLEND = 8;
+      const far = cellsIn(stadium(outer + 1.5 + BLEND));
+      for (const id of far) {
+        const x = cx(id % nx), z = cz(Math.floor(id / nx));
+        const a = (x - tc[0]) * tu[0] + (z - tc[1]) * tu[1], b = -(x - tc[0]) * tu[1] + (z - tc[1]) * tu[0];
+        const d = Math.hypot(Math.max(0, Math.abs(a) - th), b) - (outer + 1.5); // 到跑道外緣的距離（＜0＝在裡面）
+        const t = d <= 0 ? 1 : 1 - d / BLEND;
+        const w = t * t * (3 - 2 * t);
+        const dy = (flat - h[id]) * w;
+        h[id] += dy; hr[id] += dy;
+      }
+    }
   }
 
   // 7b. 人文學院西側（大草原那一側）地面高一層樓（2026-12-08 使用者：人文學院其中一層從大草原會被蓋住，要從另外一側才看得到）：
