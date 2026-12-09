@@ -307,6 +307,15 @@ export const OUTLINE = chaikin(campus.boundary, 3);
       for (const i of [iE, iB]) poly[i] = [poly[i][0] + (dx / L) * d, poly[i][1] + (dz / L) * d];
       return d;
     };
+    // 學人會館：東端靠迴車道那一塊凸出（x 510～523、z 116～139）是一層樓的候車長廊＋白色門廳（BusStop.tsx 自己畫），
+    // 從四層樓主樓切掉（2026-12-09 使用者附照片：「右側有屋簷就是等公車地方」）
+    const guest = campus.buildings.find((b) => b.name === '學人會館');
+    if (guest && guest.poly.some((p) => p[1] < 125 && p[0] > 512)) {
+      const i0 = guest.poly.findIndex((p) => Math.abs(p[0] - 510) < 2 && Math.abs(p[1] - 139) < 2);
+      const i1 = guest.poly.findIndex((p) => Math.abs(p[0] - 519) < 2 && Math.abs(p[1] - 157) < 2);
+      if (i0 >= 0 && i1 > i0) guest.poly.splice(i0 + 1, i1 - i0 - 1, [519.5, 139.8]);
+      guest.roof = 'gable';
+    }
     if (lib) {
       const dN = push(lib.poly, [-305.1, -129.1], [-307.3, -109.6], [-340.1, -133.2], 24.5);
       push(lib.poly, [-313.1, -57.5], [-310.2, -82.9], [-350.4, -61.8], 24.5);

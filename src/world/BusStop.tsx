@@ -1,5 +1,7 @@
 // 學人會館公車站（2026-12-08 使用者：暨大生回家大部分都到這裡搭車；Google 地圖：學人會館東北角、大學路旁的迴車道）。
-// 迴車道內側一座候車亭（深綠屋頂、四根柱、長椅）＋一支站牌。Q 版放大約 1.6 倍。
+// 2026-12-09 使用者附三張照片：「右側有屋簷就是等公車地方」——學人會館（四層樓）東端接一排一層樓長廊：
+// 細柱撐著的平屋頂、暗紅色屋簷邊、後面一格一格深色格柵，前面一排矮綠籬與小桌；最北端一間白色百葉外牆的小門廳（玻璃門）。
+// 長廊面向迴車道；迴車道中間一塊草地，上面一支高高的雙燈頭燈柱。站牌立在長廊前。座標：地圖公尺（x 東、z 南），Q 版放大約 1.6 倍。
 
 import { useMemo } from 'react';
 import * as THREE from 'three';
@@ -15,31 +17,58 @@ const K = M * 1.6;
 export function BusStop() {
   const built = useMemo(() => {
     const g = getGrid();
-    const y = groundY(g, BUS_STOP.x, BUS_STOP.z) ?? 0;
-    const box = (w: number, h: number, d: number, x: number, yy: number, z: number) => new THREE.BoxGeometry(w * K, h * K, d * K).translate(x * K, yy * K, z * K);
-    const cyl = (r: number, h: number, x: number, yy: number, z: number) => new THREE.CylinderGeometry(r * K, r * K, h * K, 8).translate(x * K, yy * K, z * K);
-    // 局部座標：x＝沿路、z＝往路那一側（正面）
-    const roof = box(5.2, 0.18, 2.2, 0, 2.7, 0);
-    const back = box(5.0, 1.6, 0.08, 0, 1.6, -1.0);
-    const posts = mergeGeometries([cyl(0.07, 2.6, -2.4, 1.3, -0.95), cyl(0.07, 2.6, 2.4, 1.3, -0.95), cyl(0.07, 2.6, -2.4, 1.3, 0.95), cyl(0.07, 2.6, 2.4, 1.3, 0.95), cyl(0.05, 3.0, 3.4, 1.5, 0.9)])!;
-    const bench = box(3.6, 0.12, 0.5, 0, 0.5, -0.6);
-    const sign = new THREE.CylinderGeometry(0.42 * K, 0.42 * K, 0.06 * K, 20).rotateX(Math.PI / 2).translate(3.4 * K, 3.1 * K, 0.9 * K);
-    const pad = box(6.4, 0.12, 3.2, 0, 0.06, 0);
-    return {
-      pos: [BUS_STOP.x * M, y, BUS_STOP.z * M] as [number, number, number],
-      parts: [
-        { geo: pad, color: '#D9D6CF' },
-        { geo: roof, color: '#2F6B4F' },
-        { geo: back, color: '#BFD8E0' },
-        { geo: posts, color: '#E9ECEF' },
-        { geo: bench, color: '#9A6B48' },
-        { geo: sign, color: '#2E62B0' },
-      ].map((p) => ({ geo: p.geo, mat: new THREE.MeshStandardMaterial({ color: p.color, ...CLAY }) })),
+    const parts: Record<string, THREE.BufferGeometry[]> = {};
+    const put = (k: string, geo: THREE.BufferGeometry) => (parts[k] ??= []).push(geo);
+    const gy = (x: number, z: number) => groundY(g, x, z) ?? 0;
+    // 地圖公尺的方塊：中心 (x, z)、東西半寬 hx、南北半長 hz、從離地 y0 到 y1（Q 版公尺）；底下一律埋進地面
+    const box = (k: string, x: number, z: number, hx: number, hz: number, y0: number, y1: number, yb = gy(x, z)) => {
+      const b0 = y0 <= 0 ? yb - 0.3 : yb + y0 * K, b1 = yb + y1 * K;
+      put(k, new THREE.BoxGeometry(hx * 2 * M, b1 - b0, hz * 2 * M).translate(x * M, (b0 + b1) / 2, z * M));
     };
+    const post = (k: string, x: number, z: number, r: number, h: number, yb = gy(x, z)) => put(k, new THREE.CylinderGeometry(r * K, r * K, h * K, 8).translate(x * M, yb + (h * K) / 2, z * M));
+
+    // 候車長廊：x 511～518、z 125～139（面向東邊的迴車道），一層樓高 3.2
+    const yb = gy(515, 132);
+    const L0 = 125, L1 = 139.5, WX = 511.5, FX = 518.6;
+    box('floor', (WX + FX) / 2 + 0.6, (L0 + L1) / 2, (FX - WX) / 2 + 0.8, (L1 - L0) / 2, 0, 0.12, yb);
+    box('lattice', WX + 0.3, (L0 + L1) / 2, 0.25, (L1 - L0) / 2, 0, 3.1, yb); // 後牆：深色格柵
+    for (let z = L0 + 0.8; z < L1 - 0.5; z += 2.4) box('latticeLine', WX + 0.6, z, 0.06, 0.05, 0.2, 3.0, yb);
+    for (let z = L0 + 0.4; z <= L1 - 0.3; z += 3.4) post('pillar', FX, z, 0.13, 3.2, yb); // 前排細柱
+    box('roof', (WX + FX) / 2 + 0.4, (L0 + L1) / 2, (FX - WX) / 2 + 1.1, (L1 - L0) / 2 + 0.4, 3.2, 3.42, yb);
+    box('fascia', FX + 1.45, (L0 + L1) / 2, 0.08, (L1 - L0) / 2 + 0.4, 3.12, 3.46, yb); // 暗紅屋簷邊
+    for (let z = L0 + 1; z < L1 - 1; z += 1.6) box('hedge', FX + 2.6, z, 0.7, 0.75, 0, 0.75); // 矮綠籬
+    box('bench', WX + 1.6, L0 + 5, 0.35, 2.2, 0.35, 0.55, yb);
+    box('bench', WX + 1.6, L1 - 4, 0.35, 2.0, 0.35, 0.55, yb);
+    // 北端白色百葉門廳：x 512～522、z 116～124.5，平屋頂薄薄伸出
+    const hb = gy(517, 120);
+    box('white', 517, 120.3, 4.6, 4.2, 0, 3.4, hb);
+    box('whiteRoof', 517, 120.3, 5.0, 4.6, 3.4, 3.62, hb);
+    for (let z = 117; z < 124; z += 0.55) box('louver', 521.7, z, 0.06, 0.1, 0.3, 3.3, hb); // 東面直條百葉
+    box('door', 521.68, 120.6, 0.05, 1.5, 0.05, 2.5, hb); // 玻璃門
+    box('doorFrame', 521.66, 120.6, 0.04, 1.75, 2.5, 2.75, hb);
+    // 站牌：長廊前、靠迴車道
+    post('pillar', BUS_STOP.x + 3.4, BUS_STOP.z, 0.05, 3.0);
+    put('sign', new THREE.CylinderGeometry(0.42 * K, 0.42 * K, 0.06 * K, 20).rotateZ(Math.PI / 2).translate((BUS_STOP.x + 3.4) * M, gy(BUS_STOP.x + 3.4, BUS_STOP.z) + 3.1 * K, BUS_STOP.z * M));
+    // 迴車道中間的草地島＋高燈柱（灰色鋼架、兩個圓燈頭）
+    const ix = 536, iz = 128, iy = gy(ix, iz);
+    put('grass', new THREE.CylinderGeometry(5.2 * M, 5.6 * M, 0.08, 24).translate(ix * M, iy + 0.03, iz * M));
+    put('curb', new THREE.CylinderGeometry(5.7 * M, 5.8 * M, 0.06, 24).translate(ix * M, iy + 0.01, iz * M));
+    for (const dx of [-0.18, 0.18]) post('steel', ix + 2 + dx, iz, 0.06, 7.2, iy);
+    for (let y = 0.8; y < 7; y += 1.2) put('steel', new THREE.BoxGeometry(0.5 * M, 0.06 * K, 0.06 * K).translate((ix + 2) * M, iy + y * K, iz * M));
+    for (const dz of [-0.7, 0.7]) {
+      put('steel', new THREE.BoxGeometry(0.06 * K, 0.06 * K, 0.9 * M).translate((ix + 2) * M, iy + 6.6 * K, (iz + dz / 2) * M));
+      put('lamp', new THREE.SphereGeometry(0.28 * K, 12, 8).translate((ix + 2) * M, iy + 6.6 * K, (iz + dz) * M));
+    }
+    const colors: Record<string, string> = {
+      floor: '#CFCBC3', lattice: '#3B3F45', latticeLine: '#5A5F66', pillar: '#E6E6E2', roof: '#D9D9D4', fascia: '#8E3B34',
+      hedge: '#4E8F3E', bench: '#6E5A48', white: '#F1F1EE', whiteRoof: '#E2E2DD', louver: '#D3D5D6', door: '#3A4654', doorFrame: '#9AA0A6',
+      sign: '#2E62B0', grass: '#6FB45A', curb: '#D9D6CF', steel: '#B8BEC4', lamp: '#F4F1E6',
+    };
+    return Object.entries(parts).map(([k, gs]) => ({ geo: mergeGeometries(gs)!, mat: new THREE.MeshStandardMaterial({ color: colors[k], ...CLAY }) }));
   }, []);
   return (
-    <group position={built.pos} rotation={[0, BUS_STOP.yaw, 0]}>
-      {built.parts.map((p, i) => <mesh key={i} geometry={p.geo} material={p.mat} castShadow receiveShadow />)}
+    <group>
+      {built.map((p, i) => <mesh key={i} geometry={p.geo} material={p.mat} castShadow receiveShadow />)}
     </group>
   );
 }

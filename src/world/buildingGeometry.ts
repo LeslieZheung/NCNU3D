@@ -373,6 +373,7 @@ let CACHE: BuildingBuild | null = null;
  * 科技一～四館、行政大樓四樓；學生宿舍（男、女）四樓，研究生宿舍五樓
  */
 const REAL_FLOORS: Record<string, number> = {
+  學人會館: 4, // 2026-12-09 使用者附照片：四層樓
   教育學院: 5, 管理學院: 4, 人文學院: 5, 圖書資訊大樓: 5,
   行政大樓: 4, 科技一館: 4, 科技二館: 4, 科技三館: 4, 科技四館: 4,
   男生宿舍: 4, 女生宿舍: 4, 男研究生宿舍: 6, 女研究生宿舍: 6, // 研究生宿舍：街景數起來六層（2026-12-09）
@@ -517,10 +518,12 @@ function buildBuildings(): BuildingBuild {
     const H = floors * FLOOR_H;
     const wallTop = baseY + H;
     // 行政大樓兩翼：街景（2026 年 10 月）是跟其他學院一樣的紅磚、頂樓一圈灰白；學生活動中心：上層白色、一樓紅磚
-    const wall: MatKey = isLib ? 'wall:stone' : isGrad ? 'wall:tan' : isSAC || isEduGroup || isUgDorm ? 'wall:white' : isAdmin ? 'wall:coral' : WALL[b.style];
+    // 學人會館（2026-12-09 使用者附照片）：淺灰牆、每層一道灰色橫帶、灰色雙坡屋頂
+    const isGuest = name === '學人會館';
+    const wall: MatKey = isGuest ? 'wall:greystone' : isLib ? 'wall:stone' : isGrad ? 'wall:tan' : isSAC || isEduGroup || isUgDorm ? 'wall:white' : isAdmin ? 'wall:coral' : WALL[b.style];
     const isDorm = b.style === 'band' || isGrad || isUgDorm;
-    const lineKey: MatKey = isGrad || isLib ? 'band:grey' : isDorm ? 'band:coral' : 'trim';
-    const roofTone = isAdmin || name === '人文學院' || isUgDorm || isGrad ? 2 : 0; // 研究生宿舍：灰色斜屋頂（街景）
+    const lineKey: MatKey = isGrad || isLib || isGuest ? 'band:grey' : isDorm ? 'band:coral' : 'trim';
+    const roofTone = isAdmin || name === '人文學院' || isUgDorm || isGrad || isGuest ? 2 : 0; // 研究生宿舍：灰色斜屋頂（街景）
 
     // 圖資大樓正面兩翼：OSM 兩翼長度不一樣（北翼約 25.6、南翼約 19.6 公尺），各自照長度切開間會變成左三右二
     // （2026-12-08 使用者：「圖書館窗戶不對稱 左三右二 修改成一樣數量」）→ 門廊兩側朝外的牆，開間數一律取兩翼平均
@@ -1378,7 +1381,47 @@ function buildBuildings(): BuildingBuild {
     }
 
     // 圖資大樓、管理學院、體育健康中心、學生活動中心是平屋頂（行政大樓兩翼是灰藍瓦屋頂，照使用者附的正面照片）（街景、空拍）；其他照 OSM
-    if (!isLib && !isMgmt && !isGym && !isSAC && !isTech && !isEduGroup && !isCafe && (b.roof === 'hip' || b.roof === 'gable')) top = tiledRoof(poly, top, b.style === 'gym' ? 5 : small ? 3 : 4, 0.15, roofTone, bi);
+    /**
+     * 學人會館屋頂（2026-12-09 使用者附空拍：「屋頂往兩側斜的，且有太陽能板」）：L 形三段，各一個雙坡屋頂，
+     * 兩面斜坡鋪滿一格一格的太陽能板。西翼南北向（屋脊南北）、南翼分東西兩段（屋脊東西）。r＝地圖公尺 [x0, z0, x1, z1]。
+     */
+    function guestRoof(y0: number): number {
+      const wings: Array<{ r: [number, number, number, number]; ridgeX: boolean }> = [
+        { r: [433, 97, 452, 141], ridgeX: false },
+        { r: [438, 140, 486, 156.5], ridgeX: true },
+        { r: [486, 138, 519, 156], ridgeX: true },
+      ];
+      const pv = A('pv'), slate = A('roof:slate'), wallK = A('wall:greystone');
+      let hi = y0;
+      for (const { r, ridgeX } of wings) {
+        const O = 0.06; // 屋簷伸出
+        const x0 = r[0] * M - O, z0 = r[1] * M - O, x1 = r[2] * M + O, z1 = r[3] * M + O;
+        // 局部：a＝沿屋脊、b＝橫跨（0～w）；P(a, b, h) 轉回場景座標
+        const len = ridgeX ? x1 - x0 : z1 - z0, w = ridgeX ? z1 - z0 : x1 - x0;
+        const rise = Math.min(0.42, w * 0.22);
+        const P = (a: number, bb: number, h: number): V3 => (ridgeX ? [x0 + a, h, z0 + bb] : [x0 + bb, h, z0 + a]);
+        const yE = y0 + 0.02, yR = yE + rise;
+        // 兩片斜屋面（灰）、兩端山牆（三角形，牆色）
+        plate(slate, [P(0, 0, yE), P(len, 0, yE), P(len, w / 2, yR), P(0, w / 2, yR)], 0.04);
+        plate(slate, [P(0, w, yE), P(0, w / 2, yR), P(len, w / 2, yR), P(len, w, yE)], 0.04);
+        for (const a of [O, len - O]) plate(wallK, [P(a, O, y0 - 0.01), P(a, w - O, y0 - 0.01), P(a, w / 2, yR - 0.03), P(a, w / 2, yR - 0.03)], 0.03);
+        // 太陽能板：每面斜坡排成一格一格，貼在屋面上方一點點
+        const PW = 0.3, PD = 0.2, G = 0.035, lift = 0.035;
+        const n = Math.floor((len - 0.2) / (PW + G)), a0 = (len - n * (PW + G) + G) / 2;
+        const half = w / 2 - 0.08, m = Math.floor((half - 0.06) / (PD + G));
+        for (const side of [0, 1]) for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) {
+          const a = a0 + i * (PW + G);
+          const t0 = 0.06 + j * (PD + G), t1 = t0 + PD; // 從屋簷往屋脊量
+          const bb = (t: number) => (side === 0 ? t : w - t), hh = (t: number) => yE + (rise * t) / (w / 2) + lift;
+          const c: V3[] = [P(a, bb(t0), hh(t0)), P(a + PW, bb(t0), hh(t0)), P(a + PW, bb(t1), hh(t1)), P(a, bb(t1), hh(t1))];
+          plate(pv, side === 0 ? c : [c[1], c[0], c[3], c[2]], 0.015);
+        }
+        hi = Math.max(hi, yR);
+      }
+      return hi;
+    }
+    if (isGuest) top = guestRoof(top);
+    else if (!isLib && !isMgmt && !isGym && !isSAC && !isTech && !isEduGroup && !isCafe && (b.roof === 'hip' || b.roof === 'gable')) top = tiledRoof(poly, top, b.style === 'gym' ? 5 : small ? 3 : 4, 0.15, roofTone, bi);
     else if (b.style !== 'utility') {
       // 平屋頂：奶油白女兒牆（圓頂）
       const inner = offsetPoly(poly, 0.06);
