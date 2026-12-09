@@ -1768,22 +1768,31 @@ function buildBuildings(): BuildingBuild {
             win.push(ea[0] + (eb[0] - ea[0]) * t + nn[0] * 0.005, wallTop + (f + 0.5) * FLOOR_H, ea[1] + (eb[1] - ea[1]) * t + nn[1] * 0.005, Math.atan2(nn[0], nn[1]), hash2(bi * 131 + k, (f + 9) * 977, 11), bi);
           }
         }
-        // 單斜屋簷：外側高、往中庭低，四邊出簷一點
-        const c = centroid(w.q);
-        const ex = w.q.map(([x, z]) => [c[0] + (x - c[0]) * 1.04, c[1] + (z - c[1]) * 1.12] as P2);
-        const hy = (p2: P2) => ((p2[0] - c[0]) * w.out[0] + (p2[1] - c[1]) * w.out[1]) > 0 ? wTop + 0.2 : wTop + 0.04;
-        const rv = ex.map((p2) => [p2[0], hy(p2), p2[1]] as V3);
-        const roof = A('band:grey');
-        const nUp: V3 = [w.out[0] * 0.3, 1, w.out[1] * 0.3];
-        quad(roof, rv, nUp);
-        quad(roof, rv.map(([x, y, z]) => [x, y - 0.03, z] as V3), [-nUp[0], -1, -nUp[2]]);
-        // 兩端的三角形山牆封起來（白牆）
-        for (const [i0, i1] of [[0, 3], [1, 2]]) {
-          const pA = w.q[i0], pB = w.q[i1];
-          const hA = hy(pA) - wTop, hB = hy(pB) - wTop;
-          block(A('wall:white'), rectAt((pA[0] + pB[0]) / 2, (pA[1] + pB[1]) / 2, [w.out[0], w.out[1]], [-w.out[1], w.out[0]], Math.hypot(pB[0] - pA[0], pB[1] - pA[1]) / 2, 0.02), wTop, wTop + Math.min(hA, hB) + 0.01, 0.003);
+        // 屋頂照教學區（科技館）：細鋼柱撐起一座架空的淺灰金屬屋頂、四面通透，往外斜（2026-12-09 使用者；不鋪太陽能板）
+        const yLo = wTop + 0.34, yHi = wTop + 0.46; // 外側低、中庭側高
+        const side = (p2: P2) => ((p2[0] - centroid(w.q)[0]) * w.out[0] + (p2[1] - centroid(w.q)[1]) * w.out[1]) > 0;
+        const ry = (p2: P2) => (side(p2) ? yLo : yHi);
+        for (let e = 0; e < 4; e++) {
+          const pa = w.q[e], pb = w.q[(e + 1) % 4], L = Math.hypot(pb[0] - pa[0], pb[1] - pa[1]);
+          const n = Math.max(1, Math.round(L / 0.9));
+          for (let k = 0; k < n; k++) {
+            const t = k / n, x = pa[0] + (pb[0] - pa[0]) * t, z = pa[1] + (pb[1] - pa[1]) * t;
+            const hy = ry(pa) + (ry(pb) - ry(pa)) * t;
+            tube(A('band:grey'), [x, wTop + 0.03, z], [x, hy - 0.02, z], 0.018, 0.018, 4);
+          }
         }
-        top = Math.max(top, wTop + 0.22);
+        const over = offsetPoly(w.q, 0.12);
+        const rv = over.map((p2) => [p2[0], ry(p2), p2[1]] as V3);
+        const metal = A('roof:metal');
+        const nUp: V3 = [w.out[0] * 0.12, 1, w.out[1] * 0.12];
+        quad(metal, rv.map(([x, y, z]) => [x, y + 0.03, z] as V3), nUp);
+        quad(metal, rv.map(([x, y, z]) => [x, y - 0.03, z] as V3), [-nUp[0], -1, -nUp[2]]);
+        for (let e = 0; e < 4; e++) { // 屋頂四邊的厚度
+          const a0 = rv[e], a1 = rv[(e + 1) % 4];
+          const mx = (a0[0] + a1[0]) / 2 - centroid(w.q)[0], mz = (a0[2] + a1[2]) / 2 - centroid(w.q)[1], ml = Math.hypot(mx, mz) || 1;
+          quad(metal, [[a0[0], a0[1] - 0.03, a0[2]], [a1[0], a1[1] - 0.03, a1[2]], [a1[0], a1[1] + 0.03, a1[2]], [a0[0], a0[1] + 0.03, a0[2]]], [mx / ml, 0, mz / ml]);
+        }
+        top = Math.max(top, wTop + 0.5);
         // 兩端的樓梯塔＋紅磚城垛
         for (const [i0, i1] of [[0, 3], [1, 2]]) {
           const tx = (w.q[i0][0] * 0.75 + w.q[i1][0] * 0.25), tz = (w.q[i0][1] * 0.75 + w.q[i1][1] * 0.25);
@@ -1791,12 +1800,12 @@ function buildBuildings(): BuildingBuild {
           const tu: P2 = [ax0 / al, az0 / al], tn: P2 = [-tu[1], tu[0]];
           const sx = i0 === 0 ? 0.2 : -0.2;
           const cx = tx + tu[0] * sx, cz = tz + tu[1] * sx;
-          block(A('wall:white'), rectAt(cx, cz, tu, tn, 0.2, 0.2), wTop, wTop + 0.42, 0.02);
-          block(A('wall:coral'), rectAt(cx, cz, tu, tn, 0.22, 0.22), wTop + 0.42, wTop + 0.47, 0.01);
+          block(A('wall:white'), rectAt(cx, cz, tu, tn, 0.2, 0.2), wTop, wTop + 0.62, 0.02);
+          block(A('wall:coral'), rectAt(cx, cz, tu, tn, 0.22, 0.22), wTop + 0.62, wTop + 0.67, 0.01);
           for (const [mx, mz] of [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, -1], [0, 1], [-1, 0], [1, 0]]) {
-            block(A('wall:coral'), rectAt(cx + (tu[0] * mx + tn[0] * mz) * 0.16, cz + (tu[1] * mx + tn[1] * mz) * 0.16, tu, tn, 0.045, 0.045), wTop + 0.47, wTop + 0.55, 0.008);
+            block(A('wall:coral'), rectAt(cx + (tu[0] * mx + tn[0] * mz) * 0.16, cz + (tu[1] * mx + tn[1] * mz) * 0.16, tu, tn, 0.045, 0.045), wTop + 0.67, wTop + 0.75, 0.008);
           }
-          top = Math.max(top, wTop + 0.55);
+          top = Math.max(top, wTop + 0.75);
         }
       }
       // 四樓前後兩道空橋（橫過中庭平台）：白色、中間一道玻璃帶
