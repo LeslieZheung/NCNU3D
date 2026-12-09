@@ -351,10 +351,26 @@ function build() {
       // 門前水泥地
       drapePad(A.concrete, toScene(rectAt(wx - 1.2, F.z, u, nn, 1.2, F.hz)), 0.04, gy(wx - 1.2, F.z));
     }
-    // 外圍大圍欄：從鐵網門那一道往北，把前棟、步道、活動空間、後棟整個圍起來
+    // 圍欄（2026-12-09 使用者標示修改）：
+    //  - 前段：鐵網門那一道往北，西側到前棟北端左右、東側到前棟北端；再往北兩側沒有圍欄（前棟與狗籠之間是開放的）
+    //  - 後段狗籠：活動空間＋後棟整個圍起來，朝步道那一面（南）中間一扇鐵門正對步道
     {
-      const O = W.outer;
-      fence([[O.x1, W.gateZ], [O.x1, O.z0], [O.x0, O.z0], [O.x0, W.gateZ]], 2.1, 2.8, false, A.gateBlue, A.gateBlue, net);
+      const O = W.outer, Y = W.yard, g0 = 1.8;
+      const frontN = W.front.z - W.front.hz;
+      fence([[O.x0, W.gateZ], [O.x0, frontN + 6]], 2.1, 2.8, false, A.gateBlue, A.gateBlue, net);
+      fence([[O.x1, W.gateZ], [O.x1, frontN]], 2.1, 2.8, false, A.gateBlue, A.gateBlue, net);
+      fence([[ax + g0, Y.z1], [O.x1, Y.z1], [O.x1, O.z0], [O.x0, O.z0], [O.x0, Y.z1], [ax - g0, Y.z1]], 2.1, 2.8, false, A.gateBlue, A.gateBlue, net);
+      // 狗籠鐵門：灰藍鋼管框＋鐵網，兩側門柱較粗，門扇半開（往步道那邊）
+      const yb = gy(ax, Y.z1);
+      const P = (x: number, y: number, z: number): V3 => [x * M, yb + y * K, z * M];
+      for (const sx of [-1, 1]) tube(A.gateBlue, P(ax + sx * g0, -0.1, Y.z1), P(ax + sx * g0, 2.3, Y.z1), 0.08 * K, 0.08 * K, 8);
+      tube(A.gateBlue, P(ax - g0, 2.25, Y.z1), P(ax + g0, 2.25, Y.z1), 0.06 * K, 0.06 * K, 6);
+      const hx = ax - g0, ex = ax - g0 + 1.4, ez = Y.z1 + 2.6;
+      for (const y of [0.12, 1.0, 1.95]) tube(A.gateBlue, P(hx, y, Y.z1), P(ex, y, ez), 0.04 * K, 0.04 * K, 6);
+      tube(A.gateBlue, P(ex, 0.12, ez), P(ex, 1.95, ez), 0.05 * K, 0.05 * K, 6);
+      const i0 = net.pos.length / 3;
+      for (const q of [P(hx, 0.12, Y.z1), P(ex, 0.12, ez), P(ex, 1.95, ez), P(hx, 1.95, Y.z1)]) net.v(q[0], q[1], q[2], 0, 0, 1);
+      net.idx.push(i0, i0 + 1, i0 + 2, i0, i0 + 2, i0 + 3, i0, i0 + 2, i0 + 1, i0, i0 + 3, i0 + 2);
     }
     // 開放式 30×30 狗狗活動空間（不另圍柵欄）：一片土黃地、步道走到底、水盆（2026-12-09 使用者：紅色小狗屋拿掉）
     {
