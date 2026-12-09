@@ -356,17 +356,11 @@ function build() {
       const O = W.outer;
       fence([[O.x1, W.gateZ], [O.x1, O.z0], [O.x0, O.z0], [O.x0, W.gateZ]], 2.1, 2.8, false, A.gateBlue, A.gateBlue, net);
     }
-    // 開放式 30×30 狗狗活動空間（不另圍柵欄）：一片土黃地、步道走到底、兩個狗屋、水盆
+    // 開放式 30×30 狗狗活動空間（不另圍柵欄）：一片土黃地、步道走到底、水盆（2026-12-09 使用者：紅色小狗屋拿掉）
     {
       const Y = W.yard;
       drapePad(A.yard, toScene([[Y.x0, Y.z0], [Y.x1, Y.z0], [Y.x1, Y.z1], [Y.x0, Y.z1]]), 0.03, gy(ax, (Y.z0 + Y.z1) / 2));
       for (let z = Y.z1 - 1; z >= Y.z0 + 3; z -= 1.6) drapePad(A.stone, toScene(rectAt(ax, z, u, nn, 1.1, 0.5)), 0.05, gy(ax, z));
-      for (const [dx, dz, s] of [[-11, -6, 1], [-10, -22, 1]] as const) {
-        const hx = ax + dx, hz = Y.z1 + dz;
-        box(A.bRoof, hx, hz, u, 1.3, 1.1, 0, 1.3, 0.02);
-        box(A.rRoof, hx, hz, u, 1.5, 1.3, 1.3, 1.6, 0.02);
-        box(A.dark, hx + s * 1.32, hz, nn, 0.45, 0.03, 0.05, 0.9, 0.004);
-      }
       box(A.gateBlue, ax - 5, Y.z1 - 3, u, 0.5, 0.5, 0, 0.25, 0.05);
     }
     // 後棟：活動空間東側、跟前棟一樣（灰白水泥一層樓、平屋頂、長邊往內、門朝步道）
@@ -377,6 +371,15 @@ function build() {
       for (const dz of [-3, 4]) box(A.dark, wx - 0.02, B.z + dz, nn, 0.7, 0.04, 0.05, 2.1, 0.003);
       for (const dz of [-6, 0.5, 6.5]) box(A.dark, wx - 0.02, B.z + dz, nn, 0.9, 0.04, 1.2, 2.2, 0.003);
       drapePad(A.concrete, toScene(rectAt(wx - 1.2, B.z, u, nn, 1.2, B.hz)), 0.04, gy(wx - 1.2, B.z));
+      // 後棟門前到步道邊、往北一直到圍欄：一大片鐵皮屋簷（2026-12-09 使用者：跟前棟門後那片一樣）
+      const x0 = ax - 3.5, x1 = wx, z0 = W.yard.z0 + 0.5, z1 = B.z + B.hz + 1;
+      const yb = gy((x0 + x1) / 2, (z0 + z1) / 2);
+      for (const z of [z0, (z0 + z1) / 2, z1]) tube(A.steel, [x0 * M, gy(x0, z) - 0.05, z * M], [x0 * M, yb + 2.8 * K, z * M], 0.06 * K, 0.06 * K, 6);
+      tube(A.steel, [x0 * M, yb + 2.8 * K, z0 * M], [x0 * M, yb + 2.8 * K, z1 * M], 0.06 * K, 0.06 * K, 6);
+      for (const [dy, ny] of [[0, 1], [-0.06 * K, -1]] as const) {
+        const q: V3[] = [[(x0 - 0.5) * M, yb + 2.85 * K + dy, (z1 + 0.4) * M], [(x1 + 0.2) * M, yb + 3.15 * K + dy, (z1 + 0.4) * M], [(x1 + 0.2) * M, yb + 3.15 * K + dy, (z0 - 0.2) * M], [(x0 - 0.5) * M, yb + 2.85 * K + dy, (z0 - 0.2) * M]];
+        quad(A.ironRoof, ny > 0 ? q : [q[0], q[3], q[2], q[1]], [0, ny, 0]);
+      }
     }
   }
 
