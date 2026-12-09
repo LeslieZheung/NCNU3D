@@ -439,6 +439,7 @@ function buildBuildings(): BuildingBuild {
 
   // 人文學院拆成四翼、中間留中庭（campusExtras.ts）；地基高度照整棟外框算
   const BLIST: Array<Building & { full?: P2[]; floorsDelta?: number }> = campus.buildings.flatMap((b) => {
+    if (b.generated) return []; // 教師宿舍：FacultyHouses.tsx 自己畫（2026-12-09 使用者附街景）
     if (b.name === '人文學院') return HUM_WINGS.map((w) => ({ ...b, poly: w, full: b.poly }));
     // 男研究生宿舍：正面（北面）東端那一段少一層樓（2026-12-09 使用者附街景）→ 拆成兩塊
     if (b.name === '男研究生宿舍') {
