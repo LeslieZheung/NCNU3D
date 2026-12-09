@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { LITE } from '../lib/config';
 import { reducedMotion } from '../lib/motion';
 import type { SunsetMood } from '../world/sky';
+import { todayTW } from '../world/calendar';
 
 export type FlyKey = 'overview' | 'library' | 'gradDorm' | 'cherry' | 'admin' | 'sheep' | 'motoGate' | 'busStop' | 'sunPond' | 'wuthering';
 export type AnimalKey = 'magpie' | 'eagle' | 'muntjac' | 'hare' | 'pangolin';
@@ -16,6 +17,9 @@ export type NightMode = 'lamps' | 'dark';
 export interface UiState {
   /** 目標時間（0–24）；畫面上的天色會平滑追上它 */
   hour: number;
+  /** 虛擬日期（月、日）：月亮盈虧、10/07 校慶彩蛋；播放時跨午夜自動進到下一天（2026-12-09） */
+  month: number;
+  day: number;
   playing: boolean;
   labels: boolean;
   /** 個別關掉的地名標籤（標籤文字） */
@@ -41,6 +45,7 @@ export interface UiState {
 let state: UiState = {
   // 一進來是早上 10 點（2026-12-08）；2026-12-09 使用者改成預設暫停
   hour: 10,
+  ...todayTW(),
   playing: false, // 2026-12-09 使用者：預設暫停，按播放才走
   labels: true,
   hiddenLabels: [],
@@ -101,4 +106,6 @@ export const live = {
   fps: 60,
   /** 晚霞混合：0＝A 金黃暖陽、1＝B 暮色藍紫（換晚霞時慢慢混過去） */
   moodMix: state.sunsetMood === 'twilight' ? 1 : 0,
+  /** 月相 0～1（0＝新月、0.5＝滿月），TimeDriver 每幀照虛擬日期＋時間更新 */
+  moonPhase: 0.5,
 };

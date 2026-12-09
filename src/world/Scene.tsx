@@ -9,8 +9,10 @@ import { AtmosphereSystem } from './AtmosphereSystem';
 import { Buildings } from './Buildings';
 import { CameraRig } from './CameraRig';
 import { CampusGate } from './CampusGate';
-import { Clouds, FloatingIsland, SkyDome, SkyLight, Stars, SunLight, TimeDriver } from './Atmosphere';
+import { Clouds, FloatingIsland, Meteors, SkyDome, SkyLight, Stars, SunLight, TimeDriver } from './Atmosphere';
 import { Island } from './Island';
+import { Anniversary } from './Anniversary';
+import { TempleVisit } from './TempleVisit';
 import { Labels } from './Labels';
 import { LibraryDome } from './LibraryDome';
 import { CampusArt } from './CampusArt';
@@ -59,6 +61,7 @@ export function Scene() {
       <TimeDriver />
       <SkyDome />
       <Stars />
+      <Meteors />
       <AtmosphereSystem />
       <SkyLight />
       <FloatingIsland>
@@ -91,6 +94,8 @@ export function Scene() {
         <MotoBarrier />
         <TaomiSign />
         <Courts />
+        <Anniversary />
+        <TempleVisit />
         <SeismicLab />
         <Trees />
         <StreetLamps />

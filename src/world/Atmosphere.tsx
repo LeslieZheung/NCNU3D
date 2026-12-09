@@ -14,6 +14,7 @@ import { live, store, useStore } from '../state/store';
 import { QUALITY_SHADOW } from './Performance';
 import { createFog, stepAtmosphere } from './AtmosphereSystem';
 import { passed } from './campusLights';
+import { addDays, moonLit, moonPhase } from './calendar';
 import { dampHour, skyAt } from './sky';
 import { skyNow } from './skyNow';
 
@@ -45,7 +46,10 @@ export function TimeDriver() {
     const s = store.get();
     let target = s.hour;
     if (s.playing) {
-      playHour.current = (playHour.current + dt * PLAY_SPEED) % 24;
+      const next = playHour.current + dt * PLAY_SPEED;
+      // 跨過午夜 → 虛擬日期進到下一天
+      if (next >= 24) store.set((st) => addDays(st.month, st.day, 1));
+      playHour.current = next % 24;
       target = playHour.current;
       pushAcc.current += dt;
       if (pushAcc.current > 0.12) { pushAcc.current = 0; store.set({ hour: target }); }
@@ -54,6 +58,7 @@ export function TimeDriver() {
     }
     const prevHour = live.hour;
     live.hour = dampHour(live.hour, target, 3.2, dt);
+    live.moonPhase = moonPhase(s.month, s.day, live.hour);
     // 每次時間往前經過中午 12:00：重新抽今天的晚霞（A 金黃暖陽／B 暮色藍紫）
     if (passed(prevHour, live.hour, 12)) store.set({ sunsetMood: Math.random() < 0.5 ? 'golden' : 'twilight' });
     live.moodMix = THREE.MathUtils.damp(live.moodMix, store.get().sunsetMood === 'twilight' ? 1 : 0, 2.5, dt);
@@ -85,7 +90,7 @@ export function SkyDome() {
           uTop: { value: new THREE.Color() }, uMid: { value: new THREE.Color() },
           uHorizon: { value: new THREE.Color() }, uBelow: { value: new THREE.Color() },
           uSun: { value: new THREE.Color() }, uSunDir: { value: new THREE.Vector3() }, uMoonDir: { value: new THREE.Vector3() },
-          uSunVis: { value: 1 }, uMoonVis: { value: 0 },
+          uSunVis: { value: 1 }, uMoonVis: { value: 0 }, uMoonPhase: { value: 0.5 },
         },
         vertexShader: /* glsl */ `
           varying vec3 vDir;
@@ -96,7 +101,7 @@ export function SkyDome() {
           }`,
         fragmentShader: /* glsl */ `
           uniform vec3 uTop, uMid, uHorizon, uBelow, uSun, uSunDir, uMoonDir;
-          uniform float uSunVis, uMoonVis;
+          uniform float uSunVis, uMoonVis, uMoonPhase;
           varying vec3 vDir;
           void main() {
             vec3 d = normalize(vDir);
@@ -110,8 +115,18 @@ export function SkyDome() {
             }
             float sd = max(dot(d, uSunDir), 0.0);
             col += uSun * (pow(sd, 1100.0) * 7.0 + pow(sd, 14.0) * 0.32 + pow(sd, 3.0) * 0.1 * (1.0 - smoothstep(0.0, 0.5, h))) * uSunVis;
+            // 月亮盈虧（2026-12-09）：月面上的局部座標 (mx, my)，明暗交界是一條橢圓弧（新月 → 上弦 → 滿月 → 下弦）
             float md = max(dot(d, uMoonDir), 0.0);
-            col += vec3(0.92, 0.94, 1.0) * (smoothstep(0.99935, 0.9996, md) * 1.3 + pow(md, 60.0) * 0.07) * uMoonVis;
+            vec3 mR = normalize(cross(vec3(0.0, 1.0, 0.0), uMoonDir));
+            vec3 mU = cross(uMoonDir, mR);
+            float R = 0.0322;
+            float mx = dot(d, mR) / R, my = dot(d, mU) / R;
+            float disk = smoothstep(0.99935, 0.9996, md);
+            float edge = sqrt(max(1.0 - my * my, 0.0));
+            float c = cos(uMoonPhase * 6.2831853);
+            float lit = uMoonPhase < 0.5 ? smoothstep(-0.06, 0.06, -mx - c * edge) : smoothstep(-0.06, 0.06, mx - c * edge);
+            float litFrac = 0.5 - 0.5 * c;
+            col += vec3(0.92, 0.94, 1.0) * (disk * (0.07 + 1.25 * lit) + pow(md, 60.0) * 0.07 * (0.25 + 0.75 * litFrac)) * uMoonVis;
             gl_FragColor = vec4(col, 1.0);
             #include <tonemapping_fragment>
             #include <colorspace_fragment>
@@ -130,6 +145,7 @@ export function SkyDome() {
     u.uMoonDir.value.copy(skyNow.moonDir);
     u.uSunVis.value = smoothstep(-0.1, 0.04, skyNow.sunDir.y);
     u.uMoonVis.value = skyNow.night;
+    u.uMoonPhase.value = live.moonPhase;
   });
   return (
     <mesh material={mat} renderOrder={-10} frustumCulled={false}>
@@ -160,6 +176,61 @@ export function Stars() {
     mat.visible = skyNow.stars > 0.01;
   });
   return <points geometry={geo} material={mat} renderOrder={-9} frustumCulled={false} />;
+}
+
+/**
+ * 流星（2026-12-09）：夜空滿天星時，每隔 7～20 秒隨機劃過一道。
+ * 只有一個 4 個頂點的長條（頭白、尾巴漸暗，加法混色），每幀改頂點位置，不新增物件；白天、黃昏直接隱藏不計算。
+ */
+export function Meteors() {
+  const camera = useThree((st) => st.camera);
+  const m = useMemo(() => {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(12), 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array([1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0]), 3));
+    geo.setIndex([0, 1, 2, 0, 2, 3]);
+    const mat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide });
+    return { geo, mat, rnd: mulberry32(2026), next: 4, t: -1, dur: 0.9, a: new THREE.Vector3(), dir: new THREE.Vector3(), h: new THREE.Vector3(), tl: new THREE.Vector3(), side: new THREE.Vector3(), v: new THREE.Vector3() };
+  }, []);
+  const ref = useRef<THREE.Mesh>(null);
+  useFrame((_, dtRaw) => {
+    const mesh = ref.current;
+    if (!mesh) return;
+    const dt = Math.min(dtRaw, 0.1);
+    const dark = skyNow.stars > 0.6 && store.get().weather === 'clear' && !reducedMotion();
+    if (m.t < 0) {
+      mesh.visible = false;
+      if (!dark) return;
+      m.next -= dt;
+      if (m.next > 0) return;
+      // 起點：天空高處隨機一點；方向：大致往下斜
+      const th = m.rnd() * Math.PI * 2, el = 0.35 + m.rnd() * 0.4;
+      m.a.set(Math.cos(th) * Math.cos(el), Math.sin(el), Math.sin(th) * Math.cos(el)).multiplyScalar(1900);
+      m.dir.set(-Math.sin(th) * (m.rnd() < 0.5 ? 1 : -1), -0.45 - m.rnd() * 0.3, Math.cos(th) * (m.rnd() < 0.5 ? 1 : -1)).normalize();
+      m.dur = 0.7 + m.rnd() * 0.5;
+      m.t = 0;
+      m.next = 7 + m.rnd() * 13;
+    }
+    m.t += dt;
+    const k = m.t / m.dur;
+    if (k >= 1) { m.t = -1; mesh.visible = false; return; }
+    mesh.visible = true;
+    const fade = Math.sin(k * Math.PI) * skyNow.stars;
+    m.h.copy(m.a).addScaledVector(m.dir, k * 520);
+    m.tl.copy(m.h).addScaledVector(m.dir, -150 * (0.4 + 0.6 * Math.sin(k * Math.PI)));
+    m.v.copy(m.h).sub(camera.position).normalize();
+    m.side.crossVectors(m.dir, m.v).normalize().multiplyScalar(2.6);
+    const p = m.geo.getAttribute('position') as THREE.BufferAttribute;
+    p.setXYZ(0, m.h.x + m.side.x, m.h.y + m.side.y, m.h.z + m.side.z);
+    p.setXYZ(1, m.h.x - m.side.x, m.h.y - m.side.y, m.h.z - m.side.z);
+    p.setXYZ(2, m.tl.x - m.side.x * 0.2, m.tl.y - m.side.y * 0.2, m.tl.z - m.side.z * 0.2);
+    p.setXYZ(3, m.tl.x + m.side.x * 0.2, m.tl.y + m.side.y * 0.2, m.tl.z + m.side.z * 0.2);
+    p.needsUpdate = true;
+    const c = m.geo.getAttribute('color') as THREE.BufferAttribute;
+    for (const i of [0, 1]) c.setXYZ(i, fade, fade, fade * 1.05);
+    c.needsUpdate = true;
+  });
+  return <mesh ref={ref} geometry={m.geo} material={m.mat} renderOrder={-8} frustumCulled={false} visible={false} />;
 }
 
 /** 太陽／月亮（同一盞平行光，太陽沉到地平線下才換成月光，切換時亮度是 0，不會跳） */
@@ -195,7 +266,8 @@ export function SunLight() {
     } else {
       l.position.copy(skyNow.moonDir).multiplyScalar(260);
       l.color.copy(moonColor);
-      l.intensity = 0.34 * smoothstep(-0.04, -0.2, y) * smoothstep(0.0, 0.18, skyNow.moonDir.y);
+      // 月光亮度跟著盈虧（新月時也留 35%，夜裡不會全黑看不到島）
+      l.intensity = 0.34 * (0.35 + 0.65 * moonLit(live.moonPhase)) * smoothstep(-0.04, -0.2, y) * smoothstep(0.0, 0.18, skyNow.moonDir.y);
     }
   });
   return (

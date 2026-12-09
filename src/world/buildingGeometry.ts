@@ -339,6 +339,9 @@ export function rectAt(cx: number, cz: number, u: P2, n: P2, hu: number, hn: num
 }
 
 /** 外框上離 (px, pz) 最近的那一邊：投影點、切線 u、外法向 n */
+/** 圖書館門口上層平台（場景座標）：10/07 校慶慶祝的小人圍在這裡（Anniversary.tsx）；getBuildings() 跑過才有值 */
+export const LIB_PLAZA = { x: 0, z: 0, y: 0, u: [1, 0] as P2, n: [0, 1] as P2, ha: 0, hb: 0 };
+
 function frontEdge(poly: P2[], px: number, pz: number) {
   let best = { x: px, z: pz, u: [1, 0] as P2, n: [0, 1] as P2, d: Infinity };
   for (let i = 0; i < poly.length; i++) {
@@ -598,7 +601,7 @@ function buildBuildings(): BuildingBuild {
       const nx = dz / L, nz = -dx / L;
       for (let f = f0; f < f1; f++) for (let k = 0; k < bays; k++) {
         const t = (k + 0.5) / bays;
-        win.push(ax + dx * t + nx * 0.005, baseY + (f + 0.5) * FLOOR_H + (f === 0 ? 0.06 : 0), az + dz * t + nz * 0.005, Math.atan2(nx, nz), hash2(bi * 131 + k, f * 977, 11), bi);
+        win.push(ax + dx * t + nx * 0.005, baseY + (f + 0.5) * FLOOR_H + (f === 0 ? 0.06 : 0), az + dz * t + nz * 0.005, Math.atan2(nx, nz), NIGHT_LIT.has(name) ? hash2(bi * 131 + k, f * 977, 11) : -1, bi); // 不在 NIGHT_LIT 的大樓夜裡不亮（2026-12-09 使用者：管理學院頂樓不會亮燈）
       }
     };
     const allWindows = (p: P2[], f0: number, f1: number) => {
@@ -826,6 +829,10 @@ function buildBuildings(): BuildingBuild {
         const UW = W / 2 + 0.15, rise = (yP - yU) / (N1 + 1);
         for (let k = 0; k < N1; k++) block(trim, band(-UW, UW, pF + k * S1, pF + (k + 1) * S1), yU - 0.05, yP - rise * (k + 1), 0.006);
         for (const sg of [-1, 1]) block(trim, band(sg * (UW + 0.01), sg * (UW + 0.11), pF - 0.05, b1 + 0.08), yU - 0.05, yU + (yP - yU) * 0.55 + 0.08, 0.01);
+      }
+      { // 門廊地板中間那一格（兩排圓柱之間，平的）留給 10/07 慶祝
+        const [cx, cz] = xz(0, (D + 0.25) * 0.58);
+        Object.assign(LIB_PLAZA, { x: cx, z: cz, y: yP, u, n, ha: W / 2 - 0.82, hb: (D + 0.25) * 0.3 });
       }
       return t2;
     }

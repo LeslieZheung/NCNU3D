@@ -18,6 +18,7 @@ import { LABEL_GROUPS, labelEntries, labelGroupOf } from '../world/labelList';
 import { CAMPUS_NOTICES, passed } from '../world/campusLights';
 import { dayGradientCss, type SunsetMood } from '../world/sky';
 import { EcoCard } from './EcoCard';
+import { addDays, ANNIV, isAnniv, mmdd, moonPhase, moonPhaseName, todayTW } from '../world/calendar';
 
 const EMBLEM = `${import.meta.env.BASE_URL}brand/ncnu-emblem.png`;
 const SPRING = { type: 'spring', stiffness: 380, damping: 32, mass: 0.9 } as const;
@@ -188,6 +189,10 @@ export function DynamicIsland() {
   const sunsetMood = useStore((s) => s.sunsetMood);
   const follow = useStore((s) => s.follow);
   const target = useStore((s) => s.hour);
+  const month = useStore((s) => s.month);
+  const day = useStore((s) => s.day);
+  const anniv = isAnniv(month, day);
+  const moon = moonPhaseName(moonPhase(month, day, 0));
   const { h: hour, fps } = useLiveHour();
   const quality = useStore((s) => s.quality);
   const present = animalsAt(hour);
@@ -224,6 +229,11 @@ export function DynamicIsland() {
   const toggle = () => store.set((s) => ({ expanded: !s.expanded }));
   const fly = (key: FlyKey) => store.set((s) => ({ fly: { key, n: (s.fly?.n ?? 0) + 1 }, follow: null }));
   const setHour = (h: number) => store.set({ hour: h, playing: false });
+  /** 全景視角／找回島嶼：解除跟隨、鏡頭平滑飛回全島（CameraRig 的 fly 'overview'） */
+  const home = () => { setInfo(null); fly('overview'); };
+  /** 10/07 校慶：日期跳到 10/07、早上 10:00，鏡頭飛到圖書館門口看慶祝 */
+  const anniversary = () => { store.set({ month: ANNIV.month, day: ANNIV.day, hour: 10, playing: false }); fly('library'); };
+  const shiftDay = (d: number) => store.set((st) => addDays(st.month, st.day, d));
 
   // 開發用：?ui=open 一開就展開、?follow=pangolin 直接跟隨、?night=dark 全黑星空（截圖檢查用；正式版不理會）
   useEffect(() => {
@@ -283,7 +293,11 @@ export function DynamicIsland() {
           <div className="min-w-0 flex-1">
             <div className="truncate text-[0.8125rem] font-medium leading-tight">國立暨南國際大學</div>
             <AnimatePresence mode="wait" initial={false}>
-              {spotting && !expanded ? (
+              {anniv && !expanded ? (
+                <motion.div key="anniv" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.25 }} className="truncate text-[0.6875rem] text-pink-300">
+                  🎂 10/07 暨大校慶紀念日
+                </motion.div>
+              ) : spotting && !expanded ? (
                 <motion.div key={`spot-${spotting}`} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.25 }} className="truncate text-[0.6875rem] text-emerald-300">
                   🐾 發現{FAUNA[spotting].short}出沒
                 </motion.div>
@@ -297,8 +311,17 @@ export function DynamicIsland() {
           <span className="text-lg leading-none" aria-label="天氣">{weatherIcon(weather, hour)}</span>
           <div className="text-right">
             <div className="font-mono text-[0.9375rem] font-semibold tabular-nums leading-tight">{hhmm(hour)}</div>
-            <div className="text-[0.625rem] leading-tight text-amber-300/90">{phaseOf(hour)}</div>
+            <div className="text-[0.625rem] leading-tight text-amber-300/90">{mmdd(month, day)} {phaseOf(hour)}</div>
           </div>
+          {/* 全景視角／找回島嶼（2026-12-09 使用者）：收合、展開都看得到 */}
+          <button
+            type="button"
+            onClick={(e) => { e.stopPropagation(); home(); }}
+            onKeyDown={(e) => e.stopPropagation()}
+            aria-label="全景視角，找回島嶼"
+            title="全景視角／找回島嶼（解除跟隨、鏡頭回到全島）"
+            className="ml-0.5 flex h-8 shrink-0 items-center gap-1 rounded-full bg-sky-400/90 px-2.5 text-[0.75rem] font-medium text-black hover:bg-sky-300 focus-visible:outline-2 focus-visible:outline-white/70"
+          >🧭<span className="hidden min-[380px]:inline">全景</span></button>
           {expanded && (
             <button ref={closeRef} type="button" onClick={toggle} aria-label="收合" className="ml-1 flex h-7 w-7 items-center justify-center rounded-full bg-white/10 text-sm hover:bg-white/20">✕</button>
           )}
@@ -402,6 +425,15 @@ export function DynamicIsland() {
                   />
                   <Chip on={playing} onClick={() => store.set((s) => ({ playing: !s.playing }))} title="時間自動流動">{playing ? '⏸ 暫停' : '▶ 播放'}</Chip>
                 </div>
+
+                <Section title={`日期（播放時過午夜自動換日）・今晚月相 ${moon.icon} ${moon.name}`}>
+                  <Chip onClick={() => shiftDay(-1)} title="前一天">◀</Chip>
+                  <span className="flex items-center rounded-full bg-white/10 px-3 py-1.5 font-mono text-[0.8125rem] tabular-nums leading-none">{mmdd(month, day)}</span>
+                  <Chip onClick={() => shiftDay(1)} title="後一天">▶</Chip>
+                  <Chip onClick={() => store.set(todayTW())} title="回到今天">📅 今天</Chip>
+                  <Chip on={anniv} onClick={anniversary} title="跳到 10/07 早上 10:00，看圖書館前的慶祝">🎂 10/07 校慶紀念日</Chip>
+                  {anniv && <Chip onClick={() => setHour(19)} title="19:00～20:30 圖書館頂樓、行政大樓後方放煙火">🎆 19:00 煙火</Chip>}
+                </Section>
 
                 <Section title="傍晚晚霞（每天中午 12:00 重新隨機）">
                   {MOODS.map((m) => <Chip key={m.key} on={sunsetMood === m.key} onClick={() => store.set({ sunsetMood: m.key })}>{m.icon} {m.label}</Chip>)}
