@@ -48,6 +48,8 @@ export function CameraRig() {
     let down = { x: 0, y: 0, t: 0, multi: false };
     let last = { x: 0, y: 0, t: -1e9 };
     const onDown = (e: PointerEvent) => {
+      // 容器的捕獲階段比畫布上的鏡頭控制先收到：按下那一刻有按著 Ctrl／Shift → 左鍵拖曳改成轉向
+      if (e.pointerType === 'mouse' && ref.current) ref.current.mouseButtons.left = e.ctrlKey || e.shiftKey ? ACTION.ROTATE : ACTION.TRUCK;
       active.add(e.pointerId);
       if (active.size === 1) down = { x: e.clientX, y: e.clientY, t: performance.now(), multi: false };
       else down.multi = true;
@@ -116,6 +118,32 @@ export function CameraRig() {
       window.removeEventListener('pointercancel', onCancel, true);
     };
   }, [gl, camera]);
+
+  // 電腦版轉向（2026-12-09 使用者：電腦版不能轉向；筆電觸控板沒有右鍵拖曳）：
+  //  - 按住 Ctrl 或 Shift 再用左鍵拖曳 → 轉向、傾斜（跟 Google 地圖一樣）
+  //  - 鍵盤 ← → 轉向、↑ ↓ 傾斜（游標在輸入框裡時不動）
+  useEffect(() => {
+    const isField = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+    const setLeft = (rot: boolean) => { const c = ref.current; if (c) c.mouseButtons.left = rot ? ACTION.ROTATE : ACTION.TRUCK; };
+    const onKey = (e: KeyboardEvent) => {
+      setLeft(e.ctrlKey || e.shiftKey);
+      if (e.type !== 'keydown' || isField(e.target)) return;
+      const c = ref.current;
+      if (!c) return;
+      const step = THREE.MathUtils.degToRad(15);
+      const map: Record<string, [number, number]> = { ArrowLeft: [step, 0], ArrowRight: [-step, 0], ArrowUp: [0, -step / 2], ArrowDown: [0, step / 2] };
+      const m = map[e.key];
+      if (!m) return;
+      e.preventDefault();
+      c.smoothTime = 0.25;
+      c.rotate(m[0], m[1], !reducedMotion());
+    };
+    const onBlur = () => setLeft(false);
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('keyup', onKey);
+    window.addEventListener('blur', onBlur);
+    return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onKey); window.removeEventListener('blur', onBlur); };
+  }, []);
 
   useEffect(() => {
     const c = ref.current;
