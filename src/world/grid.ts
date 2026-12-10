@@ -129,6 +129,8 @@ export const OUTLINE = chaikin(campus.boundary, 3);
  *  - 往福安宮的小路（OSM 的服務道路，從科技學院後面一路往南到廟前）
  *  - 暨大狗舍（Google 地圖 23.95565, 120.92455）
  */
+/** 汽車專用道路的尺寸常數（要放在最前面：下面的模組初始化函式會用到，放後面會踩到 TDZ 整頁當掉） */
+export const CAFE_ROAD = { name: '汽車專用道路', w: 7, walk: 2.8, walkName: '汽車專用道路人行道' };
 (function addHiddenPeninsulas() {
   const list = (campus.peninsulas ??= []);
   if (list.some((p) => p.name === '往福安宮的小路')) return;
@@ -465,7 +467,6 @@ export function rimDrop(d: number): number {
  * 筆直雙線柏油路、兩側紅色邊線；北側一條灰褐色磚鋪人行道，再過去是一道矮的水泥擋土牆（牆後草坡）、路燈沿人行道一排；
  * 南側是落葉地與一排大樹，學生餐廳在樹後面。路寬 7 公尺、人行道 2.8 公尺（地圖公尺）。
  */
-export const CAFE_ROAD = { name: '汽車專用道路', w: 7, walk: 2.8, walkName: '汽車專用道路人行道' };
 /** 折線往左右平移 d 公尺（d＜0＝往北：這條路由西往東，法向量 (-dz, dx) 朝南），頭尾各縮 trim 公尺避開路口 */
 export function offsetLine(pts: P2[], d: number, trim = 0): P2[] {
   const out: P2[] = pts.map((p, i) => {
