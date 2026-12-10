@@ -290,6 +290,7 @@ export const OUTLINE = chaikin(campus.boundary, 3);
       const nx = edu.poly[i + 1];
       if (i >= 0 && nx && Math.abs(nx[0] + 14.5) < 0.6) edu.poly.splice(i, 2, [1.8, -80.1]);
     }
+    cafeRoad();
     campus.roads.push({ kind: 'foot', name: '人文學院大門步道', w: 4, pts: [[HUM_GATE.x, HUM_GATE.z - 1], [-12, -45], [-8, -56.5]] });
     campus.roads.push({ kind: 'foot', name: '綜合教學大樓大門步道', w: 4, pts: [[GEN_GATE.x, GEN_GATE.z + 1], [-7.2, -70], [-7.5, -61.5]] });
     // 人院戶外劇場（觀景台西邊草地上的不規則鋪面，照衛星量）
@@ -457,6 +458,34 @@ export function rimDrop(d: number): number {
   if (d >= RIM_M) return 0;
   const t = RIM_M - Math.max(0, d);
   return RIM_M - Math.sqrt(Math.max(0, RIM_M * RIM_M - t * t));
+}
+
+/**
+ * 圖書館與學生餐廳之間那條汽車專用道路（2026-12-09 使用者附座標 23.95046, 120.92590 與街景）：
+ * 筆直雙線柏油路、兩側紅色邊線；北側一條灰褐色磚鋪人行道，再過去是一道矮的水泥擋土牆（牆後草坡）、路燈沿人行道一排；
+ * 南側是落葉地與一排大樹，學生餐廳在樹後面。路寬 7 公尺、人行道 2.8 公尺（地圖公尺）。
+ */
+export const CAFE_ROAD = { name: '汽車專用道路', w: 7, walk: 2.8, walkName: '汽車專用道路人行道' };
+/** 折線往左右平移 d 公尺（d＜0＝往北：這條路由西往東，法向量 (-dz, dx) 朝南），頭尾各縮 trim 公尺避開路口 */
+export function offsetLine(pts: P2[], d: number, trim = 0): P2[] {
+  const out: P2[] = pts.map((p, i) => {
+    const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    return [p[0] - ((b[1] - a[1]) / L) * d, p[1] + ((b[0] - a[0]) / L) * d] as P2;
+  });
+  if (trim > 0 && out.length >= 2) {
+    const cut = (p: P2, q: P2): P2 => { const L = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, t = Math.min(trim / L, 0.45); return [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]; };
+    out[0] = cut(out[0], out[1]);
+    out[out.length - 1] = cut(out[out.length - 1], out[out.length - 2]);
+  }
+  return out;
+}
+function cafeRoad() {
+  const r = campus.roads.find((x) => x.name === CAFE_ROAD.name);
+  if (!r || campus.roads.some((x) => x.name === CAFE_ROAD.walkName)) return;
+  r.w = CAFE_ROAD.w;
+  r.edge = 'red';
+  campus.roads.push({ kind: 'foot', name: CAFE_ROAD.walkName, w: CAFE_ROAD.walk, pave: 'brick', pts: offsetLine(r.pts, -(CAFE_ROAD.w / 2 + CAFE_ROAD.walk / 2 + 0.1), 6) });
 }
 
 let GRID: Grid | null = null;

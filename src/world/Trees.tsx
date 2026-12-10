@@ -15,7 +15,7 @@ import { campus } from '../data/types';
 import { CELL_M, CLAY, M, MAX_TREES, TREE_EXAG } from '../lib/config';
 import { mulberry32, valueNoise } from '../lib/rng';
 import { useStore } from '../state/store';
-import { C, cellOf, getGrid, groundY } from './grid';
+import { C, CAFE_ROAD, cellOf, getGrid, groundY } from './grid';
 import { giantTreeSpot, ncnuSpot } from './NcnuLetters';
 import { COURT_RECT, courtyardCherries, HUM_TREES, noTreePolys } from './campusExtras';
 import { CANOPY, registerTreeGeometry } from './season';
@@ -204,7 +204,9 @@ function placeTrees(): Record<Species, Placement[]> {
   trackRows = false;
   for (const r of campus.roads) {
     if (r.kind !== 'main' && r.kind !== 'service') continue;
-    const off = r.w / 2 + 3, step = 15;
+    // 學生餐廳北邊那條路（街景）：南側落葉地上一排大樹（離路邊 3 公尺）、北側在擋土牆後的草坡上；樹比較密
+    const cafe = r.name === CAFE_ROAD.name;
+    const off = r.w / 2 + 3, step = cafe ? 11 : 15;
     let carry = rnd() * step;
     for (let s = 1; s < r.pts.length; s++) {
       const [ax, az] = r.pts[s - 1], [bx, bz] = r.pts[s];
@@ -214,7 +216,7 @@ function placeTrees(): Record<Species, Placement[]> {
       let d = carry;
       for (; d < L; d += step) {
         const t = d / L;
-        for (const side of [-off, off]) {
+        for (const side of cafe ? [-(r.w / 2 + CAFE_ROAD.walk + 3), off] : [-off, off]) {
           const x = ax + (bx - ax) * t + nx * side, z = az + (bz - az) * t + nz * side;
           if (rowNear(x, z) || NO_TREE_POLYS.some((p) => pointInPoly(x, z, p))) continue;
           put(r.kind === 'main' && rnd() < 0.3 ? 'cherry' : 'broad', x, z, true);

@@ -22,7 +22,7 @@ import { campus } from '../data/types';
 import { BUILDING_EXAG, M } from '../lib/config';
 import { bbox, pointInPoly } from '../lib/geo';
 import { live } from '../state/store';
-import { C, cellOf, getGrid, groundY } from './grid';
+import { C, CAFE_ROAD, cellOf, getGrid, groundY } from './grid';
 import { GATE_CLEAR } from './CampusGate';
 import { MOTO_RAMP_POLY, stadium, STAR_PLAZA_POLY, TRACK, TRI_POLY } from './spotsHidden';
 import { NIGHT_LIT } from './buildingGeometry';
@@ -142,7 +142,19 @@ export function placeLampsZoned(): Lamp[] {
   curZone = 'general';
   // 田徑場（體育場）外圍一圈
   { const ring = stadium(TRACK.r + TRACK.lanes * TRACK.lw + 5, 4); for (let i = 0; i < ring.length; i += 1) tryPut(ring[i][0], ring[i][1]); }
+  // 學生餐廳北邊那條路（街景）：路燈只在北側人行道上一排，每 20 公尺一盞；路本身不再兩側交錯放
+  const walk = campus.roads.find((r) => r.name === CAFE_ROAD.walkName);
+  if (walk) {
+    curZone = 'cafeteria';
+    for (let s = 1; s < walk.pts.length; s++) {
+      const [ax, az] = walk.pts[s - 1], [bx, bz] = walk.pts[s];
+      const L = Math.hypot(bx - ax, bz - az);
+      for (let d = 4; d < L; d += 20) tryPut(ax + ((bx - ax) * d) / L, az + ((bz - az) * d) / L);
+    }
+    curZone = 'general';
+  }
   for (const r of roads) {
+    if (r.name === CAFE_ROAD.name || r.name === CAFE_ROAD.walkName) continue;
     const car = r.kind === 'main' || r.kind === 'service';
     const step = car ? 24 : 18;
     const pad = car ? 30 : 24;

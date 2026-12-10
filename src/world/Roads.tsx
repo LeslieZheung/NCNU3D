@@ -6,15 +6,19 @@
 import { useMemo } from 'react';
 import * as THREE from 'three';
 import { campus, type Road } from '../data/types';
-import { CLAY, M } from '../lib/config';
-import { getGrid, groundY } from './grid';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { BUILDING_EXAG, CLAY, M } from '../lib/config';
+import { CAFE_ROAD, getGrid, groundY, offsetLine } from './grid';
 
 const ASPHALT = new THREE.Color('#B9B2C0');
 const MOTO = new THREE.Color('#B7AAB4'); // 機車道：帶一點暖粉的灰，從空中分得出來
 const PAVER = new THREE.Color('#F2EFE9');
+const BRICK = new THREE.Color('#A8968A'); // 學生餐廳北邊人行道：灰褐色磚（街景）
 
-/** 每種路的畫法：寬度（公尺）、離地高度（場景單位，避免跟地表打架）、樣式（0 柏油有虛線、1 石板、2 柏油無線） */
+/** 每種路的畫法：寬度（公尺）、離地高度（場景單位，避免跟地表打架）、樣式（0 柏油有虛線、1 石板、2 柏油無線、3 柏油兩側紅線） */
 function styleOf(r: Road): { w: number; lift: number; style: number; color: THREE.Color } {
+  if (r.edge === 'red') return { w: r.w, lift: 0.075, style: 3, color: ASPHALT };
+  if (r.pave === 'brick') return { w: r.w, lift: 0.06, style: 1, color: BRICK };
   if (r.kind === 'main') return { w: Math.max(r.w, 8), lift: 0.09, style: 0, color: r.moto ? MOTO : ASPHALT };
   if (r.kind === 'service') return { w: Math.max(r.w, 5.5), lift: 0.075, style: r.moto ? 0 : 2, color: r.moto ? MOTO : ASPHALT };
   if (r.kind === 'plaza') return { w: 4.2, lift: 0.06, style: 1, color: PAVER };
@@ -84,7 +88,7 @@ function buildRoads(): THREE.BufferGeometry {
       }
       // 兩端圓頭（2026-12-08 使用者回報校門口、路口「破圖」：圓頭的頂點 v 全是 0.5，著色器把整個圓頭當成中線虛線塗成白色
       // → 圓頭一律用「無虛線」樣式，路緣暗邊照實際橫向位置給 v）
-      const capStyle = style === 0 ? 2 : style === 1 ? 2 : style;
+      const capStyle = style === 0 || style === 1 || style === 3 ? 2 : style;
       for (const end of [0, P.length - 1]) {
         const [x, y, z] = P[end];
         const o = P[end === 0 ? 1 : P.length - 2];
@@ -147,6 +151,11 @@ function roadMaterial() {
             float gap = smoothstep(0.0, max(fw.x, fw.y) * 1.5, d);
             float fade = 1.0 - smoothstep(0.2, 0.5, max(fw.x, fw.y));
             diffuseColor.rgb *= 1.0 - 0.16 * gap * fade;
+          } else if (vStyle > 2.5) {
+            // 兩側紅色邊線（離路緣約 0.35 公尺、寬約 0.15 公尺）
+            float d = abs(abs(vRoad.y - 0.5) - 0.44);
+            float red = 1.0 - smoothstep(0.012, 0.012 + fwR.y * 1.5, d);
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.22, 0.24), red);
           } else if (vStyle < 0.5) {
             // 奶白中線虛線（6 公尺一段）＋柔和路緣
             float dash = (1.0 - smoothstep(0.035, 0.035 + fwR.y * 1.5, abs(vRoad.y - 0.5))) * step(fract(vRoad.x / 6.0), 0.5);
@@ -162,7 +171,45 @@ function roadMaterial() {
   return mat;
 }
 
+/** 學生餐廳北邊人行道外側的矮水泥擋土牆（街景：約 0.8 公尺高、牆頂平的），沿人行道北緣一段一段接起來 */
+function buildCafeWall(): THREE.BufferGeometry | null {
+  const walk = campus.roads.find((r) => r.name === CAFE_ROAD.walkName);
+  if (!walk) return null;
+  const g = getGrid();
+  const line = offsetLine(walk.pts, -(CAFE_ROAD.walk / 2 + 0.25));
+  const H = 0.8 * M * BUILDING_EXAG, T = 0.35; // 高（場景單位）、厚（公尺）
+  const parts: THREE.BufferGeometry[] = [];
+  for (let s = 1; s < line.length; s++) {
+    const [ax, az] = line[s - 1], [bx, bz] = line[s];
+    const L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(L / 3));
+    for (let k = 0; k < n; k++) {
+      const t0 = k / n, t1 = (k + 1) / n;
+      const x0 = ax + (bx - ax) * t0, z0 = az + (bz - az) * t0, x1 = ax + (bx - ax) * t1, z1 = az + (bz - az) * t1;
+      const y0 = groundY(g, x0, z0), y1 = groundY(g, x1, z1);
+      if (y0 == null || y1 == null) continue;
+      const len = Math.hypot(x1 - x0, z1 - z0);
+      const box = new THREE.BoxGeometry(len * M + 0.01, H + 0.15, T * M);
+      box.translate(0, (H + 0.15) / 2 - 0.15, 0);
+      box.rotateY(-Math.atan2(z1 - z0, x1 - x0));
+      box.translate(((x0 + x1) / 2) * M, Math.min(y0, y1) + 0.02, ((z0 + z1) / 2) * M);
+      parts.push(box);
+    }
+  }
+  if (!parts.length) return null;
+  const geo = mergeGeometries(parts, false);
+  parts.forEach((p) => p.dispose());
+  return geo;
+}
+
 export function Roads() {
-  const { geo, mat } = useMemo(() => ({ geo: buildRoads(), mat: roadMaterial() }), []);
-  return <mesh geometry={geo} material={mat} receiveShadow />;
+  const { geo, mat, wall, wallMat } = useMemo(() => ({
+    geo: buildRoads(), mat: roadMaterial(), wall: buildCafeWall(),
+    wallMat: new THREE.MeshStandardMaterial({ color: '#C9C6BF', ...CLAY }),
+  }), []);
+  return (
+    <>
+      <mesh geometry={geo} material={mat} receiveShadow />
+      {wall && <mesh geometry={wall} material={wallMat} castShadow receiveShadow />}
+    </>
+  );
 }
