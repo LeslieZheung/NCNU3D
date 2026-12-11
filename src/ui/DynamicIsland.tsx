@@ -254,6 +254,16 @@ export function DynamicIsland() {
   }, []);
 
   // 焦點管理：用鍵盤展開時焦點移到「收合」鈕；收合時（焦點原本在面板裡）回到動態島本身，鍵盤操作不會迷路
+  // 手機上展開面板幾乎蓋住整個畫面（2026-12-11 回饋）：直式最多佔半個螢幕（上面那行 portrait:max-h），
+  // 而且一碰地圖（3D 畫布）就自動收起，不用找關閉鈕
+  useEffect(() => {
+    if (!expanded) return;
+    const onDown = (e: PointerEvent) => {
+      if (e.target instanceof HTMLCanvasElement) store.set({ expanded: false });
+    };
+    window.addEventListener('pointerdown', onDown, true);
+    return () => window.removeEventListener('pointerdown', onDown, true);
+  }, [expanded]);
   const wasExpanded = useRef(expanded);
   useEffect(() => {
     if (expanded === wasExpanded.current) return;
@@ -358,7 +368,7 @@ export function DynamicIsland() {
               initial={{ opacity: 0, height: 0 }}
               animate={{ opacity: 1, height: 'auto', transition: { height: SPRING, opacity: { duration: 0.22, delay: 0.06 } } }}
               exit={{ opacity: 0, height: 0, transition: { height: { type: 'spring', stiffness: 420, damping: 40 }, opacity: { duration: 0.12 } } }}
-              className="max-h-[calc(100dvh-96px)] overflow-y-auto overscroll-contain"
+              className="max-h-[calc(100dvh-96px)] overflow-y-auto overscroll-contain portrait:max-h-[min(calc(100dvh-96px),52dvh)]"
             >
               <div className="space-y-4 px-4 pb-4 pt-1">
                 {/* 生態雷達放在最上面（2026-12-08 使用者：手機上好像沒有動物介紹 → 原本要往下捲才看得到，不在場的動物也點不開） */}

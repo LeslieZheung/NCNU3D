@@ -12,7 +12,7 @@ import { animalsAt } from '../data/fauna';
 import { live, store, type AnimalKey } from '../state/store';
 import { FOLLOW_OFFSET, OVERVIEW_CAM, OVERVIEW_TARGET, getSpots } from './spots';
 import { reducedMotion } from '../lib/motion';
-import { labelItems } from './Labels';
+import { labelItems, visibleLabels } from './Labels';
 import { M } from '../lib/config';
 import { getGrid, groundY } from './grid';
 
@@ -25,6 +25,22 @@ function overviewScale() {
   const vf = THREE.MathUtils.degToRad(38 / 2), hf = Math.atan(Math.tan(vf) * aspect);
   const need = 96 / Math.sin(Math.min(vf, hf));
   return need / OVERVIEW_CAM.distanceTo(OVERVIEW_TARGET);
+}
+
+/**
+ * 縮放範圍（2026-12-11 回饋：放大過頭只剩一片草地、縮小過頭整座島出框，要按全景才找得回來）
+ *  - 最近：minDist()（看得到一整棟樓跟旁邊的路，不會只剩草地）；跟隨動物時放寬到 FOLLOW_MIN
+ *  - 最遠：全島剛好入鏡的距離再多 35%（照畫面直橫比算，直式手機自然拉得比較遠）
+ *  - 拉越遠，鏡頭看的那一點越往島中央收：縮到最遠時整座島一定在畫面中間
+ */
+const MIN_DIST = 9;
+/** 直式手機畫面窄，左右看得到的範圍少很多 → 最近距離跟著拉遠（電腦 9、直式手機約 14） */
+const minDist = () => MIN_DIST * Math.sqrt(fitScale());
+/** 跟隨動物時可以拉得比較近（動物很小） */
+const FOLLOW_MIN = 2.5;
+const ISLAND_R = 78; // 看的那一點平常可以移動的範圍（島的半徑，場景單位）
+function overviewDist() {
+  return OVERVIEW_CAM.distanceTo(OVERVIEW_TARGET) * overviewScale();
 }
 
 function fitScale() {
@@ -75,7 +91,7 @@ export function CameraRig() {
       // 1. 附近有地名標籤 → 飛到那裡
       let best: ReturnType<typeof labelItems>[number] | null = null, bd = 44;
       if (s.labels) for (const it of labelItems()) {
-        if (s.hiddenLabels.includes(it.text)) continue;
+        if (s.hiddenLabels.includes(it.text) || !visibleLabels.has(it.text)) continue;
         v.set(it.pos[0], it.pos[1] + live.floatY, it.pos[2]).project(camera);
         if (v.z > 1) continue;
         const sx = r.left + ((v.x + 1) / 2) * r.width, sy = r.top + ((1 - v.y) / 2) * r.height;
@@ -90,7 +106,7 @@ export function CameraRig() {
         const h = Math.max(0, best.top - best.ground);
         const t = new THREE.Vector3(best.pos[0], best.ground + h * 0.4 + live.floatY, best.pos[2]);
         // 直式手機畫面窄，拉遠一點才放得下整棟
-        const dist = THREE.MathUtils.clamp(4 + h * 2.5, 4, 10) * Math.sqrt(fitScale());
+        const dist = Math.max(minDist(), THREE.MathUtils.clamp(4 + h * 2.5, 4, 10) * Math.sqrt(fitScale()));
         const polar = Math.min(c.polarAngle, 0.95), az = c.azimuthAngle;
         const p = new THREE.Vector3().setFromSphericalCoords(dist, polar, az).add(t);
         c.setLookAt(p.x, p.y, p.z, t.x, t.y, t.z, anim);
@@ -104,7 +120,7 @@ export function CameraRig() {
       const hit = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -tg.y), new THREE.Vector3());
       if (!hit) { c.dolly(c.distance * 0.5, anim); return; }
       const pos = c.getPosition(new THREE.Vector3());
-      const k = c.distance * 0.5 < 2.2 ? 2.2 / c.distance : 0.5;
+      const md = minDist(), k = c.distance * 0.5 < md ? md / c.distance : 0.5;
       const nt = hit.clone().add(tg.clone().sub(hit).multiplyScalar(k));
       const np = hit.clone().add(pos.clone().sub(hit).multiplyScalar(k));
       c.setLookAt(np.x, np.y, np.z, nt.x, nt.y, nt.z, anim);
@@ -211,6 +227,32 @@ export function CameraRig() {
       const gy = groundY(getGrid(), p.x / M, p.z / M);
       if (gy != null && p.y < gy + live.floatY + 0.3) c.setPosition(p.x, gy + live.floatY + 0.3, p.z, false);
     }
+    { const want = s.follow ? FOLLOW_MIN : minDist(); if (c.minDistance !== want) c.minDistance = want; }
+    // 看的那一點不能沉到地底（2026-12-11：滾輪往游標放大時，那一點會被一路帶進島的岩石裡，
+    // 距離縮不下來、鏡頭跟著鑽進土裡，畫面只剩草地或天空）→ 鏡頭跟那一點一起抬回地面，視角方向不變
+    if (!s.follow) {
+      const t = c.getTarget(tmp.current);
+      const gy = groundY(getGrid(), t.x / M, t.z / M);
+      const floor = (gy ?? OVERVIEW_TARGET.y - live.floatY) + live.floatY - 0.4;
+      if (t.y < floor) {
+        const dy = floor + 0.4 - t.y, p = c.getPosition(new THREE.Vector3());
+        c.setLookAt(p.x, p.y + dy, p.z, t.x, t.y + dy, t.z, false);
+      }
+    }
+    // 縮遠時把看的那一點往島中央收（拉近時可以自由移到島的任何角落）
+    {
+      const far = overviewDist();
+      if (Math.abs(c.maxDistance - far * 1.35) > 1) c.maxDistance = far * 1.35;
+      const t = c.getTarget(tmp.current);
+      // 距離從全島的一半 → 全島：允許半徑從整座島線性縮到 12
+      const k = THREE.MathUtils.clamp((c.distance - far * 0.5) / (far * 0.5), 0, 1);
+      const allow = THREE.MathUtils.lerp(ISLAND_R, 12, k);
+      const dx = t.x - OVERVIEW_TARGET.x, dz = t.z - OVERVIEW_TARGET.z, d = Math.hypot(dx, dz);
+      if (d > allow + 0.01 && !s.follow) {
+        const f = allow / d;
+        c.moveTo(OVERVIEW_TARGET.x + dx * f, t.y, OVERVIEW_TARGET.z + dz * f, false);
+      }
+    }
     c.getTarget(live.camTarget);
     live.camDist = c.distance;
   });
@@ -219,7 +261,7 @@ export function CameraRig() {
     <CameraControls
       ref={ref}
       makeDefault
-      minDistance={2.2}
+      minDistance={MIN_DIST}
       maxDistance={760}
       maxPolarAngle={Math.PI * 0.495}
       dollySpeed={1}
