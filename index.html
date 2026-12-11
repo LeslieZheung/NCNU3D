@@ -9,8 +9,133 @@
     <meta name="robots" content="noindex, nofollow" />
     <title>國立暨南國際大學・微縮積木浮空島</title>
     <meta name="claude:search" content="A clay-toy style 3D floating island model of a Taiwanese university campus, built with blocky low-poly buildings, trees, roads and sports fields. Visitors orbit the island, switch between dawn, daytime, golden hour and starry night, fly the camera to landmarks, and follow small block animals. A pill-shaped dynamic island panel at the top holds the controls. Similar to a miniature diorama or tilt-shift city toy." />
+    <!--
+      載入畫面（2026-12-11 使用者：第一次開要等快一分鐘、中間完全沒進度，看起來像壞掉）
+      寫在 HTML 裡、不靠打包的程式：網頁一打開就出現，不用等 1.7MB 的程式下載完。
+      白底、暨大官方「校徽＋中英文標準字」（service.ncnu.edu.tw 網頁素材，單色遮罩，顏色用暨大藍上色）。
+      進度由程式回報（src/boot.ts）：下載 → 啟動 → 校園一塊一塊蓋起來 → 第一個畫面畫好 → 淡出。
+    -->
+    <style>
+      #boot {
+        position: fixed; inset: 0; z-index: 2147483647;
+        display: flex; flex-direction: column; align-items: center; justify-content: center;
+        padding: 24px; box-sizing: border-box;
+        background: #fff; color: #2a4198;
+        font-family: "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
+        -webkit-font-smoothing: antialiased;
+        transition: opacity .6s ease;
+      }
+      #boot.boot-out { opacity: 0; pointer-events: none; }
+      #boot .boot-logo {
+        width: min(78vw, 380px); aspect-ratio: 900 / 156;
+        background: #2a4198;
+        -webkit-mask: var(--logo) center / contain no-repeat;
+        mask: var(--logo) center / contain no-repeat;
+      }
+      #boot .boot-kicker { margin-top: 44px; font-size: 13px; letter-spacing: .6em; padding-left: .6em; color: #6e7fa8; }
+      #boot .boot-title { margin-top: 14px; font-size: 26px; font-weight: 600; letter-spacing: .28em; padding-left: .28em; }
+      #boot .boot-sub { margin-top: 12px; font-size: 14px; color: #6e7fa8; min-height: 1.5em; text-align: center; line-height: 1.6; }
+      #boot .boot-bar { margin-top: 30px; width: min(64vw, 260px); height: 4px; border-radius: 4px; background: #e3e8f3; overflow: hidden; }
+      #boot .boot-bar { position: relative; }
+      #boot .boot-fill { height: 100%; width: 0; border-radius: 4px; background: #2a4198; transition: width .35s ease; }
+      /* 流光：只用 transform，主執行緒在算最重的那一塊時也照樣在跑（看得出沒當掉） */
+      #boot .boot-bar::after {
+        content: ""; position: absolute; inset: 0; width: 40%;
+        background: linear-gradient(90deg, transparent, rgba(255,255,255,.75), transparent);
+        animation: boot-shine 1.4s linear infinite; will-change: transform;
+      }
+      @keyframes boot-shine { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+      #boot .boot-pct { margin-top: 10px; font-size: 12px; color: #6e7fa8; font-variant-numeric: tabular-nums; }
+      #boot .boot-btn {
+        display: none; margin-top: 22px; padding: 10px 26px; border: 0; border-radius: 999px;
+        background: #2a4198; color: #fff; font: inherit; font-size: 15px; cursor: pointer;
+      }
+      #boot.boot-fail .boot-btn { display: inline-block; }
+      #boot.boot-fail .boot-bar, #boot.boot-fail .boot-pct { display: none; }
+      @media (prefers-reduced-motion: reduce) { #boot, #boot .boot-fill { transition: none; } #boot .boot-bar::after { animation: none; } }
+    </style>
   </head>
   <body>
+    <div id="boot" role="status" aria-live="polite">
+      <div class="boot-logo" role="img" aria-label="國立暨南國際大學 National Chi Nan University"></div>
+      <div class="boot-kicker">暨大漫遊</div>
+      <div class="boot-title" id="boot-title">地圖載入中</div>
+      <div class="boot-sub" id="boot-sub">正在準備校園景觀，請稍候。</div>
+      <div class="boot-bar"><div class="boot-fill" id="boot-fill"></div></div>
+      <div class="boot-pct" id="boot-pct">0%</div>
+      <button class="boot-btn" id="boot-btn" type="button" onclick="location.reload()">重新整理</button>
+    </div>
+    <script>
+      (function () {
+        var el = document.getElementById('boot');
+        var fill = document.getElementById('boot-fill');
+        var pct = document.getElementById('boot-pct');
+        var sub = document.getElementById('boot-sub');
+        var title = document.getElementById('boot-title');
+        el.style.setProperty('--logo', 'url("' + new URL('brand/ncnu-logo-mask.webp', document.baseURI).href + '")');
+        var shown = 0, target = 0, finished = false, failed = false, t0 = Date.now(), slow = false;
+        function paint() {
+          var v = Math.round(shown);
+          fill.style.width = v + '%';
+          pct.textContent = v + '%';
+        }
+        // 程式還在下載時（沒有任何回報）也讓進度慢慢往前爬，最多到 14%
+        var creep = setInterval(function () {
+          if (finished || failed) return clearInterval(creep);
+          var cap = target < 15 ? 14 : target;
+          if (shown < cap) shown = Math.min(cap, shown + (target < 15 ? 0.6 : 1.5));
+          if (shown < target) shown = target;
+          paint();
+          if (!slow && Date.now() - t0 > 25000) {
+            slow = true;
+            sub.innerHTML = '還在載入中，第一次打開比較久，<br>手機大約要半分鐘到一分鐘，請再等一下。';
+          }
+        }, 120);
+        function fail(msg) {
+          if (finished || failed) return;
+          failed = true;
+          el.classList.add('boot-fail');
+          title.textContent = '地圖載入失敗';
+          sub.innerHTML = '可能是網路不穩，或這台裝置的瀏覽器不支援 3D 繪圖（WebGL）。<br>請重新整理再試一次。' +
+            (msg ? '<br><small style="opacity:.7">' + String(msg).replace(/[<>&]/g, '').slice(0, 120) + '</small>' : '');
+        }
+        window.__boot = {
+          // p：0～100；label：目前在做什麼
+          progress: function (p, label) {
+            if (finished || failed) return;
+            target = Math.max(target, Math.min(99, p));
+            if (label && !slow) sub.textContent = label;
+          },
+          done: function () {
+            if (finished || failed) return;
+            finished = true;
+            shown = target = 100; paint();
+            setTimeout(function () {
+              el.classList.add('boot-out');
+              setTimeout(function () { el.remove(); }, 700);
+            }, 250);
+          },
+          fail: fail,
+          isDone: function () { return finished; },
+        };
+        // 3D 繪圖不支援就不用等了
+        try {
+          var c = document.createElement('canvas');
+          if (!(c.getContext('webgl2') || c.getContext('webgl'))) fail('WebGL unavailable');
+        } catch (e) { fail('WebGL unavailable'); }
+        // 程式檔下載失敗、或載入期間程式出錯 → 顯示錯誤與重新整理（畫面出來之後的錯誤不管）
+        window.addEventListener('error', function (e) {
+          if (finished) return;
+          var t = e.target;
+          if (t && t.tagName === 'SCRIPT') return fail('程式檔下載失敗');
+          if (t && t !== window) return; // 圖片等資源載入失敗不算
+          fail(e.message);
+        }, true);
+        window.addEventListener('unhandledrejection', function (e) {
+          if (!finished) fail(e.reason && e.reason.message);
+        });
+      })();
+    </script>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

@@ -1,3 +1,4 @@
+import { bootState } from '../boot';
 // 讓 FPS 穩定在 45–60：
 //  1. FrameLimiter：自己跑 requestAnimationFrame，最多每秒 60 格（120／144Hz 螢幕不會白白多畫一倍）。
 //  2. Quality：drei 的 PerformanceMonitor 量平均 FPS，低於 45 就降一級畫質、穩定高於 58 再升回來（降級後 20 秒內不升，避免來回震盪；不設次數上限，一直會調）。
@@ -27,6 +28,8 @@ export function FrameLimiter({ fps = FPS_CAP }: { fps?: number }) {
     const loop = (now: number) => {
       raf = requestAnimationFrame(loop);
       // 1 毫秒容差：60Hz 螢幕每一格都畫；120／144Hz 螢幕平均每秒 60 格
+      // 校園還在一塊一塊蓋（載入畫面）：先不畫，時間留給建造
+      if (bootState.building) return;
       if (now - last < step - 1) return;
       last = Math.max(last + step, now - step);
       advance(now / 1000);

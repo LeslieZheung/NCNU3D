@@ -42,6 +42,7 @@ import { Courts } from './Courts';
 import { SeismicLab } from './SeismicLab';
 import { IndigenousReserve } from './IndigenousReserve';
 import { Trees } from './Trees';
+import { Staged } from './Staged';
 
 export function Scene() {
   return (
@@ -65,6 +66,8 @@ export function Scene() {
       <AtmosphereSystem />
       <SkyLight />
       <FloatingIsland>
+        {/* 一塊一塊蓋、邊蓋邊回報載入進度（見 Staged.tsx） */}
+        <Staged>
         <SunLight />
         <Island />
         <AreaPads />
@@ -106,6 +109,7 @@ export function Scene() {
         <Fauna />
         <Vehicles />
         <Labels />
+        </Staged>
       </FloatingIsland>
       <Clouds />
       <Petals />
