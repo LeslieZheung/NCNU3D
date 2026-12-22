@@ -9,7 +9,7 @@ import { mulberry32 } from '../lib/rng';
 import { drapePad } from './AreaPads';
 import { Acc, block, quad, rectAt, tube, type V3 } from './buildingGeometry';
 import { getGrid, groundY } from './grid';
-import { ARCHERY, BALL, BALL_ARC, BALL_SHEDS, COFFEE, COFFEE_POLY, FARM, GOLF_NET, TEMPLE, WH } from './spotsHidden';
+import { ARCHERY, BALL, BALL_ARC, BALL_SHEDS, COFFEE, COFFEE_POLY, FARM, GOLF_NET, WH } from './spotsHidden';
 
 const K = M * 1.6; // Q 版公尺（跟校門、校碑一樣）
 
@@ -24,14 +24,13 @@ interface Inst { pos: THREE.Vector3; scale: THREE.Vector3 }
 function build() {
   const g = getGrid();
   const gy = (x: number, z: number, fb = 0) => groundY(g, x, z) ?? fb;
-  const keys = ['outfield', 'dirt', 'infield', 'white', 'fence', 'yellow', 'concrete', 'blueRoof', 'grey', 'litter', 'soil', 'crop', 'fallow', 'house', 'roof', 'dark', 'yard', 'post', 'shedRoof',
-    'granite', 'templeRed', 'tile', 'brickRed', 'gold', 'tileWhite', 'steel', 'shedGrey', 'shedRoof2', 'plaza', 'parapet',
-    'wall', 'wRoof', 'rRoof', 'bRoof', 'turf', 'straw', 'tgtW', 'tgtK', 'tgtB', 'tgtR', 'tgtY', 'slab', 'stone', 'trunk', 'gateBlue', 'ironRoof', 'warn', 'cement', 'slabRoof'] as const;
+  const keys = ['outfield', 'dirt', 'infield', 'white', 'fence', 'yellow', 'concrete', 'blueRoof', 'grey', 'litter', 'soil', 'crop', 'fallow', 'house', 'dark', 'yard', 'shedRoof',
+    'templeRed', 'steel', 
+    'wall', 'wRoof', 'rRoof', 'bRoof', 'turf', 'straw', 'tgtW', 'tgtK', 'tgtB', 'tgtR', 'tgtY', 'stone', 'trunk', 'gateBlue', 'ironRoof', 'warn', 'cement', 'slabRoof'] as const;
   const A = Object.fromEntries(keys.map((k) => [k, new Acc()])) as Record<(typeof keys)[number], Acc>;
   for (const a of Object.values(A)) a.b = -1;
   const net = new Acc(); net.b = -1;
-  const shrubs: Inst[] = [], berries: Inst[] = [], shade: Inst[] = [], lanterns: Inst[] = [], golds: Inst[] = [];
-  const roundWins: Array<{ pos: THREE.Vector3; yaw: number }> = [];
+  const shrubs: Inst[] = [], berries: Inst[] = [], shade: Inst[] = [];
   const greenhouses: Array<{ pos: THREE.Vector3; len: number; r: number; yaw: number }> = [];
   const rnd = mulberry32(8812);
 
@@ -399,129 +398,20 @@ function build() {
     }
   }
 
-  // ---------- 埔里大坪福安宮（土地公廟），照街景 ----------
-  {
-    const T = TEMPLE, f = T.f, u: P2 = [f[1], -f[0]];
-    const o: P2 = [T.x, T.z];
-    const y0 = gy(o[0], o[1]);
-    // 局部座標（Q 版公尺）：a＝左右（u）、b＝前後（f，往前為正）
-    const L = (a: number, b: number, y: number): V3 => [o[0] * M + (u[0] * a + f[0] * b) * K, y0 + y * K, o[1] * M + (u[1] * a + f[1] * b) * K];
-    const boxL = (acc: Acc, a: number, b: number, ha: number, hb: number, ya: number, yb: number, r = 0.006) => {
-      const c = L(a, b, 0);
-      block(acc, rectAt(c[0], c[2], u, f, ha * K, hb * K), ya <= 0 ? y0 - 0.3 : y0 + ya * K, y0 + yb * K, r);
-    };
-    const quad2 = (acc: Acc, p: V3[]) => {
-      const ux = p[1][0] - p[0][0], uy = p[1][1] - p[0][1], uz = p[1][2] - p[0][2];
-      const vx = p[2][0] - p[0][0], vy = p[2][1] - p[0][1], vz = p[2][2] - p[0][2];
-      let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-      const l = Math.hypot(nx, ny, nz) || 1;
-      nx /= l; ny /= l; nz /= l;
-      if (ny < 0) { nx = -nx; ny = -ny; nz = -nz; }
-      quad(acc, p, [nx, ny, nz]);
-    };
-    /** 燕尾翹脊的兩坡屋頂：屋脊沿 a 方向；四個簷角往上翹、屋脊兩端往上捲，兩端山牆是紅磚三角 */
-    const roof = (a0: number, b0: number, hu: number, hn: number, ye: number, yr: number, gable = true) => {
-      quad2(A.tile, [L(a0 - hu, b0 + hn, ye), L(a0 + hu, b0 + hn, ye), L(a0 + hu, b0, yr), L(a0 - hu, b0, yr)]);
-      quad2(A.tile, [L(a0 + hu, b0 - hn, ye), L(a0 - hu, b0 - hn, ye), L(a0 - hu, b0, yr), L(a0 + hu, b0, yr)]);
-      for (const sb of [1, -1]) tube(A.tile, L(a0 - hu, b0 + sb * hn, ye), L(a0 + hu, b0 + sb * hn, ye), 0.1 * K, 0.1 * K, 6);
-      tube(A.tile, L(a0 - hu * 0.92, b0, yr + 0.06), L(a0 + hu * 0.92, b0, yr + 0.06), 0.14 * K, 0.14 * K, 8);
-      for (const sa of [1, -1]) {
-        tube(A.tile, L(a0 + sa * hu * 0.92, b0, yr + 0.06), L(a0 + sa * (hu * 0.92 + 0.55), b0, yr + 0.62), 0.13 * K, 0.04 * K, 6);
-        for (const sb of [1, -1]) tube(A.tile, L(a0 + sa * hu, b0 + sb * hn, ye), L(a0 + sa * (hu + 0.4), b0 + sb * (hn + 0.3), ye + 0.5), 0.1 * K, 0.035 * K, 6);
-        if (gable) {
-          const ag = a0 + sa * (hu - 0.55);
-          const t = L(ag, b0, yr - 0.08);
-          quad2(A.brickRed, [L(ag, b0 + hn * 0.78, ye + 0.12), L(ag, b0 - hn * 0.78, ye + 0.12), t, t]);
-          const d = L(ag + sa * 0.02, b0, ye + (yr - ye) * 0.45);
-          boxL(A.dark, ag + sa * 0.03, b0, 0.03, 0.16, ye + (yr - ye) * 0.38, ye + (yr - ye) * 0.55, 0.002);
-          void d;
-        }
-      }
-    };
-    boxL(A.concrete, 0, 0.4, 3.1, 3.4, 0, 0.3, 0.012);
-    boxL(A.granite, 0, -0.6, 2.0, 1.7, 0.3, 2.85, 0.01);
-    boxL(A.dark, 0, 1.12, 0.6, 0.03, 0.3, 2.0, 0.003);
-    for (const sa of [1, -1]) {
-      tube(A.templeRed, L(sa * 1.75, 2.35, 0.3), L(sa * 1.75, 2.35, 2.65), 0.17 * K, 0.17 * K, 10);
-      tube(A.dark, L(sa * 1.75, 2.35, 0.3), L(sa * 1.75, 2.35, 0.55), 0.24 * K, 0.24 * K, 10);
-      roundWins.push({ pos: new THREE.Vector3(...L(sa * 2.02, -0.6, 1.65)), yaw: Math.atan2(u[0], u[1]) });
-    }
-    boxL(A.templeRed, 0, 1.55, 0.9, 0.35, 0.3, 1.05, 0.005);
-    roof(0, -0.6, 2.6, 2.3, 2.8, 4.0);
-    roof(0, 2.25, 2.3, 1.05, 2.6, 3.2, false);
-    tube(A.templeRed, L(0, -0.6, 4.05), L(0, -0.6, 4.35), 0.09 * K, 0.06 * K, 8);
-    golds.push({ pos: new THREE.Vector3(...L(0, -0.6, 4.5)), scale: new THREE.Vector3(1, 1.25, 1).multiplyScalar(0.2 * K) });
-    // 金色香爐（前左方）
-    for (const [la, lb] of [[-0.3, -0.2], [0.3, -0.2], [0, 0.3]]) tube(A.gold, L(-3.3 + la, 4.0 + lb, 0), L(-3.3 + la * 0.6, 4.0 + lb * 0.6, 0.5), 0.05 * K, 0.05 * K, 5);
-    tube(A.gold, L(-3.3, 4.0, 0.45), L(-3.3, 4.0, 0.95), 0.42 * K, 0.52 * K, 12);
-    tube(A.gold, L(-3.3, 4.0, 0.95), L(-3.3, 4.0, 1.45), 0.36 * K, 0.04 * K, 8);
-
-    // 水泥廣場、外緣一道矮白牆、牆上一整排紅燈籠
-    const pc: P2 = [o[0] + f[0] * 4, o[1] + f[1] * 4];
-    const PU = 13, PN = 12; // 廣場半寬（地圖公尺）
-    const pw = (a: number, b: number): P2 => [pc[0] + u[0] * a + f[0] * b, pc[1] + u[1] * a + f[1] * b];
-    drapePad(A.plaza, toScene([pw(-PU, -PN), pw(PU, -PN), pw(PU, PN), pw(-PU, PN)]), 0.035, y0);
-    const edge: P2[] = [pw(PU, PN - 2), pw(PU, PN), pw(-PU, PN), pw(-PU, -PN + 3)];
-    for (let i = 1; i < edge.length; i++) {
-      const [ax, az] = edge[i - 1], [bx, bz] = edge[i];
-      const len = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(len / 4));
-      const ue: P2 = [(bx - ax) / len, (bz - az) / len];
-      for (let k = 0; k < n; k++) {
-        const t = (k + 0.5) / n, cx = ax + (bx - ax) * t, cz = az + (bz - az) * t;
-        box(A.parapet, cx, cz, ue, len / n / 2 + 0.05, 0.25, 0, 0.9, 0.006);
-      }
-      for (let d = 0; d <= len; d += 6) {
-        const px = ax + ue[0] * d, pz = az + ue[1] * d, yb = gy(px, pz);
-        tube(A.steel, [px * M, yb + 0.9 * K, pz * M], [px * M, yb + 2.3 * K, pz * M], 0.035 * K, 0.035 * K, 5);
-      }
-      for (let d = 0.6; d < len; d += 1.2) {
-        const px = ax + ue[0] * d, pz = az + ue[1] * d, yb = gy(px, pz);
-        lanterns.push({ pos: new THREE.Vector3(px * M, yb + 2.05 * K, pz * M), scale: new THREE.Vector3(0.2, 0.25, 0.2).multiplyScalar(K) });
-      }
-    }
-
-    // 旁邊白磁磚小屋（橘瓦屋簷、後面架兩個不鏽鋼水塔）
-    {
-      const so: P2 = [-591, -87], su: P2 = [1, 0], sf: P2 = [0, 1];
-      const yb = gy(so[0], so[1]);
-      const S = (a: number, b: number, y: number): V3 => [(so[0] + su[0] * a * 1.6 + sf[0] * b * 1.6) * M, yb + y * K, (so[1] + su[1] * a * 1.6 + sf[1] * b * 1.6) * M];
-      block(A.tileWhite, rectAt(so[0] * M, so[1] * M, su, sf, 3.2 * K, 1.4 * K), yb - 0.3, yb + 2.4 * K, 0.008);
-      for (const sb of [1, -1]) quad2(A.tile, [S(-3.6, sb * 1.8, 2.35), S(3.6, sb * 1.8, 2.35), S(3.6, 0, 2.8), S(-3.6, 0, 2.8)]);
-      tube(A.tile, S(-3.4, 0, 2.84), S(3.4, 0, 2.84), 0.1 * K, 0.1 * K, 6);
-      for (const sa of [1, -1]) tube(A.tile, S(sa * 3.4, 0, 2.84), S(sa * 3.9, 0, 3.25), 0.1 * K, 0.035 * K, 6);
-      block(A.dark, rectAt(...(S(-1.4, 1.42, 0).filter((_, i) => i !== 1) as P2), su, sf, 0.8 * K, 0.03 * K), yb + 1.0 * K, yb + 1.9 * K, 0.002);
-      block(A.dark, rectAt(...(S(1.4, 1.42, 0).filter((_, i) => i !== 1) as P2), su, sf, 0.8 * K, 0.03 * K), yb + 1.0 * K, yb + 1.9 * K, 0.002);
-      for (const sa of [-1.2, 1.2]) {
-        for (const [pa, pb] of [[-0.8, -0.8], [0.8, -0.8], [-0.8, 0.8], [0.8, 0.8]]) tube(A.steel, S(sa + pa * 0.6, -3.0 + pb * 0.6, 0), S(sa + pa * 0.6, -3.0 + pb * 0.6, 3.0), 0.05 * K, 0.05 * K, 5);
-        tube(A.steel, S(sa, -3.0, 3.0), S(sa, -3.0, 4.6), 0.72 * K, 0.72 * K, 14);
-        tube(A.steel, S(sa, -3.0, 4.6), S(sa, -3.0, 4.95), 0.72 * K, 0.2 * K, 14);
-      }
-    }
-    // 鐵皮小棚（灰色浪板牆、紅褐色屋頂、正面紅色）
-    {
-      const so: P2 = [o[0] - u[0] * 9 - f[0] * 3, o[1] - u[1] * 9 - f[1] * 3], su: P2 = [u[0], u[1]], sf: P2 = [f[0], f[1]];
-      const yb = gy(so[0], so[1]);
-      block(A.shedGrey, rectAt(so[0] * M, so[1] * M, su, sf, 1.7 * K, 1.3 * K), yb - 0.3, yb + 2.2 * K, 0.006);
-      block(A.shedRoof2, rectAt(so[0] * M + sf[0] * 0.8 * K, so[1] * M + sf[1] * 0.8 * K, su, sf, 2.3 * K, 2.2 * K), yb + 2.2 * K, yb + 2.35 * K, 0.006);
-      block(A.templeRed, rectAt(so[0] * M + sf[0] * 1.31 * K, so[1] * M + sf[1] * 1.31 * K, su, sf, 1.1 * K, 0.03 * K), yb, yb + 1.6 * K, 0.002);
-      for (const sa of [1, -1]) tube(A.steel, [so[0] * M + (su[0] * sa * 2.1 + sf[0] * 2.9) * K, yb, so[1] * M + (su[1] * sa * 2.1 + sf[1] * 2.9) * K], [so[0] * M + (su[0] * sa * 2.1 + sf[0] * 2.9) * K, yb + 2.2 * K, so[1] * M + (su[1] * sa * 2.1 + sf[1] * 2.9) * K], 0.05 * K, 0.05 * K, 5);
-    }
-  }
-
   const colors: Record<(typeof keys)[number], string> = {
     outfield: '#7CC85E', dirt: '#C98B58', infield: '#68B450', white: '#F6F6F2', fence: '#2F6B3A', yellow: '#E9C23A',
     concrete: '#D9D6CF', blueRoof: '#3E6FB8', grey: '#9EA3A8', litter: '#8C9A58', soil: '#8B5E3C', crop: '#5BAA44',
-    fallow: '#A9C46E', house: '#F4F2EC', roof: '#D2D0CA', dark: '#45556A', yard: '#D6C9A8', post: '#5F6B62', shedRoof: '#4E8C4A',
-    granite: '#B8B5AE', templeRed: '#C23A2E', tile: '#CC5A34', brickRed: '#A9472F', gold: '#D9A93A', tileWhite: '#EEECE6',
-    steel: '#B3B9BF', shedGrey: '#BABEC1', shedRoof2: '#9E4A36', plaza: '#C9C4BA', parapet: '#EDEAE3',
+    fallow: '#A9C46E', house: '#F4F2EC', dark: '#45556A', yard: '#D6C9A8', shedRoof: '#4E8C4A',
+    templeRed: '#C23A2E', 
+    steel: '#B3B9BF', 
     wall: '#EDEBE5', wRoof: '#E4E8EB', rRoof: '#C4553E', bRoof: '#8A5A3C', turf: '#4FA34A', straw: '#D9B86A',
-    tgtW: '#F7F7F2', tgtK: '#2E2E33', tgtB: '#3E8FD8', tgtR: '#D9443A', tgtY: '#F2CF3A', slab: '#A9A7A1',
+    tgtW: '#F7F7F2', tgtK: '#2E2E33', tgtB: '#3E8FD8', tgtR: '#D9443A', tgtY: '#F2CF3A', 
     stone: '#E6D3A3', trunk: '#7A5636', gateBlue: '#6F8796', ironRoof: '#A7B1B8', warn: '#F2C230', cement: '#D8D9D3', slabRoof: '#BDBFBA',
   };
   return {
     parts: keys.map((k) => ({ geo: A[k].geometry(), color: colors[k] })),
     net: net.geometry(),
-    shrubs, berries, shade, greenhouses, lanterns, golds, roundWins,
+    shrubs, berries, shade, greenhouses,
   };
 }
 
@@ -548,13 +438,7 @@ export function HiddenSpots() {
   const berryMat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#C8372D', ...CLAY }), []);
   const shadeMat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#4E9A45', ...CLAY }), []);
   // 紅燈籠晚上會微微發亮
-  const lanternMat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#E2432B', emissive: new THREE.Color('#FF5A2E'), emissiveIntensity: 0.25, ...CLAY }), []);
-  const goldMat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#D9A93A', roughness: 0.4, metalness: 0.5 }), []);
   // 土地公廟側面的圓窗：灰色窗框＋深色玻璃（圓柱很薄、軸朝牆的法向）
-  const ringGeo = useMemo(() => new THREE.CylinderGeometry(0.62 * K, 0.62 * K, 0.08 * K, 24), []);
-  const discGeo = useMemo(() => new THREE.CylinderGeometry(0.48 * K, 0.48 * K, 0.1 * K, 24), []);
-  const ringMat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#8E8B85', ...CLAY }), []);
-  const discMat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#4A5664', ...CLAY }), []);
   const ghMat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#EEF6F5', transparent: true, opacity: 0.72, roughness: 0.3, side: THREE.DoubleSide }), []);
   const ghGeo = useMemo(() => {
     const c = new THREE.CylinderGeometry(1, 1, 1, 20, 1, false, 0, Math.PI);
@@ -570,14 +454,6 @@ export function HiddenSpots() {
       <Instances items={built.shrubs} geo={ball} mat={shrubMat} />
       <Instances items={built.berries} geo={ball} mat={berryMat} />
       <Instances items={built.shade} geo={ball} mat={shadeMat} />
-      <Instances items={built.lanterns} geo={ball} mat={lanternMat} />
-      <Instances items={built.golds} geo={ball} mat={goldMat} />
-      {built.roundWins.map((w, i) => (
-        <group key={`rw${i}`} position={w.pos} rotation={[0, w.yaw, 0]}>
-          <mesh geometry={ringGeo} material={ringMat} rotation={[Math.PI / 2, 0, 0]} />
-          <mesh geometry={discGeo} material={discMat} rotation={[Math.PI / 2, 0, 0]} />
-        </group>
-      ))}
       {built.greenhouses.map((gh, i) => (
         <mesh key={i} geometry={ghGeo} material={ghMat} position={gh.pos} rotation={[0, gh.yaw, 0]} scale={[gh.len, gh.r, gh.r]} castShadow />
       ))}

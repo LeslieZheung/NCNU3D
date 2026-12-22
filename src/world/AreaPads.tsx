@@ -15,8 +15,9 @@ import { Acc, capPoly, fillet, quad, simplify, sweep } from './buildingGeometry'
 import { getGrid, groundY } from './grid';
 import { withPaving } from './Island';
 import { extraPads } from './campusExtras';
+import { parkingRows, rowQuad, STALL, type Row } from './parking';
 
-type PadKind = 'plaza' | 'paved' | 'parking' | 'court' | 'track' | 'infield' | 'lines' | 'brick' | 'pink' | 'gravel' | 'gravelLight' | 'stair';
+type PadKind = 'plaza' | 'paved' | 'parking' | 'court' | 'track' | 'infield' | 'lines' | 'brick' | 'pink' | 'gravel' | 'gravelLight' | 'stair' | 'tan' | 'pale' | 'redbrick' | 'joint' | 'seam' | 'asphalt' | 'concrete';
 const PAD: Record<PadKind, { color: string; tiles: boolean }> = {
   plaza: { color: '#F2EFE9', tiles: true },
   paved: { color: '#EEE7DC', tiles: true },
@@ -25,62 +26,38 @@ const PAD: Record<PadKind, { color: string; tiles: boolean }> = {
   track: { color: '#E8866F', tiles: false },
   infield: { color: '#86C25E', tiles: false }, // 跑道中間的草地（疊在跑道上）
   lines: { color: '#8E929A', tiles: false }, // 停車格線
-  brick: { color: '#B9B2C0', tiles: false }, // 行政大樓門前：跟馬路一樣的灰色（2026-12-08 使用者：馬路就是原本灰色）
+  brick: { color: '#C39A87', tiles: true }, // 行政大樓門前：紅磚鋪面（2026/9 街景；馬路維持灰色）
   pink: { color: '#DAD7D1', tiles: true }, // 管理學院中庭步道：一般人行道那種偏灰的石板（2026-12-08 使用者，原本粉紅）
   gravel: { color: '#9C978D', tiles: false }, // 碎石（深）
   gravelLight: { color: '#CDC8BE', tiles: false }, // 碎石扇形（淺）
-  stair: { color: '#A8A6A1', tiles: false }, // 中庭右端的階梯
+  stair: { color: '#A8A6A1', tiles: false },
+  // 照正射影像描的鋪面（pavings.ts）
+  tan: { color: '#DCCBB4', tiles: true },
+  pale: { color: '#ECE7DD', tiles: true },
+  redbrick: { color: '#CB9079', tiles: true },
+  joint: { color: '#B3A493', tiles: false }, // 深色線、棋盤格的深色格
+  seam: { color: '#F6F1E7', tiles: false }, // 淺色線
+  asphalt: { color: '#B9B2C0', tiles: false }, // 柏油停車場（跟馬路同色）
+  concrete: { color: '#E4E1DB', tiles: false },
 };
 
-/** 停車格：沿停車場最長邊排一排排 2.5 × 5 公尺的格子（中間 6 公尺車道），格線兩端都在停車場裡才畫 */
-const STALL_W = 2.5, STALL_D = 5, AISLE = 6, LINE_W = 0.28;
-function parkingLines(acc: Acc, a: Area) {
+/** 停車格線（parking.ts 的一排排）：前緣留空、兩格之間一條線、最後面一條底線；線切成 1 公尺一段貼著地形 */
+const LINE_W = 0.24;
+function rowLines(acc: Acc, r: Row) {
   const g = getGrid();
-  const poly = a.poly;
-  let L = 0, e: P2 = [1, 0];
-  for (let i = 0; i < poly.length; i++) {
-    const [ax, az] = poly[i], [bx, bz] = poly[(i + 1) % poly.length];
-    const l = Math.hypot(bx - ax, bz - az);
-    if (l > L) { L = l; e = [(bx - ax) / l, (bz - az) / l]; }
-  }
-  const n: P2 = [-e[1], e[0]];
-  const us = poly.map(([x, z]) => x * e[0] + z * e[1]), ns = poly.map(([x, z]) => x * n[0] + z * n[1]);
-  const u0 = Math.min(...us), u1 = Math.max(...us), n0 = Math.min(...ns), n1 = Math.max(...ns);
-  const inner = offsetPoly(poly.map(([x, z]) => [x, z] as P2), signedArea(poly) > 0 ? 1.2 : -1.2);
-  const ok = (u: number, v: number) => {
-    const x = e[0] * u + n[0] * v, z = e[1] * u + n[1] * v;
-    return pointInPoly(x, z, inner);
-  };
-  const P = (u: number, v: number): [number, number, number] => {
-    const x = e[0] * u + n[0] * v, z = e[1] * u + n[1] * v;
-    return [x * M, (groundY(g, x, z) ?? 0) + PARK_LIFT + 0.012, z * M];
-  };
-  // 一條格線切成 1 公尺一段，每段的頂點都貼地
-  const strip = (ua: number, va: number, ub: number, vb: number) => {
-    const dx = ub - ua, dv = vb - va, l = Math.hypot(dx, dv) || 1;
-    const ou = (-dv / l) * LINE_W * 0.5, ov = (dx / l) * LINE_W * 0.5;
-    const segs = Math.max(1, Math.ceil(l));
-    for (let s = 0; s < segs; s++) {
-      const t0 = s / segs, t1 = (s + 1) / segs;
-      const a0 = ua + dx * t0, b0 = va + dv * t0, a1 = ua + dx * t1, b1 = va + dv * t1;
-      quad(acc, [P(a0 - ou, b0 - ov), P(a1 - ou, b1 - ov), P(a1 + ou, b1 + ov), P(a0 + ou, b0 + ov)], [0, 1, 0]);
+  const [a, b, c, d] = rowQuad(r), L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const P = (x: number, z: number): [number, number, number] => [x * M, (groundY(g, x, z) ?? 0) + PARK_LIFT + 0.012, z * M];
+  const strip = (p: P2, q: P2) => {
+    const l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, ox = (-(q[1] - p[1]) / l) * LINE_W * 0.5, oz = ((q[0] - p[0]) / l) * LINE_W * 0.5, n = Math.max(1, Math.ceil(l));
+    for (let i = 0; i < n; i++) {
+      const x0 = p[0] + ((q[0] - p[0]) * i) / n, z0 = p[1] + ((q[1] - p[1]) * i) / n, x1 = p[0] + ((q[0] - p[0]) * (i + 1)) / n, z1 = p[1] + ((q[1] - p[1]) * (i + 1)) / n;
+      quad(acc, [P(x0 - ox, z0 - oz), P(x1 - ox, z1 - oz), P(x1 + ox, z1 + oz), P(x0 + ox, z0 + oz)], [0, 1, 0]);
     }
   };
-  for (let r0 = n0 + 1.5; r0 + STALL_D <= n1 - 1; r0 += STALL_D + AISLE) {
-    let run = -1;
-    for (let u = u0 + 1.5; u <= u1 - 1.5; u += STALL_W) {
-      const good = ok(u, r0) && ok(u, r0 + STALL_D);
-      if (good) {
-        strip(u, r0, u, r0 + STALL_D);
-        if (run < 0) run = u;
-      }
-      if ((!good || u + STALL_W > u1 - 1.5) && run >= 0) {
-        const end = good ? u : u - STALL_W;
-        if (end > run) strip(run, r0, end, r0); // 格子後面那條底線
-        run = -1;
-      }
-    }
-  }
+  const n = Math.max(1, Math.round(L / STALL[r.kind]));
+  for (let i = 0; i <= n; i++) { const t = i / n; strip([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], [d[0] + (c[0] - d[0]) * t, d[1] + (c[1] - d[1]) * t]); }
+  strip(d, c);
+  if (r.kind === 'side') strip(a, b);
 }
 
 const PARK_LIFT = 0.035;
@@ -174,19 +151,14 @@ function buildPads() {
     // 田徑場（grid.ts 7a 整平過）：跑道、內場用同一個基準（場中心），內場一定比跑道高一點，不會被跑道蓋住
     const ovalBase = oval ? groundY(g, TRACK.c[0], TRACK.c[1]) : null;
     const top = (ovalBase ?? (hi - lo < 0.5 ? hi : (lo + hi) / 2)) + (k === 'infield' ? 0.08 : 0.05);
-    let acc = accs.get(k);
-    if (!acc) { acc = new Acc(); accs.set(k, acc); }
+    const kk = a.name === '學人會館停車場' ? 'asphalt' : k; // 正射影像：這一塊是柏油，其他停車場是白色水泥地
+    let acc = accs.get(kk);
+    if (!acc) { acc = new Acc(); accs.set(kk, acc); }
     acc.b = -1;
     // 圖書館兩側廣場（2026-12-09）：地形有坡，平板會半截埋進土裡、半截浮著 → 貼著地形鋪
     if (a.name === '圖書館北側廣場' || a.name === '圖書館南側廣場') { drapePad(acc, poly, PARK_LIFT, lo); continue; }
     if (k === 'parking') {
       drapePad(acc, poly, PARK_LIFT, lo);
-      if (Math.abs(signedArea(a.poly)) > 250) {
-        let la = accs.get('lines');
-        if (!la) { la = new Acc(); accs.set('lines', la); }
-        la.b = -1;
-        parkingLines(la, a);
-      }
       continue;
     }
     sweep(acc, poly, [[0, lo - 0.3, 1, 0], [0, top - 0.035, 1, 0.2], [-0.03, top, 0.25, 1]]);
@@ -199,10 +171,20 @@ function buildPads() {
     acc.b = -1;
     drapePad(acc, ex.poly.map(([x, z]) => [x * M, z * M] as P2), ex.lift, 0);
   }
+  // 停車格線；路邊的停車格底下另外鋪一條白色水泥地
+  {
+    const la = new Acc(), pa = accs.get('parking') ?? new Acc();
+    la.b = pa.b = -1;
+    accs.set('lines', la); accs.set('parking', pa);
+    for (const r of parkingRows()) {
+      if (r.pad) { const q = rowQuad(r).map(([x, z]) => [x * M, z * M] as P2); if (signedArea(q) < 0) q.reverse(); drapePad(pa, q, PARK_LIFT, 0); }
+      if (!r.bare) rowLines(la, r);
+    }
+  }
   return [...accs].map(([k, acc]) => {
     const geo = acc.geometry();
     if (PAD[k].tiles) geo.setAttribute('aTile', new THREE.Float32BufferAttribute(new Float32Array(geo.getAttribute('position').count).fill(1), 1));
-    const base = new THREE.MeshStandardMaterial({ color: PAD[k].color, ...CLAY, ...(k === 'lines' ? { polygonOffset: true, polygonOffsetFactor: -2 } : {}) });
+    const base = new THREE.MeshStandardMaterial({ color: PAD[k].color, ...CLAY, ...(k === 'lines' || k === 'joint' || k === 'seam' ? { polygonOffset: true, polygonOffsetFactor: -2 } : {}) });
     const mat = PAD[k].tiles ? withPaving(base, 0.16) : base;
     return { k, geo, mat };
   });

@@ -12,6 +12,8 @@ import { CampusGate } from './CampusGate';
 import { Clouds, FloatingIsland, Meteors, SkyDome, SkyLight, Stars, SunLight, TimeDriver } from './Atmosphere';
 import { Island } from './Island';
 import { Anniversary } from './Anniversary';
+import { FacultyYard } from './FacultyYard';
+import { Temple } from './Temple';
 import { TempleVisit } from './TempleVisit';
 import { Labels } from './Labels';
 import { LibraryDome } from './LibraryDome';
@@ -31,6 +33,7 @@ import { CampusInn } from './CampusInn';
 import { StudentTriangle } from './StudentTriangle';
 import { StarPlaza } from './StarPlaza';
 import { OutdoorCenter } from './OutdoorCenter';
+import { RoadPaint } from './RoadPaint';
 import { LibraryLots } from './LibraryLots';
 import { Sheep } from './Sheep';
 import { CampusDetails } from './CampusDetails';
@@ -40,6 +43,9 @@ import { SportsLights } from './SportsLights';
 import { BusStop, MgmtSign, MotoBarrier, MotoGuardHouse, SacEntrance, SewageGate, TaomiSign } from './BusStop';
 import { Courts } from './Courts';
 import { SeismicLab } from './SeismicLab';
+import { SlopeArt } from './SlopeArt';
+import { AdminYard } from './AdminYard';
+import { DormLane } from './DormLane';
 import { IndigenousReserve } from './IndigenousReserve';
 import { Trees } from './Trees';
 import { Staged } from './Staged';
@@ -73,6 +79,7 @@ export function Scene() {
         <AreaPads />
         <RockBase />
         <Roads />
+        <RoadPaint />
         <Buildings />
         <LibraryDome />
         <CampusArt />
@@ -98,8 +105,11 @@ export function Scene() {
         <TaomiSign />
         <Courts />
         <Anniversary />
-        <TempleVisit />
+        <Temple /><FacultyYard /><TempleVisit />
         <SeismicLab />
+        <SlopeArt />
+        <DormLane />
+        <AdminYard />
         <Trees />
         <StreetLamps />
         <Floodlights />

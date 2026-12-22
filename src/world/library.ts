@@ -3,17 +3,20 @@
 //  - 灰白混凝土框架，左右對稱：中央一整片橫條玻璃，兩旁各一座高一階的塔；左右兩翼往前凸，兩端各一座塔頭（挑出的平簷、上面一圈空心矮框）
 //  - 兩翼立面：頂樓「方窗、斜撐、兩道細窗、斜撐、方窗」（斜撐合起來是 V 字）；三、四樓是一根根直柱夾細長直窗；
 //    一、二樓紅磚牆退在後面，前面一排高柱頂著一片片折板（∧∧∧∧）雨庇
-//  - 屋頂：深灰平頂，兩座屋頂小屋（南邊有頂、北邊只剩框）、冷氣主機、六座衛星接收器；沒有太陽能板
+//  - 屋頂：深灰平頂；西側南北各一座高一層的長方小屋（外側貼一座空心樓梯塔）、正面塔樓後面各一座矮屋、
+//    四角空心矮框、南北屋緣各一片白色斜屋面、北邊一籠冷氣主機＋一條白色大水管、七座白色圓碟；沒有太陽能板
 //  - 南北兩端後面各一塊三層樓的矮樓：下面兩層紅磚、上面一層灰白，轉角一座塔頭
 // 正門的大雨庇、階梯、廣場照 2026-12-09 使用者附的街景，在 buildingGeometry 的 libraryFront。
-// 局部座標（公尺，已含 1.14 倍放大）：原點＝正面中央退進去那面牆的中點；a 往東（正面）、b 往南。
+// 平面、屋頂的尺寸：國土測繪中心 2023 正射影像量的（1:1，不再放大；OSM 外框也對得上）。
+// 局部座標（公尺）：原點＝正面中央退進去那面牆的中點；a 往東（正面）、b 往南。
 import type { P2 } from '../lib/geo';
 import { block, capPoly, FLOOR_H, quad, tube, type V3 } from './buildingGeometry';
 import { frame, makeKit, type Box, type KitCtx, type Side } from './campusKit';
+import { LIB_FRAME } from './librarySunkenData';
 
 export function buildLibrary(ctx: KitCtx): number {
   const { A, baseY, footY } = ctx;
-  const K = makeKit(ctx, frame([-310.2, -96.63], 6.6));
+  const K = makeKit(ctx, frame(LIB_FRAME.O, LIB_FRAME.deg));
   const { yF } = K;
   const S = 'wall:stone' as const, FL = 5;
 
@@ -111,122 +114,131 @@ export function buildLibrary(ctx: KitCtx): number {
     }
   };
 
-  // ── 主體 ──
-  const main: Box = [-59.7, 0, -37.7, 44.5];
-  mass(main, FL);
-  parapet(main, FL, ['N', 'S', 'W', 'E']);
+  // ── 主體：中間往西多伸 9 公尺、南北兩塊對稱 ──
+  const BN = -34.6, BS = 35.4;
+  const mainN: Box = [-38, 0, BN, -14], mainS: Box = [-38, 0, 14, BS], main: Box = [-47, 0, -15, 15];
+  for (const [m, sd] of [[mainN, ['N', 'E']], [mainS, ['S', 'E']], [main, ['W']]] as Array<[Box, Side[]]>) { mass(m, FL); parapet(m, FL, sd); }
 
   // ── 正面左右兩翼（完全對稱）──
   for (const m of [-1, 1] as const) {
-    const wing: Box = m < 0 ? [-1, 5.9, -37.7, -15.3] : [-1, 5.9, 15.3, 37.7];
+    const wing: Box = m < 0 ? [-1, 5.1, BN, -13.2] : [-1, 5.1, 13.5, BS];
+    const Lw = wing[3] - wing[2], s3: Side = m < 0 ? 'N' : 'S';
     mass(wing, FL);
     parapet(wing, FL, ['E'], 0.1);
-    colonnade(wing, 'E', 3.3, 4);
-    fins(wing, 'E', 2.6, 19.8, 10, yF(2) + 0.32, yF(4) - 0.08);
-    topBand(wing, 'E', 1, 21.4);
-    for (const b of [wing[2] - 0.35, wing[3] - 3.95]) head([1.9, 6.2, b, b + 4.3], yF(FL), 0.34, ['E', m < 0 ? 'N' : 'S', 'W']);
-    // 外側後面再一座塔頭（往外、往後退一階）
-    head(m < 0 ? [-9, -4.6, -37.9, -33.4] : [-4.4, 0.1, 39.9, 44.6], yF(FL), 0.3, ['E', m < 0 ? 'N' : 'S', 'W']);
-    // 中央兩旁高一階的塔
-    const tw: Box = m < 0 ? [-6.2, 1.1, -15.3, -9.3] : [-6.2, 1.1, 9.3, 15.3];
+    colonnade(wing, 'E', 2.9, 4);
+    fins(wing, 'E', 2.4, Lw - 2.4, 10, yF(2) + 0.32, yF(4) - 0.08);
+    topBand(wing, 'E', 0.9, Lw - 0.9);
+    // 四座空心塔頭：正面兩角、退後一座
+    const far = m < 0 ? BN - 0.2 : BS - 5, near = m < 0 ? -18.5 : 13.6;
+    for (const b of [far, near]) head([-0.8, 5.4, b, b + 5.2], yF(FL), 0.34, ['E', s3, 'W']);
+    head([-13.8, -7.8, far, far + 5.2], yF(FL), 0.34, ['E', s3, 'W']);
+    // 屋緣那片白色斜屋面
+    K.slope(m < 0 ? [-28.8, -14.2, BN + 0.2, BN + 3.8] : [-28.8, -14.2, BS - 3.8, BS - 0.2], s3, yF(FL) + 0.06, 0.13, 0.3, 'wall:white', S);
+    // 中央兩旁高一階的塔，後面接一座矮屋
+    const long: Box = m < 0 ? [-14, -1, -17, -10.8] : [-14, -1, 10.8, 17];
+    block(A(S), K.box(long), yF(FL) - 0.02, yF(FL) + 0.42, 0);
+    block(A(S), K.box(long, 0.05), yF(FL) + 0.42, yF(FL) + 0.48, 0);
+    capPoly(A('roof:deck'), K.box(long, -0.02), yF(FL) + 0.485);
+    const tw: Box = m < 0 ? [-6.2, 1.1, -13.2, -7.8] : [-6.2, 1.1, 7.8, 13.2];
     block(A(S), K.box(tw), footY, yF(FL) + 0.2, 0);
-    louvres(tw, 'E', m < 0 ? 0.9 : 0.6, m < 0 ? 5.4 : 5.1, yF(1), yF(FL) - 0.2);
-    for (const f of [2, 3, 4]) K.wallBlock(S, tw, 'E', 0, 6, 0, 0.45, yF(f) - 0.05, yF(f) + 0.05, 0);
+    louvres(tw, 'E', 0.7, 4.7, yF(1), yF(FL) - 0.2);
+    for (const f of [2, 3, 4]) K.wallBlock(S, tw, 'E', 0, 5.4, 0, 0.45, yF(f) - 0.05, yF(f) + 0.05, 0);
     head(tw, yF(FL) + 0.2, 0.36, ['E', 'W', m < 0 ? 'S' : 'N'], true);
-    // 塔的正面還有一個開口
-    K.face('shadow', tw, 'E', m < 0 ? 3.9 : 0.8, m < 0 ? 5.2 : 2.1, 0.1, yF(FL) + 0.24, yF(FL) + 0.46);
+    K.face('shadow', tw, 'E', m < 0 ? 3.5 : 0.7, m < 0 ? 4.7 : 1.9, 0.1, yF(FL) + 0.24, yF(FL) + 0.46);
   }
 
   // ── 中央：三大片橫條玻璃，中間柱子一路到頂，二、三樓之間一道厚樓板 ──
-  const mid: Box = [-3, 0.2, -9.3, 9.3];
-  for (const [s0, s1] of [[0.6, 4.6], [5.6, 13], [14, 18]]) {
+  const mid: Box = [-3, 0.2, -7.8, 7.8];
+  for (const [s0, s1] of [[0.5, 3.8], [4.7, 10.9], [11.8, 15.1]]) {
     louvres(mid, 'E', s0, s1, yF(3) + 0.06, yF(FL) - 0.24);
     louvres(mid, 'E', s0, s1, yF(1) + 0.1, yF(3) - 0.08);
   }
-  for (const s of [0.1, 5.1, 13.5, 18.5]) K.wallBlock(S, mid, 'E', s - 0.42, s + 0.42, 0, 0.75, footY, yF(FL), 0);
-  K.wallBlock(S, mid, 'E', 0, 18.6, 0, 0.6, yF(3) - 0.07, yF(3) + 0.06, 0);
-  K.wallBlock(S, mid, 'E', 0, 18.6, 0, 1, yF(FL) - 0.22, yF(FL) + 0.12, 0);
-  K.face('glass:lib', mid, 'E', 1, 17.6, 0.14, baseY + 0.24, yF(1) - 0.08);
+  for (const s of [0.1, 4.25, 11.35, 15.5]) K.wallBlock(S, mid, 'E', s - 0.42, s + 0.42, 0, 0.75, footY, yF(FL), 0);
+  K.wallBlock(S, mid, 'E', 0, 15.6, 0, 0.6, yF(3) - 0.07, yF(3) + 0.06, 0);
+  K.wallBlock(S, mid, 'E', 0, 15.6, 0, 1, yF(FL) - 0.22, yF(FL) + 0.12, 0);
+  K.face('glass:lib', mid, 'E', 1, 14.6, 0.14, baseY + 0.24, yF(1) - 0.08);
 
-  // ── 南北兩側的長牆：東段一、二樓也有柱廊；三、四樓直柱細窗；頂樓橫長開口 ──
+  // ── 南北兩側的長牆：東段一、二樓也有柱廊；三、四樓直柱細窗；頂樓橫長開口（西端被後面的矮樓擋住）──
   for (const side of ['N', 'S'] as const) {
-    const L0 = 27, L1 = 58.6, y0 = yF(2) + 0.32; // s 從西端量；西段被後面的矮樓擋住
-    fins(main, side, L0, L1, 15, y0, yF(4) - 0.08);
+    const bx = side === 'N' ? mainN : mainS, L0 = 9, L1 = 37.4, y0 = yF(2) + 0.32;
+    fins(bx, side, L0, L1, 14, y0, yF(4) - 0.08);
     const n = 6, w = (L1 - L0) / n;
     for (let i = 0; i < n; i++) {
-      K.face(i % 3 === 2 ? 'glass:lib' : 'shadow', main, side, L0 + w * i + 0.5, L0 + w * (i + 1) - 0.5, 0.06, yF(4) + 0.18, yF(FL) - 0.14);
-      K.wallBlock(S, main, side, L0 + w * i + 0.5, L0 + w * (i + 1) - 0.5, 0, 0.3, yF(4) + 0.26, yF(4) + 0.29, 0);
+      K.face(i % 3 === 2 ? 'glass:lib' : 'shadow', bx, side, L0 + w * i + 0.5, L0 + w * (i + 1) - 0.5, 0.06, yF(4) + 0.18, yF(FL) - 0.14);
+      K.wallBlock(S, bx, side, L0 + w * i + 0.5, L0 + w * (i + 1) - 0.5, 0, 0.3, yF(4) + 0.26, yF(4) + 0.29, 0);
     }
-    colonnade(main, side, 1.5, 5, 30, 59.7);
-    // 矮樓上方露出來的西段：一道道直窗
-    fins(main, side, 2, L0 - 1.5, 8, yF(3) + 0.25, yF(FL) - 0.3);
+    colonnade(bx, side, 1.5, 5, 11, 38);
+    fins(bx, side, 0.6, L0 - 0.8, 3, yF(3) + 0.25, yF(FL) - 0.3); // 矮樓上方露出來的西段
+    fins(bx, 'W', 0.8, bx[3] - bx[2] - 0.8, 6, yF(3) + 0.25, yF(FL) - 0.3);
   }
 
-  // ── 西側（後面，靠機車道）：兩端灰白＋紅磚的樓梯塔，中間兩層樓高的大玻璃、二樓露臺 ──
+  // ── 西側（後面，靠機車道）：中間一面直柱細窗、前面兩層樓高的大玻璃＋露臺；兩邊各一座高一層的小屋＋空心樓梯塔 ──
   {
-    const L = K.lenOf(main, 'W');
-    fins(main, 'W', 26, L - 22, 12, yF(2) + 0.3, yF(FL) - 0.2);
-    fins(main, 'W', 3, 15, 5, yF(1), yF(FL) - 0.3);
-    fins(main, 'W', L - 12, L - 2, 5, yF(1), yF(FL) - 0.3);
-    for (const [b0, b1] of [[-21, -13.4], [24.4, 32]]) {
-      const t: Box = [-63, -58, b0, b1];
-      mass(t, FL + 0.55, 3);
-      for (let f = 0; f < FL; f++) K.face('glass:lib', t, 'W', 3.4, 4.2, 0.06, yF(f) + FLOOR_H * 0.35, yF(f) + FLOOR_H * 0.7);
-      K.wallBlock(S, t, 'W', 0, 7.6, -5, 0.2, yF(FL + 0.55), yF(FL + 0.55) + 0.06, 0);
+    fins(main, 'W', 1.2, 28.8, 14, yF(2) + 0.3, yF(FL) - 0.2);
+    for (const [b0, b1, a1] of [[-24.4, -15, -31.8], [16, 26, -33]]) {
+      const t: Box = [-49.7, a1, b0, b1];
+      mass(t, FL + 0.8);
+      K.wallBlock(S, t, 'W', 0, b1 - b0, -0.4, 0.15, yF(FL + 0.8), yF(FL + 0.8) + 0.07, 0);
+      for (const sd of ['N', 'S', 'E'] as const) K.wallBlock(S, t, sd, 0, K.lenOf(t, sd), -0.4, 0.1, yF(FL + 0.8), yF(FL + 0.8) + 0.07, 0);
+      // 樓梯塔：三層以下紅磚、上面灰白，頂上空心
+      const st: Box = [-54.5, -49.6, b0 + 0.3, b1 - 0.3], ys = yF(FL + 0.35);
+      {
+        block(A('wall:coral'), K.box(st), footY, yF(3), 0);
+        block(A(S), K.box(st, 0.006), yF(3) - 0.02, ys, 0);
+        for (let f = 0; f < FL; f++) K.face('glass:lib', st, 'W', 3.9, 4.8, 0.06, yF(f) + FLOOR_H * 0.35, yF(f) + FLOOR_H * 0.7);
+        for (const sd of ['N', 'S', 'E', 'W'] as const) K.wallBlock(S, st, sd, 0, K.lenOf(st, sd), -0.5, 0.12, ys - 0.02, ys + 0.14, 0);
+        capPoly(A('shadow'), K.box(st, -0.04), ys + 0.004);
+        K.raise(ys + 0.14);
+      }
     }
-    const pod: Box = [-65.5, -59, -12, 22];
+    const pod: Box = [-52.6, -46.8, -14.9, 16];
     mass(pod, 2);
-    for (let i = 0; i < 5; i++) K.face('glass:lib', pod, 'W', 2 + i * 6.4, 6.6 + i * 6.4, 0.06, baseY + 0.3, yF(2) - 0.2);
-    for (let i = 0; i <= 17; i++) tube(A('steel:light'), K.at(pod[0] + 0.3, pod[2] + i * 2, yF(2)), K.at(pod[0] + 0.3, pod[2] + i * 2, yF(2) + 0.17), 0.01, 0.01, 4);
+    for (let i = 0; i < 5; i++) K.face('glass:lib', pod, 'W', 1 + i * 5.9, 5.8 + i * 5.9, 0.06, baseY + 0.3, yF(2) - 0.2);
+    for (let i = 0; i <= 15; i++) tube(A('steel:light'), K.at(pod[0] + 0.3, pod[2] + i * 2, yF(2)), K.at(pod[0] + 0.3, pod[2] + i * 2, yF(2) + 0.17), 0.01, 0.01, 4);
     for (const h of [0.09, 0.17]) tube(A('steel:light'), K.at(pod[0] + 0.3, pod[2], yF(2) + h), K.at(pod[0] + 0.3, pod[3], yF(2) + h), 0.01, 0.01, 4);
   }
 
-  // ── 南北兩端後面的三層矮樓：紅磚兩層＋灰白一層，轉角塔頭 ──
+  // ── 南北兩端後面的三層矮樓：紅磚兩層＋灰白一層，轉角塔頭；南邊屋頂有一塊綠色防水漆 ──
   for (const m of [-1, 1] as const) {
     const side: Side = m < 0 ? 'N' : 'S';
-    const near: Box = m < 0 ? [-59.9, -34.4, -50.6, -37.5] : [-59.5, -36.7, 44.3, 51.7];
-    const far: Box = m < 0 ? [-50, -30.3, -62, -50.4] : [-49.9, -31.6, 44.3, 62.8];
+    const near: Box = m < 0 ? [-52.5, -30.2, -44.4, -24.4] : [-52.2, -32.2, 26, 45.4];
+    const far: Box = m < 0 ? [-43.8, -26.6, -54.4, -44.3] : [-43.8, -27.7, 45.3, 55.1];
     mass(near, 3, 1.9);
     mass(far, 3, 1.9);
+    if (m > 0) capPoly(A('roof:green'), K.box([-51.6, -45.6, 28.6, 37.6]), yF(3) + 0.012);
     for (const bx of [near, far]) {
-      parapet(bx, 3, ['N', 'S', 'E', 'W'], 0.08);
+      for (const sd of (bx === near ? ['W', side] : ['E', 'W', side]) as Side[]) K.wallBlock(S, bx, sd, 0, K.lenOf(bx, sd), -0.45, 0.12, yF(3) - 0.05, yF(3) + 0.08, 0);
       K.wallBlock(S, bx, side, 0, K.lenOf(bx, side), 0, 0.12, yF(1.9) - 0.03, yF(1.9) + 0.03, 0);
     }
     head(m < 0 ? [far[1] - 5, far[1] + 0.2, far[2] - 0.2, far[2] + 5] : [far[1] - 5, far[1] + 0.2, far[3] - 5, far[3] + 0.2], yF(3), 0.36, ['E', side, 'W']);
-    for (let f = 0; f < 3; f++) for (const s of f < 2 ? [2.6, 6.4, 12, 16] : [3, 9, 15]) {
+    for (let f = 0; f < 3; f++) for (const s of f < 2 ? [2.4, 5.8, 11, 14.4] : [2.6, 8, 13.4]) {
       K.face('trim', far, side, s - 0.7, s + 0.7, 0.07, yF(f) + FLOOR_H * 0.26, yF(f) + FLOOR_H * 0.78);
       K.face('glass:lib', far, side, s - 0.55, s + 0.55, 0.1, yF(f) + FLOOR_H * 0.3, yF(f) + FLOOR_H * 0.74);
     }
-    for (let f = 0; f < 3; f++) for (const s of [3, 7.6]) {
+    for (let f = 0; f < 3; f++) for (const s of [2.8, 7]) {
       K.face('trim', far, 'E', s - 0.7, s + 0.7, 0.07, yF(f) + FLOOR_H * 0.26, yF(f) + FLOOR_H * 0.78);
       K.face('glass:lib', far, 'E', s - 0.55, s + 0.55, 0.1, yF(f) + FLOOR_H * 0.3, yF(f) + FLOOR_H * 0.74);
     }
-    for (let f = 0; f < 3; f++) for (let i = 0; i < 3; i++) K.face('glass:lib', near, 'W', 2 + i * 2.4, 3.2 + i * 2.4, 0.07, yF(f) + FLOOR_H * 0.3, yF(f) + FLOOR_H * 0.74);
+    for (let f = 0; f < 3; f++) for (let i = 0; i < 5; i++) K.face('glass:lib', near, 'W', 2 + i * 3.4, 3.4 + i * 3.4, 0.07, yF(f) + FLOOR_H * 0.3, yF(f) + FLOOR_H * 0.74);
   }
 
   // ── 屋頂 ──
   const yR = yF(FL);
-  // 南邊那座：兩層高的小屋＋平簷；北邊那座：只剩框架，中間空的
-  {
-    const s: Box = [-37, -29.5, 13, 21], n: Box = [-37, -29.5, -21, -13];
-    block(A(S), K.box(s), yR, yR + 0.95, 0);
-    for (const sd of ['E', 'N', 'S', 'W'] as const) { K.face('shadow', s, sd, 1.2, 3, 0.06, yR + 0.55, yR + 0.8); K.face('shadow', s, sd, 4.6, 6.2, 0.06, yR + 0.55, yR + 0.8); }
-    block(A(S), K.box(s, 0.11), yR + 0.95, yR + 1.03, 0);
-    capPoly(A('roof:deck'), K.box(s, 0.05), yR + 1.036);
-    block(A(S), K.box(n), yR, yR + 0.6, 0);
-    capPoly(A('roof:deck'), K.box(n, -0.02), yR + 0.606);
-    for (const [a, b] of [[n[0], n[2]], [n[1] - 1, n[2]], [n[0], n[3] - 1], [n[1] - 1, n[3] - 1]]) block(A(S), K.box([a, a + 1, b, b + 1]), yR + 0.6, yR + 0.95, 0);
-    for (const q of [[n[0], n[1], n[2], n[2] + 1.1], [n[0], n[1], n[3] - 1.1, n[3]], [n[0], n[0] + 1.1, n[2] + 1.1, n[3] - 1.1], [n[1] - 1.1, n[1], n[2] + 1.1, n[3] - 1.1]] as Box[]) block(A(S), K.box(q, 0.04), yR + 0.95, yR + 1.07, 0);
-    K.raise(yR + 1.07);
+  // 北邊一籠冷氣主機：藍色水管圍一圈，裡面白色主機、兩座鋼架
+  for (const [p, q] of [[[-43, -13.6], [-17, -13.6]], [[-43, -7], [-17, -7]], [[-43, -13.6], [-43, -7]], [[-17, -13.6], [-17, -7]]] as Array<[P2, P2]>) tube(A('steel:blue'), K.at(p[0], p[1], yR + 0.07), K.at(q[0], q[1], yR + 0.07), 0.022, 0.022, 6);
+  for (const [a, b] of [[-41, -12], [-41, -9], [-37.6, -12], [-37.6, -9], [-34.6, -12], [-34.6, -9]]) block(A('wall:white'), K.box([a - 1.1, a + 1.1, b - 1.1, b + 1.1]), yR, yR + 0.22, 0);
+  for (const a of [-28.6, -21]) {
+    for (const [da, db] of [[-1.6, -2.6], [1.6, -2.6], [-1.6, 2.6], [1.6, 2.6]]) tube(A('steel:light'), K.at(a + da, -10.4 + db, yR), K.at(a + da, -10.4 + db, yR + 0.34), 0.016, 0.016, 5);
+    for (const [p, q] of [[[-1.6, -2.6], [1.6, 2.6]], [[1.6, -2.6], [-1.6, 2.6]], [[-1.6, -2.6], [1.6, -2.6]], [[-1.6, 2.6], [1.6, 2.6]], [[-1.6, -2.6], [-1.6, 2.6]], [[1.6, -2.6], [1.6, 2.6]]]) tube(A('steel:light'), K.at(a + p[0], -10.4 + p[1], yR + 0.34), K.at(a + q[0], -10.4 + q[1], yR + 0.34), 0.016, 0.016, 5);
+    block(A('band:grey'), K.box([a - 1.2, a + 1.2, -12.2, -8.6]), yR, yR + 0.2, 0);
   }
-  // 冷氣主機、管線（北邊）
-  for (let i = 0; i < 4; i++) block(A('roof:metal'), K.box([-20 + i * 3.4, -17.4 + i * 3.4, -11, -7]), yR, yR + 0.24, 0);
-  for (const b of [-6, -5.3]) tube(A('band:grey'), K.at(-27, b, yR + 0.08), K.at(-6, b, yR + 0.08), 0.03, 0.03, 6);
-  // 一條條低矮的天窗、六座衛星接收器（碟面朝南）
-  for (let i = 0; i < 4; i++) block(A('shadow'), K.box([-14 + i * 2.6, -12.8 + i * 2.6, -1, 6]), yR, yR + 0.05, 0);
+  // 白色大水管：沿西側南北一整條，往東兩條橫的
+  tube(A('wall:white'), K.at(-40, -13.6, yR + 0.1), K.at(-40, 15.4, yR + 0.1), 0.045, 0.045, 8);
+  for (const b of [-1.6, 2.6]) tube(A('wall:white'), K.at(-44.6, b, yR + 0.09), K.at(-26, b, yR + 0.09), 0.026, 0.026, 6);
+  // 七座白色圓碟（碟面朝南）
   const tilt = 0.75, ax: V3 = [0, Math.sin(tilt), Math.cos(tilt)];
-  for (let i = 0; i < 6; i++) {
-    const p = K.at(-25 + (i % 2) * 4.6, -2 + Math.floor(i / 2) * 5.4, yR), r = 0.17, y = p[1] + 0.26;
+  for (const [da, db] of [[-42.3, 1], [-38, 1], [-34, 1.4], [-42.3, 5.2], [-38.1, 5.1], [-41.8, -3.1], [-25.9, -2.6]]) {
+    const p = K.at(da, db, yR), r = 0.14, y = p[1] + 0.26;
     tube(A('pole'), [p[0], p[1], p[2]], [p[0], y - 0.05, p[2]], 0.022, 0.022, 6);
     const c: V3 = [p[0], y, p[2]], N = 18, up: V3 = [0, ax[2], -ax[1]];
     const at = (t: number, k: number, d: number): V3 => { const s = Math.cos(t) * r * k, q = Math.sin(t) * r * k; return [c[0] + s + ax[0] * d, c[1] + up[1] * q + ax[1] * d, c[2] + up[2] * q + ax[2] * d]; };

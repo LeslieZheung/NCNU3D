@@ -1,0 +1,40 @@
+// 小場景共用：用大樓那套零件（campusKit）蓋小東西，但顏色自己訂。每種顏色合成一個 mesh。
+import { useMemo } from 'react';
+import * as THREE from 'three';
+import { CLAY } from '../lib/config';
+import type { P2 } from '../lib/geo';
+import { Acc, tube, type MatKey, type V3 } from './buildingGeometry';
+import { frame, makeKit, type Box } from './campusKit';
+import { getGrid, groundY } from './grid';
+
+export interface PropPart { geo: THREE.BufferGeometry; color: string; shiny: boolean }
+
+export function makeProps<C extends string>(colors: Record<C, string>, shiny: NoInfer<C>[] = []) {
+  const g = getGrid(), accs = new Map<string, Acc>();
+  const A = (k: C): Acc => { let a = accs.get(k); if (!a) { a = new Acc(); a.b = -1; accs.set(k, a); } return a; };
+  const gy = (x: number, z: number) => groundY(g, x, z) ?? 0;
+  /** 以 O 為原點、a 軸轉 deg 度的一組零件；材質名稱用自己的顏色 */
+  const at = (O: P2, deg: number, baseY = gy(O[0], O[1]), foot = 0.3) => {
+    const K = makeKit({ A: A as unknown as (k: MatKey) => Acc, window: () => {}, door: () => {}, baseY, footY: baseY - foot }, frame(O, deg));
+    const k = (c: C) => c as unknown as MatKey;
+    return {
+      ...K, baseY,
+      /** 方塊：局部範圍（公尺）、離基準面的高度（場景單位） */
+      bx: (c: C, b: Box, y0: number, y1: number) => K.wallBlock(k(c), b, 'N', 0, b[1] - b[0], b[2] - b[3], 0, baseY + y0, baseY + y1, 0),
+      fc: (c: C, b: Box, side: 'N' | 'S' | 'E' | 'W', s0: number, s1: number, o: number, y0: number, y1: number) => K.face(k(c), b, side, s0, s1, o, baseY + y0, baseY + y1),
+      rod: (c: C, p: [number, number, number], q: [number, number, number], r: number, seg = 6) => tube(A(c), K.at(p[0], p[1], baseY + p[2]) as V3, K.at(q[0], q[1], baseY + q[2]) as V3, r, r, seg),
+      /** 這一點的地面離基準面多高 */
+      gr: (a: number, b: number) => gy(...K.kAt(a, b)) - baseY,
+    };
+  };
+  const parts = (): PropPart[] => [...accs].map(([k, a]) => ({ geo: a.geometry(), color: colors[k as C], shiny: shiny.includes(k as C) }));
+  return { A, at, gy, parts };
+}
+
+export function PropMeshes({ build }: { build: () => PropPart[] }) {
+  const list = useMemo(() => build().map((p) => ({
+    geo: p.geo,
+    mat: p.shiny ? new THREE.MeshStandardMaterial({ color: p.color, roughness: 0.22, metalness: 0.75, envMapIntensity: 1.2, side: THREE.DoubleSide }) : new THREE.MeshStandardMaterial({ color: p.color, ...CLAY }),
+  })), [build]);
+  return <group>{list.map((p, i) => <mesh key={i} geometry={p.geo} material={p.mat} castShadow receiveShadow />)}</group>;
+}

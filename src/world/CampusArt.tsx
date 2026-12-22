@@ -65,7 +65,8 @@ function buildGate(gate: typeof HUM_GATE, stone: Acc, roof: Acc, plaques: Plaque
   const g = getGrid();
   const cx = gate.x * M, cz = gate.z * M;
   const n: P2 = [gate.fx, gate.fz], u: P2 = [-gate.fz, gate.fx];
-  const xz = (a: number, b: number): P2 => [cx + u[0] * a + n[0] * b, cz + u[1] * a + n[1] * b];
+  const S = gate.w / 20.4; // 門面寬（公尺）→ 橫向縮放
+  const xz = (a0: number, b: number, a = a0 * S): P2 => [cx + u[0] * a + n[0] * b, cz + u[1] * a + n[1] * b];
   const y0 = groundY(g, gate.x, gate.z) ?? 0;
   // 尺寸（場景單位）：三層樓高約 1.95
   const colTop = y0 + 1.86;
@@ -78,17 +79,17 @@ function buildGate(gate: typeof HUM_GATE, stone: Acc, roof: Acc, plaques: Plaque
   }
   // 匾額橫樑（中間那一道）
   const ly0 = y0 + 1.24, ly1 = y0 + 1.44;
-  block(stone, rectAt(...xz(0, 0), u, n, 0.84, 0.1), ly0, ly1, 0.015);
+  block(stone, rectAt(...xz(0, 0), u, n, 0.84 * S, 0.1), ly0, ly1, 0.015);
   // 頂上的大樑（左右一道、前後各一道）＋平屋頂
-  block(stone, rectAt(...xz(0, -0.14), u, n, 0.86, 0.06), y0 + 1.72, y0 + 1.84, 0.012);
-  block(stone, rectAt(...xz(0, 0.14), u, n, 0.86, 0.06), y0 + 1.72, y0 + 1.84, 0.012);
-  for (const s of [-1, 1]) block(stone, rectAt(...xz(s * 0.6, 0), u, n, 0.16, 0.24), y0 + 1.72, y0 + 1.84, 0.012);
-  block(stone, rectAt(...xz(0, 0), u, n, 1.02, 0.38), y0 + 1.86, y0 + 1.92, 0.01);
-  block(roof, rectAt(...xz(0, 0), u, n, 0.98, 0.34), y0 + 1.92, y0 + 1.97, 0.02);
+  block(stone, rectAt(...xz(0, -0.14), u, n, 0.86 * S, 0.06), y0 + 1.72, y0 + 1.84, 0.012);
+  block(stone, rectAt(...xz(0, 0.14), u, n, 0.86 * S, 0.06), y0 + 1.72, y0 + 1.84, 0.012);
+  for (const s of [-1, 1]) block(stone, rectAt(...xz(s * 0.6, 0), u, n, 0.16 * S, 0.24), y0 + 1.72, y0 + 1.84, 0.012);
+  block(stone, rectAt(...xz(0, 0), u, n, 1.02 * S, 0.38), y0 + 1.86, y0 + 1.92, 0.01);
+  block(roof, rectAt(...xz(0, 0), u, n, 0.98 * S, 0.34), y0 + 1.92, y0 + 1.97, 0.02);
   // 兩面匾額（朝外那面、朝裡那面）
   const { tex, aspect } = plaqueTexture(gate.text, gate.en);
   for (const s of [1, -1]) {
-    const pg = new THREE.PlaneGeometry(0.84, Math.min(0.18, 0.84 / aspect));
+    const pg = new THREE.PlaneGeometry(0.84 * S, Math.min(0.18, (0.84 * S) / aspect));
     const [px, pz] = xz(0, s * 0.102);
     pg.rotateY(Math.atan2(n[0] * s, n[1] * s));
     pg.translate(px, (ly0 + ly1) / 2, pz);

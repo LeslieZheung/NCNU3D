@@ -79,7 +79,7 @@ export const TRI_POLY: P2[] = [[-296, 71], [-280.8, 99.7], [-270.9, 109], [-318.
 export const STATUE: P2 = [-302, 113];
 
 /** 星空廣場（StarPlaza.tsx）：中心、鋪面半徑、南邊切平的位置（中心往南幾公尺），照 Google 衛星 */
-export const STAR_PLAZA = { c: [-238, 232] as P2, r: 17, cut: 11 };
+export const STAR_PLAZA = { c: [-236.2, 225.9] as P2, r: 17, cut: 11 };
 export const STAR_PLAZA_POLY: P2[] = Array.from({ length: 24 }, (_, i) => {
   const a = (i / 24) * Math.PI * 2;
   return [STAR_PLAZA.c[0] + Math.cos(a) * (STAR_PLAZA.r + 2), STAR_PLAZA.c[1] + Math.sin(a) * (STAR_PLAZA.r + 2)] as P2;
@@ -148,8 +148,7 @@ export function stadium(r: number, seg = 24): P2[] {
  */
 // OSM 的「地震館」（x -246～-201、z -726～-693，原本被畫成紅瓦一般建築）就是它：grid.ts 拿掉那棟，這裡照它的位置重畫
 // 2026-12-09 衛星圖量：中心往東 14 公尺、約 28×25 公尺（原本 36×24、偏西）
-export const SEISMIC = { c: [-209.5, -710] as P2, hu: 14, hn: 12.5, h: 11 };
-export const SEISMIC_POLY: P2[] = [[-228, -727], [-191, -727], [-191, -693], [-228, -693]];
+export const SEISMIC_POLY: P2[] = [[-240, -726], [-191, -726], [-189, -700], [-187, -679], [-235, -686]];
 
 /**
  * 球場東北角的機車斜坡（2026-12-08 使用者：「直接斜坡上去就好，不要有停車場，就是水泥地斜坡上去」）：
@@ -202,10 +201,14 @@ export const FARM: P2[] = [
 ];
 
 /**
- * 埔里大坪福安宮（土地公廟）：照 Google 街景（拍攝點 23.951486, 120.923545）重做，不用 OSM 的通用建築。
- * 小小的灰色石材方亭朝南南西（正面朝廣場、山谷），f＝正面方向。
+ * 埔里大坪福安宮（土地公廟，Temple.tsx）：位置、朝向照國土測繪正射影像 2023（正面朝東南），f＝正面方向。
+ * TEMPLE_YARD＝水泥院子、TEMPLE_LOT＝廟北邊的碎石空地（路從這裡進來）。
  */
-export const TEMPLE = { x: -604, z: -79, f: [-0.5, 0.866] as P2 };
+export const TEMPLE = { x: -606.2, z: -79.6, f: [0.643, 0.766] as P2 };
+export const TEMPLE_YARD: P2[] = [[-611, -86.5], [-603, -86.8], [-594, -84], [-590, -87], [-587.6, -84], [-588.4, -78], [-592, -74.5], [-600, -73], [-600.5, -71], [-608, -69.3], [-609, -66], [-615, -67], [-619.9, -72.5], [-620, -80], [-612.5, -84]];
+/** 院子、空地加外圍小屋：不種樹（南洋杉自己畫） */
+export const TEMPLE_CLEAR: P2[] = [[-621, -93], [-609, -100], [-603, -116], [-589, -116], [-582, -107], [-584, -84], [-580, -60], [-592, -54], [-622, -63]];
+export const TEMPLE_LOT: P2[] = [[-602, -115], [-591.5, -115], [-591, -107], [-589.8, -97], [-591.2, -89], [-603, -90.5], [-605, -94], [-608.5, -99], [-603, -104]];
 
 /**
  * 咆嘯山莊（原暨大狗舍；2026-12-09 使用者改名重做，WutheringHeights.tsx 是狗狗與遛狗動畫）。
@@ -229,7 +232,7 @@ export const WH = {
 export const DOG_WALK = { from: 15, to: 17.5 };
 /** 遛狗三條路線的終點（地圖公尺）：福安宮（土地公廟）、學生餐廳、圖書館機車停車場 */
 export const DOG_WALK_DEST: Array<{ name: string; at: P2 }> = [
-  { name: '土地公廟', at: [-593, -84] },
+  { name: '土地公廟', at: [-588.8, -88] },
   { name: '學生餐廳', at: [-362, 71] },
   { name: '圖書館機車道', at: [-290, -243] },
 ];
@@ -274,7 +277,7 @@ const LIB_SUNKEN_CLEAR: P2[][] = LIB_SUNKEN.map((c) => {
 const SAC_FRAME_CLEAR: P2[] = [[-216, 146], [-190, 146], [-190, 196], [-216, 196]];
 /** 學生活動中心四周的草皮：衛星圖上都是樹林（2026-12-09 使用者「學生活動中心前草皮都是樹木」）；Trees.tsx 照這塊加密 */
 export const SAC_WOODS: P2[] = [[-305, 100], [-140, 100], [-140, 255], [-245, 255], [-245, 200], [-305, 200]]; // 西南角讓開體育館
-export const NO_TREE_POLYS: P2[][] = [SAC_FRAME_CLEAR, STAR_PLAZA_POLY, ...GRAD_DOOR_CLEAR, ...LIB_SUNKEN_CLEAR, SEISMIC_POLY, MOTO_RAMP_POLY, STAND_POLY, ...DIRT_PATH_POLYS, BALL_CLEARING, BALLFIELD, TRI_POLY, STAR_PLAZA_POLY, FARM, DOG_POLY, RESERVE_POLY, OUTDOOR.site, OUTDOOR.low, LIB_PLAZA_E, LIB_PLAZA_S, LIB_PLAZA_N, LIB_CAR_LOT, LIB_MOTO_LOT];
+export const NO_TREE_POLYS: P2[][] = [TEMPLE_CLEAR, SAC_FRAME_CLEAR, STAR_PLAZA_POLY, ...GRAD_DOOR_CLEAR, ...LIB_SUNKEN_CLEAR, SEISMIC_POLY, MOTO_RAMP_POLY, STAND_POLY, ...DIRT_PATH_POLYS, BALL_CLEARING, BALLFIELD, TRI_POLY, STAR_PLAZA_POLY, FARM, DOG_POLY, RESERVE_POLY, OUTDOOR.site, OUTDOOR.low, LIB_PLAZA_E, LIB_PLAZA_S, LIB_PLAZA_N, LIB_CAR_LOT, LIB_MOTO_LOT];
 
 /** 標籤 */
 export const HIDDEN_LABELS: Array<{ text: string; at: [number, number] }> = [

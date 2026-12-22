@@ -96,10 +96,10 @@ export function buildEducation(ctx: KitCtx): number {
   K.gallery(wB, 'S', 3, 4, { steel: true, depth: 1 });
 
   // 圓筒＋接到兩棟之間的紅色地磚平台（二樓高，底下架空）
-  drum(K, A, footY, baseY, -13.5, -27.1, 10.4);
+  drum(K, A, footY, baseY, -11.9, -24.8, 11);
   {
     const y = K.yF(1) + 0.02;
-    for (const p of [[-21, -5.5, -17.5, 2.4], [-5.5, 6, -9, 0]] as Box[]) {
+    for (const p of [[-21.5, -2.3, -14, 0.5], [-36.5, -21.5, -16, -12.3]] as Box[]) {
       block(A('band:grey'), K.box(p), y - 0.1, y, 0.01);
       capPoly(A('brick:cap'), K.box(p, -0.03), y + 0.004);
       for (const s of ['W', 'N', 'E'] as const) K.wallBlock('wall:coral', p, s, 0, K.lenOf(p, s), -0.3, 0, y, y + 0.15, 0.006);

@@ -33,10 +33,10 @@ export function buildManagement(ctx: KitCtx): number {
   const yc = y5 + 0.34;
 
   // 南棟西段、西翼
-  const sw: Box = [2.4, 43, 57.6, 72], w: Box = [0.6, 14.6, 14, 57.6];
+  const sw: Box = [2.4, 47.2, 57.6, 72], w: Box = [0.6, 14.6, 14, 57.6];
   wing(sw, [['S', 9], ['N', 6]], ['W']);
   wing(w, [['W', 9], ['E', 8]]);
-  K.solarCanopy([0.8, 43.6, 57, 71.4], yc, { rise: 0.2, post: y5 });
+  K.solarCanopy([0.8, 47.4, 57, 71.4], yc, { rise: 0.2, post: y5 });
   T.solarCanopy([15, 56.4, -14.4, -0.6], yc, { rise: 0.2, post: y5 });
   // 西翼北端：素紅磚小塔（深灰平頂）＋最北一塊也有太陽能棚
   tower(K, [1, 14.2, 7, 14.4], 5.35);
@@ -52,7 +52,7 @@ export function buildManagement(ctx: KitCtx): number {
     sweep(A('wall:marble'), ring, [[0.03, footY, 1, 0], [0.03, baseY + 0.42, 1, 0], [0, baseY + 0.44, 0.3, 1]]);
     sweep(A('wall:coral'), ring, [[0, baseY + 0.4, 1, 0], [0, y4 + 0.16, 1, 0]]);
     for (const f of [2.1, 3.1]) sweep(A('brick:cap'), ring, [[0, K.yF(f) - 0.02, 0.2, -1], [0.02, K.yF(f) - 0.015, 1, 0], [0.02, K.yF(f) + 0.015, 1, 0], [0, K.yF(f) + 0.02, 0.2, 1]]);
-    sweep(A('band:grey'), ring, [[0, y4 + 0.12, 0.2, -1], [0.025, y4 + 0.13, 1, 0], [0.025, y4 + 0.2, 1, 0], [-0.07, y4 + 0.2, 0, 1], [-0.07, y4 + 0.04, -1, 0]]);
+    sweep(A('brick:cap'), ring, [[0, y4 + 0.12, 0.2, -1], [0.025, y4 + 0.13, 1, 0], [0.025, y4 + 0.2, 1, 0], [-0.07, y4 + 0.2, 0, 1], [-0.07, y4 + 0.04, -1, 0]]);
     capPoly(A('flag:white'), ring, y4 + 0.05); // 白色地板的露台（使用者）
     for (let i = 0; i < 26; i++) { // 一根根磚肋
       const s = i / 25, L = 2 * 16.4 + Math.PI * r, d = s * L;
@@ -64,34 +64,34 @@ export function buildManagement(ctx: KitCtx): number {
   }
 
   // 大門：門廳（比兩旁矮）＋兩座紅磚方塔；門廳後面一小片淺藍屋頂
-  const hall: Box = [52, 71.5, 57.6, 70.6];
+  const hall: Box = [55, 66.3, 57.6, 70.6];
   K.mass(hall, 5, 5);
   capPoly(A('roof:brick'), K.box(hall, -0.03), y5 + 0.012);
-  K.slope([53, 70.5, 58.4, 63.5], 'N', y5 + 0.06, 0.2, 1.4, SKY, 'wall:beige');
+  K.slope([55.4, 65.9, 57.8, 63.5], 'N', y5 + 0.06, 0.2, 1.4, SKY, 'wall:beige');
   K.windows(hall, 'N', 0, 5, 5);
-  for (const t of [[42.8, 52.4, 58.4, 71.6], [71.2, 80.8, 58.4, 71.6]] as Box[]) {
+  for (const t of [[47, 55.3, 59.8, 71.6], [66, 74.4, 59.8, 71.6]] as Box[]) {
     tower(K, t, 5.75);
     // 正面靠大門那一側：一道米色石材、上面一個窗
-    const s0 = t[0] < 50 ? 6.4 : 0.6;
+    const s0 = t[0] < 50 ? 5.2 : 0.6;
     K.wallBlock('wall:beige', t, 'S', s0, s0 + 2.6, 0, 0.5, footY, K.yF(4.2), 0.01);
     K.face('glass', t, 'S', s0 + 0.5, s0 + 2.1, 0.53, K.yF(3.1), K.yF(3.9));
     K.slits(t, 'N', 5, 1);
   }
 
   // 南棟東段、東翼
-  const se: Box = [80.6, 119, 57.6, 72], e: Box = [104.5, 119.4, 12.3, 57.6];
+  const se: Box = [74.2, 119, 57.6, 72], e: Box = [104.5, 119.4, 12.3, 57.6];
   wing(se, [['S', 9], ['N', 5]], ['E']);
   wing(e, [['E', 10], ['W', 9]], ['N']);
-  K.solarCanopy([80.9, 120.6, 57, 71.4], yc, { rise: 0.2, post: y5 });
+  K.solarCanopy([74.4, 120.6, 57, 71.4], yc, { rise: 0.2, post: y5 });
   T.solarCanopy([10.5, 56.4, -120, -103.6], yc, { rise: 0.2, post: y5 });
   // 東翼西邊那一塊：北半五樓（太陽能棚）、南半四樓（紅磚露台）
-  const nb: Box = [79, 100.6, 11.2, 20.6], nt: Box = [79, 104, 20.6, 34.2];
+  const nb: Box = [81.5, 101.3, 11.2, 23], nt: Box = [80.1, 96.5, 23, 32.6];
   wing(nb, [['N', 5]], ['W']);
-  T.solarCanopy([10, 20.8, -101, -78.2], yc, { rise: 0.1, post: y5 });
+  T.solarCanopy([10, 23.4, -101.7, -80.7], yc, { rise: 0.1, post: y5 });
   K.mass(nt, 4, 4);
   capPoly(A('roof:brick'), K.box(nt, -0.03), y4 + 0.012);
   for (const s of ['S', 'W'] as const) { K.wallBlock('wall:coral', nt, s, 0, K.lenOf(nt, s), -0.35, 0.03, y4, y4 + 0.15, 0.008); K.windows(nt, s, 0, 4, s === 'S' ? 5 : 3); }
-  tower(K, [99.8, 105, 11, 20.8], 5.2);
+  tower(K, [101.3, 105, 11, 20.8], 5.2);
 
   // 東西兩端米色的樓梯：一階一階的矮牆＋梯間
   for (const [a0, a1] of [[-1.6, 2.6], [118.8, 123]]) {

@@ -6,21 +6,23 @@
 //  - 地表高度不再量化成一層一層，而是真實高程模糊兩次後的平滑曲面；島緣往下捲成大圓角（RIM_M）
 
 import { campus, type Area, type Peninsula } from '../data/types';
-import { CAFE_COURT, DORM_YARDS } from './campusExtras';
+import { GRAD_PLAZA, TEACH_COURT } from './pavings';
+import { ADMIN_FORECOURT, CAFE_COURT, DORM_YARDS } from './campusExtras';
 /** 中庭判定：圍牆內縮 1.5 公尺以內也算（步道停在牆外） */
 const offsetYard = (y: Array<[number, number]>, _q: [number, number]) => y;
-import { BASE_ELEV, BUILDING_EXAG, CELL, CELL_M, FLOOR_M, M, Q_WIDEN, RIM_M, TERRAIN_EXAG } from '../lib/config';
+import { BASE_ELEV, BUILDING_EXAG, CELL, CELL_M, FLOOR_M, M, RIM_M, TERRAIN_EXAG } from '../lib/config';
 import { bbox, centroid, distToSeg, makeSegField, pointInPoly, type P2 } from '../lib/geo';
 import elevGate21 from '../data/elevGate21.json';
 import { GATE21_PENINSULAS, GATE21_ROADS } from './spotsGate21';
+import { applyParking } from './parking';
 import { HUM_COURT } from './campusExtras';
-import { FAC_APTS, FAC_HOUSES, facHousePoly } from './facultyData';
-import { LIB_SUNKEN, LIB_SUNKEN_Y, wallZ } from './librarySunkenData';
-import { BALL_CLEARING, BALLFIELD, LIB_SIDE_PLAZAS, LIB_CAR_LOT, LIB_MOTO_LOT, LIB_PLAZA_N, OUTDOOR, RESERVE_POLY, SEISMIC_POLY, STAR_PLAZA, stadium, TRACK, TRI_POLY } from './spotsHidden';
+import { FAC_APTS, FAC_HOUSES, FAC_LANE, GUEST_SHIFT, facHousePoly } from './facultyData';
+import { LIB_OUTLINE, LIB_SUNKEN, LIB_SUNKEN_Y, wallZ } from './librarySunkenData';
+import { BALL_CLEARING, BALLFIELD, LIB_SIDE_PLAZAS, LIB_CAR_LOT, LIB_MOTO_LOT, OUTDOOR, RESERVE_POLY, SEISMIC_POLY, STAR_PLAZA, stadium, TEMPLE_YARD, TRACK, TRI_POLY } from './spotsHidden';
 
 /** 勵學坡兩側的學院大門（OSM 公尺；f＝門面朝外的方向，朝勵學坡）。CampusArt.tsx 畫門，這裡鋪步道 */
-export const HUM_GATE = { x: -16.6, z: -31, fx: 0, fz: -1, text: '人文學院', en: 'COLLEGE OF HUMANITIES' };
-export const GEN_GATE = { x: -6.3, z: -77.6, fx: 0, fz: 1, text: '綜合教學大樓', en: 'GENERAL CLASSROOM BUILDING' };
+export const HUM_GATE = { w: 17, x: -15.6, z: -31, fx: 0, fz: -1, text: '人文學院', en: 'COLLEGE OF HUMANITIES' };
+export const GEN_GATE = { w: 14.6, x: -7, z: -82.8, fx: 0, fz: 1, text: '綜合教學大樓', en: 'GENERAL CLASSROOM BUILDING' };
 /** 人院戶外劇場：南北長約 36、東西寬約 21 公尺的腰果形鋪面 */
 export const THEATER = { x: -52, z: 13, rx: 10.5, rz: 18 };
 export const THEATER_POLY: P2[] = Array.from({ length: 20 }, (_, i) => {
@@ -152,8 +154,13 @@ export const CAFE_ROAD = { name: '汽車專用道路', w: 7, walk: 2.8, walkName
   campus.roads.push(...GATE21_ROADS);
   // 福安宮（土地公廟）後面沒有路（2026-12-08 使用者）：廟後往南、往西的步道都拿掉
   campus.roads = campus.roads.filter((r) => !(r.kind === 'foot' && r.pts.some((q) => q[0] < -580 && q[1] > -66)));
+  // 路從北邊的碎石空地東緣進到廟的院子口（正射影像）；院子裡不再有步道
+  campus.roads = campus.roads.filter((r) => !(r.kind === 'foot' && Math.hypot(r.pts[0][0] + 593.3, r.pts[0][1] + 84) < 1.5));
+  for (const r of campus.roads) if (r.kind === 'service' && r.pts.some((q) => Math.hypot(q[0] + 587, q[1] + 99.3) < 1.5)) r.pts = [...r.pts.filter((q) => q[1] < -120), [-588.7, -108], [-587.2, -97], [-588.8, -87.5]];
+  campus.areas.push({ kind: 'lawn', name: '福安宮院子', flat: true, poly: TEMPLE_YARD });
   // 綜合教學大樓與教育學院之間的通道：整條鋪白色瓷磚、不種樹（2026-12-08 使用者）
-  campus.areas.push({ kind: 'plaza', name: '綜合教學大樓與教育學院之間通道', poly: [[-10.6, -146], [2.6, -138], [4, -120], [0.6, -88], [-13.8, -90], [-13.6, -115.6]] });
+  // 只整平、不種樹；鋪面在 pavings.ts 照正射影像描（2026-12-22）
+  campus.areas.push({ kind: 'lawn', name: '綜合教學大樓與教育學院之間通道', flat: true, poly: TEACH_COURT });
   // 污水處理廠（2026-12-08 使用者）：旁邊那塊米色鋪面拿掉；從機車道接一條小路到房子前，路口有閘門（BusStop.tsx 的 SewageGate）
   campus.areas = campus.areas.filter((a) => a.name !== '汙水處理廠');
   {
@@ -256,29 +263,25 @@ export const CAFE_ROAD = { name: '汽車專用道路', w: 7, walk: 2.8, walkName
     campus.areas.push({ kind: 'lawn', name: '低空挑戰區', poly: OUTDOOR.low });
   }
   // 勵學坡東端：收在行政大樓西側圓弧廣場的邊緣（廣場鋪面在 campusExtras），不壓過噴水池
-  for (const r of campus.roads) if (r.name === '勵學坡') { const e = r.pts[r.pts.length - 1]; if (Math.abs(e[0] - 130) < 2 && Math.abs(e[1] + 38) < 2) r.pts[r.pts.length - 1] = [87, -43.7]; }
-  // 行政大樓正門（2026-12-08 使用者：「馬路壓在門口上，再重劃，門口前有小長方形廣場連接馬路」）：
-  // 正門大階梯（buildingGeometry 的 adminFront）往外伸約 21 公尺，原本門前那段大學路支線（距正面約 13 公尺）正好鋪在階梯上。
-  // → 支線往東移到距正面約 31 公尺；階梯和支線之間鋪一塊長方形小廣場（寬 26、深 8 公尺）。原本那條 5 公尺的門前小徑拿掉。
+  for (const r of campus.roads) if (r.name === '勵學坡') { const e = r.pts[r.pts.length - 1]; if (Math.abs(e[0] - 130) < 2 && Math.abs(e[1] + 38) < 2) r.pts = [r.pts[0], [-55, -63.2], [-22, -60.3], [0, -58.2], [24.5, -54], [40, -52.6], [71.5, -45.8]]; }
+  // 大學路北段：主環道只到綜合教學大樓停車場口，再往西是林子裡一條三公尺多的柏油小徑（正射影像）
   {
-    const ad = campus.buildings.find((b) => b.name === '行政大樓');
-    if (ad) {
-      const [cx, cz] = centroid(ad.poly), w = Q_WIDEN['行政大樓'] ?? 1;
-      const W = (q: P2): P2 => [cx + (q[0] - cx) * w, cz + (q[1] - cz) * w];
-      const a = W([156, -76]), b = W([146, 4]), L = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      const u: P2 = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], n: P2 = [u[1], -u[0]]; // n＝正面朝外（東）
-      const q = W([151, -36]), t = (q[0] - a[0]) * u[0] + (q[1] - a[1]) * u[1];
-      const f: P2 = [a[0] + u[0] * t, a[1] + u[1] * t];
-      const at = (s1: number, s2: number): P2 => [f[0] + u[0] * s1 + n[0] * s2, f[1] + u[1] * s1 + n[1] * s2];
-      campus.areas.push({ kind: 'plaza', name: '行政大樓前廣場', poly: [at(-13, 19), at(13, 19), at(13, 28.5), at(-13, 28.5)] });
-      const near = (r: { pts: P2[] }, x: number, z: number) => r.pts.some((p) => Math.abs(p[0] - x) < 1.5 && Math.abs(p[1] - z) < 1.5);
-      for (const r of campus.roads) {
-        if (r.name !== '大學路' || r.kind !== 'service') continue;
-        if (near(r, 170, -63) && near(r, 165, -32)) r.pts = [[180, -111], at(-45, 31), at(-14, 31)];
-        else if (near(r, 165, -32) && near(r, 156, 41)) r.pts = [at(-14, 31), at(14, 31), at(40, 31), [156, 41]];
-      }
-      campus.roads = campus.roads.filter((r) => !(r.kind === 'foot' && near(r, 151, -37) && near(r, 156, -37)));
+    const m = campus.roads.find((r) => r.kind === 'main' && r.pts.some((p) => Math.abs(p[0] + 155.3) < 1 && Math.abs(p[1] + 186) < 1));
+    if (m) {
+      m.pts = [...m.pts.filter((p) => p[0] > -40), [-52, -171.5], [-62, -178]];
+      campus.roads.push({ kind: 'foot', name: '大學路小徑', w: 3.4, pts: [[-62, -178], [-74, -184.5], [-88, -189], [-100, -190.8], [-111, -191.4], [-124, -189], [-135, -186.4], [-143, -184.6], [-152, -182], [-158.5, -178.5]] });
     }
+  }
+  // 行政大樓正門：大學路支線、門前那條紅磚鋪面都照正射影像的實際位置（2026-12-22；大樓改回 1:1 之後階梯不會再碰到馬路）
+  {
+    const near = (r: { pts: P2[] }, x: number, z: number) => r.pts.some((p) => Math.abs(p[0] - x) < 1.5 && Math.abs(p[1] - z) < 1.5);
+    for (const r of campus.roads) {
+      if (r.name !== '大學路' || r.kind !== 'service') continue;
+      if (near(r, 170, -63) && near(r, 165, -32)) { r.pts = [[180, -111], [175.6, -92], [171.8, -72], [168.9, -56], [166.8, -42]]; r.w = 8; r.wide = true; }
+      else if (near(r, 165, -32) && near(r, 156, 41)) { r.pts = [[166.8, -42], [164.2, -22], [161.6, -4], [158.8, 16], [156, 41]]; r.w = 8; r.wide = true; }
+    }
+    campus.areas.push({ kind: 'plaza', name: '行政大樓前廣場', poly: ADMIN_FORECOURT });
+    campus.roads = campus.roads.filter((r) => !(r.kind === 'foot' && near(r, 151, -37) && near(r, 156, -37)));
   }
   // 勵學坡兩側的學院大門（2026-12-08 使用者附照片；大門、裝置藝術在 CampusArt.tsx）：
   // 人文學院大門在人文學院主樓與西側觀景台之間那條南北向通道的北口，綜合教學大樓大門在綜合教學大樓與教育學院之間通道的南口，
@@ -295,25 +298,22 @@ export const CAFE_ROAD = { name: '汽車專用道路', w: 7, walk: 2.8, walkName
       if (i >= 0 && nx && Math.abs(nx[0] + 14.5) < 0.6) edu.poly.splice(i, 2, [1.8, -80.1]);
     }
     cafeRoad();
-    campus.roads.push({ kind: 'foot', name: '人文學院大門步道', w: 4, pts: [[HUM_GATE.x, HUM_GATE.z - 1], [-12, -45], [-8, -56.5]] });
-    campus.roads.push({ kind: 'foot', name: '綜合教學大樓大門步道', w: 4, pts: [[GEN_GATE.x, GEN_GATE.z + 1], [-7.2, -70], [-7.5, -61.5]] });
+    // 兩座大門到勵學坡是十幾公尺寬的白色鋪面（pavings.ts）
+    // 照正射影像鋪成一整片的地方，OSM 的細步道拿掉：管院正門、體育館前；研究生宿舍廣場改成照影像的形狀
+    const at0 = (r: { kind: string; pts: P2[] }, x: number, z: number) => Math.hypot(r.pts[0][0] - x, r.pts[0][1] - z) < 1.5;
+    campus.roads = campus.roads.filter((r) => !(r.kind === 'plaza' && at0(r, -178.3, -83.7)) && !(r.kind === 'foot' && at0(r, -273.7, 185.4)));
+    for (const r of campus.roads) if (r.kind === 'foot' && (at0(r, -426.5, 350.8) || at0(r, -421.4, 352.2) || at0(r, -437.4, 348.6))) r.pts = r.pts.map(([x, z]) => [x, z - 5.5] as P2);
+    const gp = campus.areas.find((a) => a.kind === 'plaza' && a.name === '廣場' && a.poly.some((q) => Math.abs(q[0] + 423) < 1.5 && Math.abs(q[1] - 476) < 1.5));
+    campus.areas = campus.areas.filter((a) => a.name !== '女生研究宿舍晒衣場'); // 改用 pavings.ts 的棋盤格
+    for (const r of campus.roads) if (r.name === '梵谷步道') { const e = r.pts[r.pts.length - 1]; if (Math.abs(e[0] + 72) < 1 && Math.abs(e[1] + 181.6) < 1) r.pts[r.pts.length - 1] = [-76, -185.4]; }
+    if (gp) { gp.kind = 'lawn'; gp.flat = true; gp.poly = GRAD_PLAZA; }
     // 人院戶外劇場（觀景台西邊草地上的不規則鋪面，照衛星量）
     campus.areas.push({ kind: 'plaza', name: '人院戶外劇場', poly: THEATER_POLY });
   }
-  // 圖書資訊大樓正面兩翼拉長（2026-12-08 使用者：「圖書館正面改成左右各三面窗戶 等於會拉長」）：
-  // OSM 兩翼 19.6／25.6 公尺，轉角倒圓角後直牆只放得下兩個開間 → 兩翼外端連同後面那個角一起往外推，
-  // 短的那一翼拉到 24.5 公尺、長的那一翼原本 25.6 不動（開間數在 buildingGeometry 照短的那一翼算，兩翼各三個）；北側小廣場跟著往北讓
+  // 圖書資訊大樓：外框換成照正射影像重量的（1:1；2026-12-08 拉長兩翼的那段拿掉）
   {
     const lib = campus.buildings.find((b) => b.name === '圖書資訊大樓');
-    const near = (p: P2, x: number, z: number) => Math.hypot(p[0] - x, p[1] - z) < 0.6;
-    const push = (poly: P2[], end: [number, number], inner: [number, number], back: [number, number], want: number) => {
-      const iE = poly.findIndex((p) => near(p, ...end)), iI = poly.findIndex((p) => near(p, ...inner)), iB = poly.findIndex((p) => near(p, ...back));
-      if (iE < 0 || iI < 0 || iB < 0) return 0;
-      const dx = poly[iE][0] - poly[iI][0], dz = poly[iE][1] - poly[iI][1], L = Math.hypot(dx, dz), d = want - L;
-      if (d <= 0) return 0;
-      for (const i of [iE, iB]) poly[i] = [poly[i][0] + (dx / L) * d, poly[i][1] + (dz / L) * d];
-      return d;
-    };
+    if (lib) lib.poly = LIB_OUTLINE;
     // 學人會館：東端靠迴車道那一塊凸出（x 510～523、z 116～139）是一層樓的候車長廊＋白色門廳（BusStop.tsx 自己畫），
     // 從四層樓主樓切掉（2026-12-09 使用者附照片：「右側有屋簷就是等公車地方」）
     // 教職員宿舍區（2026-12-09 使用者給座標，衛星圖＋街景）：建置腳本照格點放的小屋換成衛星圖上的實際位置（馬蹄形兩圈）
@@ -323,24 +323,19 @@ export const CAFE_ROAD = { name: '汽車專用道路', w: 7, walk: 2.8, walkName
       const keep = campus.buildings.filter((b) => !b.generated);
       campus.buildings.length = 0;
       campus.buildings.push(...keep);
-      FAC_HOUSES.forEach((h, i) => campus.buildings.push({ id: `fac-house-${i}`, name: '教職員宿舍', levels: 2, est: true, style: 'cream', roof: 'hip', tower: 0, poly: facHousePoly(h, false) }));
+      FAC_HOUSES.forEach((h, i) => campus.buildings.push({ id: `fac-house-${i}`, name: '教職員宿舍', levels: 2, est: true, style: 'cream', roof: 'hip', tower: 0, poly: facHousePoly(h) }));
       FAC_APTS.forEach((a, i) => a.slabs.forEach(([x0, z0, x1, z1], k) => campus.buildings.push({ id: `fac-apt-${i}-${k}`, name: '教職員公寓', levels: 5, est: true, style: 'cream', roof: 'flat', tower: 0, poly: [[x0, z0], [x1, z0], [x1, z1], [x0, z1]] })));
       const ring = campus.roads.find((r) => r.kind === 'foot' && r.pts.some((p) => Math.abs(p[0] - 595) < 2 && Math.abs(p[1] - 267) < 2) && r.pts.some((p) => Math.abs(p[0] - 430) < 2));
       if (ring) { ring.kind = 'service'; ring.w = 5; ring.name = '大學路'; }
+      campus.roads.push({ kind: 'foot', name: '', w: 2.8, pts: FAC_LANE });
     }
     const guest = campus.buildings.find((b) => b.name === '學人會館');
     if (guest && guest.poly.some((p) => p[1] < 125 && p[0] > 512)) {
       const i0 = guest.poly.findIndex((p) => Math.abs(p[0] - 510) < 2 && Math.abs(p[1] - 139) < 2);
       const i1 = guest.poly.findIndex((p) => Math.abs(p[0] - 519) < 2 && Math.abs(p[1] - 157) < 2);
       if (i0 >= 0 && i1 > i0) guest.poly.splice(i0 + 1, i1 - i0 - 1, [519.5, 139.8]);
+      guest.poly = guest.poly.map(([x, z]) => [x + GUEST_SHIFT[0], z + GUEST_SHIFT[1]] as P2);
       guest.roof = 'gable';
-    }
-    if (lib) {
-      const dN = push(lib.poly, [-305.1, -129.1], [-307.3, -109.6], [-340.1, -133.2], 24.5);
-      push(lib.poly, [-313.1, -57.5], [-310.2, -82.9], [-350.4, -61.8], 24.5);
-      // 北側小廣場南緣（靠大樓那一邊）往北退，跟拉長的北翼留 2 公尺
-      // （原地改：樹、遮蔽物清單也拿同一個陣列）
-      if (dN > 0) for (const p of LIB_PLAZA_N) if (p[1] > -140) p[1] -= dN + 2;
     }
   }
   // 圖書資訊大樓：正門前的緩坡廣場在 buildingGeometry（libraryFront）；這裡是北側小廣場、兩個停車場（樹圍著，南邊靠大樓那側不種）
@@ -368,9 +363,9 @@ export const CAFE_ROAD = { name: '汽車專用道路', w: 7, walk: 2.8, walkName
   }
   // 管理學院四周都是樹（2026-12-08 使用者）：外面繞一圈
   // 勵學坡兩側一路密密排著兩道高高的柏樹（空拍 2026-12-08）：圖書館前路口 → 大草原東端
-  campus.treeRows.push({ species: 'cypress', name: '勵學坡柏樹', off: 8.5, step: 3.2, pts: [[-268, -85.5], [-215, -82.5], [-141.5, -74], [-97, -67.6], [-28, -58.5]] });
+  campus.treeRows.push({ species: 'cypress', name: '勵學坡柏樹', off: 8.5, step: 3.2, pts: [[-268, -85.5], [-215, -82.5], [-141.5, -74], [-97, -67.6], [-28, -60.9]] });
   // 空拍（2025/1）：柏樹一路排到人文學院、教育學院東端；兩座大門相望的那條通道留空
-  campus.treeRows.push({ species: 'cypress', name: '勵學坡柏樹（東段）', off: 8.5, step: 3.2, pts: [[5, -55.5], [72, -46]] });
+  campus.treeRows.push({ species: 'cypress', name: '勵學坡柏樹（東段）', off: 8.5, step: 3.2, pts: [[4, -57.6], [24.5, -54], [72, -45.8]] });
   campus.treeRows.push({ species: 'broadleaf', name: '管理學院周圍的樹', off: 2.5, step: 7, pts: [[-235, -210], [-99, -210], [-99, -103], [-235, -103], [-235, -210]] });
   // 暨大原住民保留地：一片整平的草地（IndigenousReserve.tsx）
   campus.areas.push({ kind: 'lawn', name: '原住民保留地', flat: true, poly: RESERVE_POLY });
@@ -382,6 +377,8 @@ export const CAFE_ROAD = { name: '汽車專用道路', w: 7, walk: 2.8, walkName
     const W = (a: number, b: number): P2 => [O[0] + U[0] * a + N[0] * b, O[1] + U[1] * a + N[1] * b];
     inn.poly = [W(-15, -1), W(47, -1), W(47, 53.4), W(-15, 53.4)];
   }
+  // 停車場照衛星圖重畫、男女宿中間的路、兩段畫偏的大學路（parking.ts）
+  applyParking();
 })();
 
 /**

@@ -20,12 +20,17 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { campus } from '../data/types';
 import { BUILDING_EXAG, M } from '../lib/config';
-import { bbox, pointInPoly } from '../lib/geo';
+import { bbox, pointInPoly, type P2 } from '../lib/geo';
 import { live } from '../state/store';
 import { C, CAFE_ROAD, cellOf, getGrid, groundY } from './grid';
 import { GATE_CLEAR } from './CampusGate';
-import { MOTO_RAMP_POLY, stadium, STAR_PLAZA_POLY, TRACK, TRI_POLY } from './spotsHidden';
+import { MOTO_RAMP_POLY, SEISMIC_POLY, stadium, STAR_PLAZA_POLY, TRACK, TRI_POLY } from './spotsHidden';
 import { NIGHT_LIT } from './buildingGeometry';
+import { GYM_CLEAR } from './gym';
+import { SLOPE_ART_CLEAR } from './SlopeArt';
+import { CARPORTS, DORM_LANE_CLEAR, LOTS, parkingRows, rowQuad } from './parking';
+import { carEdge, polyDist, roadWidth } from './roadNet';
+import { LIB_CARPORT } from './SolarCarport';
 import { domeSpot } from './LibraryDome';
 import { glowTexture } from './materials';
 import { skyNow } from './skyNow';
@@ -120,6 +125,11 @@ export function placeLampsZoned(): Lamp[] {
     return 'general';
   };
   let curZone: LampZone = 'general';
+  // 2026-12-22 使用者：「部分路燈在建築物內」→ 建築外牆 2 公尺、停車棚與球場頂棚 2 公尺、停車格裡、車道路面上都不放
+  const [lx0, lz0, lx1, lz1] = LIB_CARPORT;
+  const solid = polyDist([...campus.buildings.map((b) => b.poly as P2[]), ...GYM_CLEAR, SEISMIC_POLY, SLOPE_ART_CLEAR, DORM_LANE_CLEAR, ...CARPORTS.map((c) => c.q as P2[]), [[lx0, lz0], [lx1, lz0], [lx1, lz1], [lx0, lz1]], ...campus.areas.filter((a) => a.kind === 'court').map((a) => a.poly as P2[])], 4);
+  const stalls = polyDist([...LOTS.map((l) => l.poly), ...parkingRows().filter((r) => r.pad).map(rowQuad)], 2);
+  const free = (x: number, z: number, mid = false) => solid(x, z) > 2 && stalls(x, z) > 0.3 && (mid || carEdge(x, z) > 0.8);
   const dome = domeSpot();
   const order = { main: 0, service: 1, plaza: 2, foot: 3 } as const;
   // 進校門那段：校門（標籤位置）160 公尺內的主要道路，路燈放在路中間
@@ -128,7 +138,11 @@ export function placeLampsZoned(): Lamp[] {
   const roads = [...campus.roads].sort((a, b) => order[a.kind] - order[b.kind]);
   const cont = new Map<string, { carry: number; side: number }>();
   // 放一盞（檢查地面、建築、水、重疊）
-  const tryPut = (x: number, z: number) => {
+  const tryPut = (x0: number, z0: number) => {
+    // 位置卡到東西時往旁邊挪一點（最多 5 公尺），還是不行就不放
+    const spot = [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3], [5, 0], [-5, 0], [0, 5], [0, -5]].map(([a, b]) => [x0 + a, z0 + b]).find(([a, b]) => free(a, b));
+    if (!spot) return;
+    const [x, z] = spot;
     const id = cellOf(g, x, z);
     if (id < 0 || !g.inside[id] || g.sdf[id] < 6) return;
     const cv = g.cover[id];
@@ -138,7 +152,7 @@ export function placeLampsZoned(): Lamp[] {
   };
   // 圖書館前的緩坡廣場：從大門往東下到馬路的通道南北兩側各一排（夾著中間的大階梯；靠馬路那側交給馬路自己的路燈）
   // 靠大門那一對（x −303）＝圖書館正門口，深夜照樣亮
-  for (const x of [-303, -290]) { curZone = x === -303 ? 'library_door' : 'general'; tryPut(x, -139); tryPut(x, -53); }
+  for (const x of [-303, -290]) { curZone = x === -303 ? 'library_door' : 'general'; tryPut(x, -139); tryPut(x, x === -303 ? -53 : -47); }
   curZone = 'general';
   // 田徑場（體育場）外圍一圈
   { const ring = stadium(TRACK.r + TRACK.lanes * TRACK.lw + 5, 4); for (let i = 0; i < ring.length; i += 1) tryPut(ring[i][0], ring[i][1]); }
@@ -171,12 +185,18 @@ export function placeLampsZoned(): Lamp[] {
       let d = carry;
       for (; d < L; d += step) {
         const t = d / L;
-        const half = car ? Math.max(r.w, 8) / 2 : r.kind === 'plaza' ? 2.1 : 1.6;
+        const half = roadWidth(r) / 2;
         const cx = ax + (bx - ax) * t, cz = az + (bz - az) * t;
         const mid = r.kind === 'main' && !!gate && Math.hypot(cx - gate[0], cz - gate[1]) < GATE_MID_R;
-        const off = mid ? 0 : (half + 1.6) * side; // 兩側交錯；進校門那段在中間
-        if (!mid) side = -side;
-        const x = cx + nx * off, z = cz + nz * off;
+        // 兩側交錯；進校門那段在中間。這一側卡到建築、停車棚、別條路時：沿路前後挪 5 公尺，再不行換到對面
+        let x = cx, z = cz;
+        if (!mid) {
+          const ex = (bx - ax) / L, ez = (bz - az) / L, off = half + 1.6;
+          const at = [[side, 0], [side, 5], [side, -5], [-side, 0], [-side, 5], [-side, -5]].map(([sd, u]) => [cx + ex * u + nx * off * sd, cz + ez * u + nz * off * sd]).find(([px, pz]) => free(px, pz));
+          side = -side;
+          if (!at) continue;
+          [x, z] = at;
+        }
         if (!moto && !mid && !nearBuilding(x, z, pad)) continue; // 機車道、進校門那段不限大樓周圍
         if (Math.hypot(x - dome.x, z - dome.z) < 13) continue; // 玻璃圓頂的石台上不放路燈
         if (x > -306 && x < -273 && z > -138 && z < -54) continue; // 圖資大樓門前的大階梯上不放路燈
