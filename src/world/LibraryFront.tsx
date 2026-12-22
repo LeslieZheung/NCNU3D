@@ -4,8 +4,10 @@
 //  - 廣場：南北向一長條（13 × 106 公尺）白色大方磚，整片是平的，兩頭緩緩接到草地；北端跟馬路接平、南端高出馬路一段
 //  - 廣場跟大樓之間：南北各一塊草坪（南邊四棵樹、北邊兩叢灌木），靠大樓是柱廊的灰色石台
 //  - 東緣：花台、一段寬階梯、花台＋斜坡板、一段寬階梯、花台，下到路邊鋪面；南端再一道無障礙坡道、牆面一塊石刻
-import { getBuildings, LIB_PLAZA, quad } from './buildingGeometry';
-import { LIB_ARCADE, LIB_FRAME, libRoadY, libWall, PLAZA_B, PLAZA_E, PLAZA_W, plazaY } from './librarySunkenData';
+import { useEffect, useMemo } from 'react';
+import { FLOOR_H, getBuildings, LIB_PLAZA, quad } from './buildingGeometry';
+import { emblemText } from './CampusGate';
+import { libAt, LIB_ARCADE, LIB_FRAME, LIB_H, libRoadY, libWall, PLAZA_B, PLAZA_E, PLAZA_W, plazaY } from './librarySunkenData';
 import { makeProps, PropMeshes } from './propsKit';
 import { carEdge } from './roadNet';
 
@@ -147,4 +149,20 @@ function build() {
   return S.parts();
 }
 
-export const LibraryFront = () => <PropMeshes build={build} />;
+/** 門廊後面橫樑正中的銀白色校徽（Google 地圖的正面照） */
+function Emblem() {
+  const m = useMemo(() => {
+    getBuildings();
+    const map = emblemText(false), [x, z] = libAt(1, 0);
+    return { map, x, z, y: LIB_PLAZA.y - LIB_H.floor + 2 * FLOOR_H - 0.12 };
+  }, []);
+  useEffect(() => () => m.map.dispose(), [m]);
+  return (
+    <mesh position={[m.x * 0.1, m.y, m.z * 0.1]} rotation-y={Math.PI / 2 - (LIB_FRAME.deg * Math.PI) / 180}>
+      <planeGeometry args={[0.24, 0.24]} />
+      <meshStandardMaterial map={m.map} transparent depthWrite={false} roughness={0.4} metalness={0.2} polygonOffset polygonOffsetFactor={-2} />
+    </mesh>
+  );
+}
+
+export const LibraryFront = () => <><PropMeshes build={build} /><Emblem /></>;
