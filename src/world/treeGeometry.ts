@@ -33,8 +33,10 @@ function unitBall(detail: number) {
   m.setAttribute('normal', new THREE.BufferAttribute(n, 3));
   return m;
 }
-// 樹冠的團塊：電腦 320 面；手機 80 面（樹很多，面數差 4 倍，看起來還是圓滾滾的）
-const BALL2 = unitBall(LITE ? 1 : 2);
+/** 精細度：0 近看、1 中距離、2 遠景（見 lod.ts）；3 只給大草原那一棵特大的樹（放大四倍，面數少會看到稜角） */
+export type TreeLod = 0 | 1 | 2 | 3;
+// 樹冠的團塊：近看 180 面、中距離 80 面、遠景 20 面（法向量平滑，遠遠看還是圓滾滾的）
+const BALLS = [unitBall(LITE ? 1 : 2), unitBall(1), unitBall(0), unitBall(LITE ? 3 : 5)];
 
 function paint(geo: THREE.BufferGeometry, f: (i: number, nx: number, ny: number, nz: number, y: number) => THREE.Color) {
   const n = geo.getAttribute('normal'), p = geo.getAttribute('position');
@@ -47,16 +49,18 @@ function paint(geo: THREE.BufferGeometry, f: (i: number, nx: number, ny: number,
   return geo;
 }
 
-function trunkParts(h: number, r0: number, r1: number, branches: number) {
+function trunkParts(h: number, r0: number, r1: number, branches: number, lod: TreeLod) {
+  const simple = LITE || lod === 1 || lod === 2;
+  if (lod === 2) branches = 0;
   const parts: THREE.BufferGeometry[] = [];
   const tmp = new THREE.Color();
   const shade = (_i: number, nx: number, _ny: number, nz: number) => tmp.copy(TRUNK).lerp(TRUNK_DARK, 0.5 - 0.5 * (nx * 0.6 + nz * 0.8));
-  const main = clean(new THREE.CylinderGeometry(r1, r0, h, LITE ? 6 : 9, LITE ? 1 : 2));
+  const main = clean(new THREE.CylinderGeometry(r1, r0, h, lod === 2 ? 4 : simple ? 6 : 9, simple ? 1 : 2, lod === 2));
   main.translate(0, h / 2, 0);
   parts.push(paint(main, shade));
   for (let b = 0; b < branches; b++) {
     const ang = (b / branches) * Math.PI * 2 + 0.4;
-    const br = clean(new THREE.CylinderGeometry(r1 * 0.5, r1 * 0.85, h * 0.62, LITE ? 5 : 7, 1));
+    const br = clean(new THREE.CylinderGeometry(r1 * 0.5, r1 * 0.85, h * 0.62, simple ? 5 : 7, 1));
     br.translate(0, h * 0.31, 0);
     br.applyMatrix4(new THREE.Matrix4().makeRotationAxis(new THREE.Vector3(Math.sin(ang), 0, -Math.cos(ang)), 0.62));
     br.translate(0, h * 0.78, 0);
@@ -68,14 +72,16 @@ function trunkParts(h: number, r0: number, r1: number, branches: number) {
 export interface TreeGeo { geo: THREE.BufferGeometry; canopy: Array<{ start: number; count: number; pal: SeasonColors; shade: Float32Array }> }
 
 /** 團塊樹冠：lumps = [x, y, z, rx, ry, rz]；每顆團塊上亮下暗 */
-function blobTree(lumps: number[][], pal: SeasonColors[], trunkH: number, trunkR: number): TreeGeo {
-  const parts = trunkParts(trunkH, trunkR, trunkR * 0.7, 3);
+function blobTree(lumps: number[][], pal: SeasonColors[], trunkH: number, trunkR: number, lod: TreeLod): TreeGeo {
+  const parts = trunkParts(trunkH, trunkR, trunkR * 0.7, 3, lod);
+  // 二十面體的頂點在球面上、面在球面內，遠景版放大一點補回體積
+  const grow = lod === 2 ? 1.12 : 1;
   let yLo = Infinity, yHi = -Infinity;
   for (const [, y, , , ry] of lumps) { yLo = Math.min(yLo, y - ry); yHi = Math.max(yHi, y + ry); }
   const shades: Float32Array[] = [];
   for (const [x, y, z, rx, ry, rz] of lumps) {
-    const g = BALL2.clone();
-    g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion(), new THREE.Vector3(rx, ry, rz)));
+    const g = BALLS[lod].clone();
+    g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion(), new THREE.Vector3(rx * grow, ry * grow, rz * grow)));
     const n = g.getAttribute('normal'), p = g.getAttribute('position');
     const sh = new Float32Array(p.count);
     for (let i = 0; i < p.count; i++) {
@@ -103,7 +109,7 @@ function blobTree(lumps: number[][], pal: SeasonColors[], trunkH: number, trunkR
   return { geo, canopy };
 }
 
-export function broadTree(pal: SeasonColors[]): TreeGeo {
+export function broadTree(pal: SeasonColors[], lod: TreeLod = 0): TreeGeo {
   return blobTree(
     [
       [0, 5.2, 0, 2.5, 2.1, 2.5],
@@ -114,11 +120,11 @@ export function broadTree(pal: SeasonColors[]): TreeGeo {
       [1.0, 6.5, -0.2, 1.65, 1.4, 1.65],
       [-0.9, 6.3, 0.5, 1.45, 1.25, 1.45],
     ],
-    pal, 4.0, 0.42,
+    pal, 4.0, 0.42, lod,
   );
 }
 
-export function cherryTree(pal: SeasonColors[]): TreeGeo {
+export function cherryTree(pal: SeasonColors[], lod: TreeLod = 0): TreeGeo {
   return blobTree(
     [
       [0, 4.6, 0, 2.4, 1.8, 2.4],
@@ -128,7 +134,7 @@ export function cherryTree(pal: SeasonColors[]): TreeGeo {
       [-0.6, 5.7, -0.4, 1.5, 1.2, 1.5],
       [0.9, 5.6, 0.8, 1.3, 1.1, 1.3],
     ],
-    pal, 3.5, 0.38,
+    pal, 3.5, 0.38, lod,
   );
 }
 
@@ -137,18 +143,20 @@ const PINE_LIGHT = new THREE.Color('#5E9B4A');
 const PINE_DARK = new THREE.Color('#2E6234');
 
 /** 一層裙擺：上面是圓錐、下緣一圈往下垂的圓波浪、底面微微內凹 */
-function pineTier(R: number, H: number, y0: number, lobes: number, phase: number) {
+function pineTier(R: number, H: number, y0: number, lobes: number, phase: number, lod: TreeLod) {
   // [離中心比例, 高度比例, 波浪權重]
-  const prof: Array<[number, number, number]> = [
+  const full: Array<[number, number, number]> = [
     [0.1, 0.92, 0], [0.28, 0.72, 0.04], [0.48, 0.5, 0.14], [0.68, 0.29, 0.34], [0.85, 0.12, 0.64],
     [0.96, 0.02, 0.9], [1.0, -0.07, 1], [0.95, -0.14, 1], [0.78, -0.14, 0.8], [0.45, -0.08, 0.3], [0.14, -0.04, 0],
   ];
-  const SEG = lobes * (LITE ? 3 : 5);
+  const prof = lod === 0 ? full : full.filter((_, i) => (lod === 1 ? [1, 3, 5, 6, 7, 9] : [3, 6, 8]).includes(i));
+  // 遠景版不做波浪（一圈 8 段取樣不到 7 個波，會歪），直接用平均半徑
+  const SEG = lod === 2 ? 8 : lobes * (LITE || lod === 1 ? 3 : 5);
   const pos: number[] = [];
   pos.push(0, y0 + H, 0); // 頂點
   for (let k = 0; k < SEG; k++) {
     const ph = (k / SEG) * Math.PI * 2;
-    const w = Math.pow(0.5 + 0.5 * Math.cos(lobes * ph + phase), 1.4);
+    const w = lod === 2 ? 0.45 : Math.pow(0.5 + 0.5 * Math.cos(lobes * ph + phase), 1.4);
     for (const [rho, yy, e] of prof) {
       const r = rho * R * (1 + 0.15 * e * w);
       pos.push(Math.cos(ph) * r, y0 + yy * H - 0.17 * H * e * w, Math.sin(ph) * r);
@@ -170,7 +178,7 @@ function pineTier(R: number, H: number, y0: number, lobes: number, phase: number
   g.computeVertexNormals();
   // 方向檢查：第 0 根的上表面要朝外
   const n = g.getAttribute('normal');
-  if (n.getX(1 + 3) < 0) {
+  if (n.getX(1 + (lod === 0 ? 3 : 0)) < 0) {
     for (let i = 0; i < idx.length; i += 3) { const t = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = t; }
     g.setIndex(idx);
     g.computeVertexNormals();
@@ -183,10 +191,10 @@ function pineTier(R: number, H: number, y0: number, lobes: number, phase: number
   });
 }
 
-export function pineTree(): THREE.BufferGeometry {
-  const parts = trunkParts(2.0, 0.34, 0.26, 0);
+export function pineTree(lod: TreeLod = 0): THREE.BufferGeometry {
+  const parts = trunkParts(2.0, 0.34, 0.26, 0, lod);
   const tiers: Array<[number, number, number]> = [[2.6, 2.3, 1.3], [2.1, 2.0, 2.75], [1.6, 1.8, 4.0], [1.05, 1.6, 5.1]];
-  tiers.forEach(([R, H, y0], i) => parts.push(pineTier(R, H, y0, 7, i * 0.45)));
+  tiers.forEach(([R, H, y0], i) => parts.push(pineTier(R, H, y0, 7, i * 0.45, lod)));
   const geo = mergeGeometries(parts, false)!;
   parts.forEach((p) => p.dispose());
   return geo;

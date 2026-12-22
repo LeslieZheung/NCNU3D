@@ -4,79 +4,70 @@
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { CLAY, LITE } from '../lib/config';
+import { CLAY } from '../lib/config';
 import { DOOR_H, DOOR_W, getBuildings, MAT_COLOR, WIN_H, WIN_W, type Inst } from './buildingGeometry';
 import { live } from '../state/store';
 import { campusLightsAt, dormFewCount, type CampusLights } from './campusLights';
 import { stepJelly, withJelly } from './jelly';
+import { LodInstances } from './lod';
 import { skyNow } from './skyNow';
 
 const CREAM = '#FAF3E8';
 const DOOR_BLUE = '#3E5F9E';
 
-function roundRect(w: number, h: number, r: number, x = 0, y = 0) {
+/** 門洞：長方形（直角） */
+function doorShape(w: number, h: number) {
   const s = new THREE.Shape();
-  const x0 = x - w / 2, y0 = y - h / 2;
-  s.moveTo(x0 + r, y0);
-  s.lineTo(x0 + w - r, y0); s.quadraticCurveTo(x0 + w, y0, x0 + w, y0 + r);
-  s.lineTo(x0 + w, y0 + h - r); s.quadraticCurveTo(x0 + w, y0 + h, x0 + w - r, y0 + h);
-  s.lineTo(x0 + r, y0 + h); s.quadraticCurveTo(x0, y0 + h, x0, y0 + h - r);
-  s.lineTo(x0, y0 + r); s.quadraticCurveTo(x0, y0, x0 + r, y0);
+  s.moveTo(-w / 2, 0); s.lineTo(w / 2, 0); s.lineTo(w / 2, h); s.lineTo(-w / 2, h); s.closePath();
   return s;
 }
-function archShape(w: number, h: number) {
-  const s = new THREE.Shape();
-  const r = w / 2;
-  s.moveTo(-r, 0); s.lineTo(r, 0); s.lineTo(r, h - r);
-  s.absarc(0, h - r, r, 0, Math.PI, false);
-  s.lineTo(-r, 0);
-  return s;
-}
-const extrude = (shape: THREE.Shape, depth: number, bevel: number) => {
-  // 窗框、門框每棟樓上千個：圓角段數電腦 2／4（原本 3／6，一個窗框 2,228 面，太多）；手機不做斜角、圓角 2 段
-  const g = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: bevel > 0 && !LITE, bevelThickness: bevel, bevelSize: bevel, bevelSegments: LITE ? 1 : 2, curveSegments: LITE ? 2 : 4 });
+const extrude = (shape: THREE.Shape, depth: number) => {
+  const g = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false });
   g.deleteAttribute('uv');
   return g;
 };
 
-/** 窗框：厚厚的奶油白圓角框＋十字窗櫺（照參考圖的白窗框） */
+/** 窗框：四邊框、十字窗櫺、窗台各一個方塊，全部直角（2026-12-22 使用者：邊角要像人文學院，不要圓弧收邊） */
 function windowFrameGeometry() {
-  const fr = 0.055;
-  const outer = roundRect(WIN_W + fr * 2, WIN_H + fr * 2, 0.08);
-  outer.holes.push(roundRect(WIN_W, WIN_H, 0.05));
-  const frame = extrude(outer, 0.03, 0.014);
-  const bars = [
-    extrude(roundRect(0.026, WIN_H, 0.01), 0.018, 0.004),
-    extrude(roundRect(WIN_W, 0.026, 0.01), 0.018, 0.004),
-  ];
-  const sill = extrude(roundRect(WIN_W + fr * 2 + 0.06, 0.045, 0.02, 0, -WIN_H / 2 - fr), 0.07, 0.012);
-  const g = mergeGeometries([frame, ...bars, sill], false)!;
-  return g;
+  const fr = 0.055, W = WIN_W + fr * 2, H = WIN_H + fr * 2;
+  const bar = (w: number, h: number, d: number, x: number, y: number) => {
+    const b = new THREE.BoxGeometry(w, h, d);
+    b.translate(x, y, d / 2);
+    b.deleteAttribute('uv');
+    // 背面貼在牆上看不到，拿掉（BoxGeometry 最後 6 個索引是 -z 面）
+    b.setIndex(Array.from(b.index!.array).slice(0, 30));
+    return b;
+  };
+  return mergeGeometries([
+    bar(W, fr, 0.044, 0, (WIN_H + fr) / 2), bar(W, fr, 0.044, 0, -(WIN_H + fr) / 2),
+    bar(fr, H, 0.044, (WIN_W + fr) / 2, 0), bar(fr, H, 0.044, -(WIN_W + fr) / 2, 0),
+    bar(0.026, WIN_H, 0.022, 0, 0), bar(WIN_W, 0.026, 0.022, 0, 0),
+    bar(W + 0.06, 0.045, 0.082, 0, -WIN_H / 2 - fr),
+  ], false)!;
 }
 function glassGeometry() {
-  const g = new THREE.ShapeGeometry(roundRect(WIN_W + 0.01, WIN_H + 0.01, 0.05), 4);
+  const g = new THREE.PlaneGeometry(WIN_W + 0.01, WIN_H + 0.01);
   g.deleteAttribute('uv');
   g.translate(0, 0, 0.005);
   return g;
 }
 function doorFrameGeometry() {
   const fr = 0.06;
-  const outer = archShape(DOOR_W + fr * 2, DOOR_H + fr);
-  const hole = archShape(DOOR_W, DOOR_H);
-  outer.holes.push(new THREE.Path(hole.getPoints(12).reverse()));
-  return extrude(outer, 0.035, 0.015);
+  const outer = doorShape(DOOR_W + fr * 2, DOOR_H + fr);
+  const hole = doorShape(DOOR_W, DOOR_H);
+  outer.holes.push(new THREE.Path(hole.getPoints().reverse()));
+  return extrude(outer, 0.035);
 }
 function doorPanelGeometry() {
-  const g = extrude(archShape(DOOR_W, DOOR_H), 0.02, 0);
+  const g = extrude(doorShape(DOOR_W, DOOR_H), 0.02);
   g.translate(0, 0, -0.005);
   return g;
 }
 function balconyGeometry() {
-  const slab = new RoundedBoxGeometry(0.56, 0.06, 0.24, 2, 0.025);
+  const slab = new THREE.BoxGeometry(0.56, 0.06, 0.24);
   slab.translate(0, 0, 0.12);
-  const rail = new RoundedBoxGeometry(0.56, 0.035, 0.035, 2, 0.015);
+  const rail = new THREE.BoxGeometry(0.56, 0.035, 0.035);
   rail.translate(0, 0.2, 0.225);
   const parts: THREE.BufferGeometry[] = [slab, rail];
   for (const x of [-0.26, -0.13, 0, 0.13, 0.26]) {
@@ -177,6 +168,8 @@ export function Buildings() {
   const mats = useMemo(() => {
     const out = new Map<string, THREE.Material>();
     for (const k of built.geoms.keys()) out.set(k, withJelly(new THREE.MeshStandardMaterial({ color: MAT_COLOR[k], ...CLAY }), 'b'));
+    (out.get('glass:lib') as THREE.MeshStandardMaterial | undefined)?.emissive.set('#FFD9A0');
+    (out.get('glass:act') as THREE.MeshStandardMaterial | undefined)?.emissive.set('#FFE2B8');
     return out;
   }, [built]);
   const creamMat = useMemo(() => withJelly(new THREE.MeshStandardMaterial({ color: CREAM, ...CLAY }), 'i'), []);
@@ -188,10 +181,24 @@ export function Buildings() {
     win.setAttribute('aLit', new THREE.InstancedBufferAttribute(new Float32Array(built.windows.count), 1));
     win.setAttribute('aGrp', new THREE.InstancedBufferAttribute(new Float32Array(built.windows.count), 1));
     win.setAttribute('aF0', new THREE.InstancedBufferAttribute(new Float32Array(built.windows.count), 1));
-    return { frame: windowFrameGeometry(), win, doorF: doorFrameGeometry(), doorP: doorPanelGeometry(), balc: balconyGeometry(), tile: tileGeometry() };
+    return { win, doorF: doorFrameGeometry(), doorP: doorPanelGeometry(), balc: balconyGeometry(), tile: tileGeometry() };
   }, [built]);
 
-  const frameRef = useRef<THREE.InstancedMesh>(null);
+  const frames = useMemo(() => {
+    const { data: d, count: n } = built.windows;
+    const matrices = new Float32Array(n * 16), aBld = new Float32Array(n);
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), up = new THREE.Vector3(0, 1, 0);
+    for (let i = 0; i < n; i++) {
+      const o = i * 6;
+      m.compose(p.set(d[o], d[o + 1], d[o + 2]), q.setFromAxisAngle(up, d[o + 3]), one).toArray(matrices, i * 16);
+      aBld[i] = d[o + 5];
+    }
+    return new LodInstances([
+      { geo: windowFrameGeometry(), mat: creamMat, far: Infinity },
+    ], { count: n, matrices, attrs: { aBld } });
+  }, [built, creamMat]);
+  useEffect(() => () => frames.dispose(), [frames]);
+  useFrame(({ camera }) => frames.update(camera));
   const glassRef = useRef<THREE.InstancedMesh>(null);
   const doorFRef = useRef<THREE.InstancedMesh>(null);
   const doorPRef = useRef<THREE.InstancedMesh>(null);
@@ -228,7 +235,6 @@ export function Buildings() {
     mesh.setColorAt(i, c);
     if (i === built.windows.count - 1) for (const k of ['aLit', 'aGrp', 'aF0']) geo.getAttribute(k).needsUpdate = true;
   }, [built, winInfo]);
-  useInstances(frameRef, built.windows, 6, 5);
   useInstances(glassRef, built.windows, 6, 5, setLit);
   useInstances(doorFRef, built.doors, 5, 4);
   useInstances(doorPRef, built.doors, 5, 4);
@@ -240,8 +246,8 @@ export function Buildings() {
     const t = built.tiles;
     if (!mesh) return;
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ'), p = new THREE.Vector3(), s = new THREE.Vector3();
-    // 瓦片顏色編號：0 紅瓦、1 藍瓦、2 行政大樓的灰藍瓦（跟屋頂板同色、亮一點）
-    const pal = (['roof:red', 'roof:blue', 'roof:slate'] as const).map((k) => new THREE.Color(MAT_COLOR[k]).offsetHSL(0, 0, 0.04));
+    // 瓦片顏色編號：0 紅瓦、1 藍瓦、2 灰藍瓦、3 行政大樓的淺藍瓦（跟屋頂板同色、亮一點）
+    const pal = (['roof:red', 'roof:blue', 'roof:slate', 'roof:sky'] as const).map((k) => new THREE.Color(MAT_COLOR[k]).offsetHSL(0, 0, 0.04));
     const c = new THREE.Color();
     const bld = new Float32Array(t.count);
     for (let i = 0; i < t.count; i++) {
@@ -268,6 +274,10 @@ export function Buildings() {
     wu.uLibCut.value = cl.libCut;
     wu.uLibSafe.value = cl.libSafe;
     wu.uSac.value = cl.sac;
+    const lg = mats.get('glass:lib') as THREE.MeshStandardMaterial | undefined;
+    if (lg) lg.emissiveIntensity = 1.1 * w * cl.libMain;
+    const ag = mats.get('glass:act') as THREE.MeshStandardMaterial | undefined;
+    if (ag) ag.emissiveIntensity = 1.0 * w * cl.sac;
     // 凌晨：宿舍只剩幾扇（照排名前幾名）
     wu.uDormP.value = cl.dormFew ? dormFewCount(live.hour) / Math.max(1, winInfo.dorm) : cl.dormP;
     wu.uDormJ.value = cl.dormJ;
@@ -284,7 +294,7 @@ export function Buildings() {
         <mesh key={k} geometry={g} material={mats.get(k)} castShadow receiveShadow userData={{ buildings: true }} />
       ))}
       <instancedMesh ref={tileRef} args={[geos.tile, tileMat, Math.max(1, built.tiles.count)]} castShadow receiveShadow userData={{ buildings: true }} />
-      <instancedMesh ref={frameRef} args={[geos.frame, creamMat, Math.max(1, built.windows.count)]} userData={{ buildings: true }} />
+      <primitive object={frames} />
       <instancedMesh ref={glassRef} args={[geos.win, winMat, Math.max(1, built.windows.count)]} userData={{ buildings: true }} />
       <instancedMesh ref={doorFRef} args={[geos.doorF, creamMat, Math.max(1, built.doors.count)]} userData={{ buildings: true }} />
       <instancedMesh ref={doorPRef} args={[geos.doorP, doorMat, Math.max(1, built.doors.count)]} userData={{ buildings: true }} />

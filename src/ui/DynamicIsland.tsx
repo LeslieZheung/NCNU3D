@@ -293,7 +293,7 @@ export function DynamicIsland() {
         onFocus={() => setHold(true)}
         onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setHold(false); }}
         onKeyDown={(e) => { if (!expanded && !e.nativeEvent.isComposing && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggle(); } }}
-        className={`pointer-events-auto overflow-hidden bg-black/90 text-white shadow-[0_10px_40px_rgba(0,0,0,0.45)] ring-1 ring-white/10 ${LITE ? "" : "backdrop-blur-xl"} ${
+        className={`pointer-events-auto overflow-hidden ${expanded && LITE ? 'bg-[#0d0f12]' : 'bg-black/90'} text-white shadow-[0_10px_40px_rgba(0,0,0,0.45)] ring-1 ring-white/10 ${LITE ? "" : "backdrop-blur-xl"} ${
           expanded ? 'cursor-default' : 'cursor-pointer'
         } w-[min(94vw,480px)]`}
       >
@@ -368,9 +368,9 @@ export function DynamicIsland() {
               initial={{ opacity: 0, height: 0 }}
               animate={{ opacity: 1, height: 'auto', transition: { height: SPRING, opacity: { duration: 0.22, delay: 0.06 } } }}
               exit={{ opacity: 0, height: 0, transition: { height: { type: 'spring', stiffness: 420, damping: 40 }, opacity: { duration: 0.12 } } }}
-              className="max-h-[calc(100dvh-96px)] overflow-y-auto overscroll-contain portrait:max-h-[min(calc(100dvh-96px),52dvh)]"
+              className="max-h-[calc(100dvh-96px)] overflow-y-auto overscroll-contain portrait:max-h-[min(calc(100dvh-96px),52dvh)] [mask-image:linear-gradient(to_bottom,#000_calc(100%-28px),transparent)]"
             >
-              <div className="space-y-4 px-4 pb-4 pt-1">
+              <div className="space-y-4 px-4 pb-8 pt-1">
                 {/* 生態雷達放在最上面（2026-12-08 使用者：手機上好像沒有動物介紹 → 原本要往下捲才看得到，不在場的動物也點不開） */}
                 <Section title="生態雷達（點動物看介紹；出沒中的會鏡頭跟隨）">
                   {FAUNA_ORDER.map((k) => {

@@ -9,13 +9,17 @@ import { useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { campus } from '../data/types';
 import { M } from '../lib/config';
-import { pointInPoly } from '../lib/geo';
+import { distToSeg, pointInPoly, type P2 } from '../lib/geo';
 import { live, useStore } from '../state/store';
 import { getBuildings } from './buildingGeometry';
 import { getGrid, groundY } from './grid';
+import { getSolids } from './solids';
 import { labelEntries, labelGroupOf, type LabelGroupKey } from './labelList';
 
-export interface LabelItem { text: string; pos: [number, number, number]; ground: number; top: number }
+/** 在這棟的輪廓裡，或離外牆 12 公尺內（凸出來的門廳、階梯、雨庇也算自己） */
+const nearPoly = (x: number, z: number, poly: P2[]) => pointInPoly(x, z, poly) || poly.some((p, i) => { const q = poly[(i + 1) % poly.length]; return distToSeg(x, z, p[0], p[1], q[0], q[1]) < 12; });
+
+export interface LabelItem { text: string; pos: [number, number, number]; ground: number; top: number; /** 標籤自己那棟的輪廓（公尺） */ own?: P2[]; ownTop: number }
 let ITEMS: LabelItem[] | null = null;
 /** 每個標籤在島上的位置（場景座標，不含漂浮高度）；鏡頭「點兩下飛過去」也用這份 */
 export function labelItems(): LabelItem[] {
@@ -24,16 +28,35 @@ export function labelItems(): LabelItem[] {
   const tops = getBuildings().topOf;
   ITEMS = labelEntries().map((l) => {
     const b = campus.buildings.find((bb) => pointInPoly(l.at[0], l.at[1], bb.poly));
+    // 圖卡屬於哪一棟（判斷遮擋時不算自己）：點在輪廓裡 → 同名 → 12 公尺內最近的（管理學院的點在中庭，不在輪廓裡）
+    const own = b ?? campus.buildings.find((bb) => bb.name === l.text) ?? campus.buildings.find((bb) => bb.name && nearPoly(l.at[0], l.at[1], bb.poly));
     const ground = groundY(g, l.at[0], l.at[1]) ?? 0;
     const top = b ? (tops.get(b.name) ?? ground) : ground;
     const y = Math.max(ground + 2.2, b ? top + 1.4 : 0) + l.dy * 1.5;
-    return { text: l.text, pos: [l.at[0] * M, y, l.at[1] * M] as [number, number, number], ground, top };
+    return { text: l.text, pos: [l.at[0] * M, y, l.at[1] * M] as [number, number, number], ground, top, own: own?.poly, ownTop: own ? (tops.get(own.name) ?? top) : top };
   });
   return ITEMS;
 }
 
 /** 目前畫面上看得到的標籤（點兩下飛過去只認看得到的） */
 export const visibleLabels = new Set<string>();
+
+/**
+ * 從鏡頭看過去，這個地點是不是被別棟建築（或山坡）擋住（2026-12-22 使用者：拉近、平視時不要看到後面建築的圖卡）。
+ * 看的是那棟樓自己的屋頂中央（沒有建築的地點看圖卡本身），沿視線一路比對高度圖；自己那一棟不算。
+ */
+function occluded(it: LabelItem, cam: THREE.Vector3, floatY: number) {
+  const [x1, , z1] = it.pos, y1 = it.own ? it.ownTop + 0.05 : it.pos[1], y0 = cam.y - floatY;
+  const dx = x1 - cam.x, dz = z1 - cam.z, dy = y1 - y0, L = Math.hypot(dx, dz), { top } = getSolids(), g = getGrid();
+  if (dy / Math.max(L, 1e-3) < -1.2) return false; // 幾乎從正上方看，不會被擋
+  const n = Math.min(400, Math.ceil(L / 0.18));
+  for (let i = 1; i < n; i++) {
+    const u = i / n, x = cam.x + dx * u, z = cam.z + dz * u, y = y0 + dy * u;
+    if (top(x, z) > y && !(it.own && nearPoly(x / M, z / M, it.own))) return true;
+    if (i % 5 === 0 && L * (1 - u) > 1.5 && (groundY(g, x / M, z / M) ?? -Infinity) > y + 0.1) return true;
+  }
+  return false;
+}
 
 /** 重要程度：數字越小越先擺（教學大樓 > 宿舍餐廳 > 運動場 > 景點 > 交通） */
 const TIER: Record<LabelGroupKey, number> = { academic: 0, dorm: 1, sport: 2, scenic: 3, traffic: 4 };
@@ -73,7 +96,8 @@ export function Labels() {
       v.project(camera);
       const x = ((v.x + 1) / 2) * W, y = ((1 - v.y) / 2) * H;
       const w = el.offsetWidth || 60, h = el.offsetHeight || 18;
-      const inView = v.z < 1 && x > -w / 2 && x < W + w / 2 && y > -h && y < H + h;
+      const onScreen = v.z < 1 && x > -w / 2 && x < W + w / 2 && y > -h && y < H + h;
+      const inView = onScreen && !occluded(it, camPos, live.floatY);
       if (!inView) { cand.push({ text: it.text, x, y, w, h, score: Infinity }); continue; }
       // 越重要、越近越先擺；上一輪已經顯示的稍微加分，避免轉動時一直閃
       const tier = weight.get(it.text) ?? 3;

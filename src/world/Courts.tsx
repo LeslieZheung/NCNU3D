@@ -45,7 +45,7 @@ function areaTop(poly: P2[]) {
 function build() {
   const g = getGrid();
   const gy = (x: number, z: number) => groundY(g, x, z) ?? 0;
-  const keys = ['line', 'basketball', 'volleyball', 'badminton', 'key', 'post', 'board', 'rim', 'net', 'fence', 'wall', 'step', 'rail'] as const;
+  const keys = ['line', 'basketball', 'volleyball', 'badminton', 'key', 'post', 'board', 'rim', 'net', 'fence', 'wall', 'step', 'rail', 'roofGreen', 'pv', 'vent', 'truss'] as const;
   const A = Object.fromEntries(keys.map((k) => [k, new Acc()])) as Record<(typeof keys)[number], Acc>;
   for (const a of Object.values(A)) a.b = -1;
   let courtTop = -Infinity;
@@ -133,6 +133,37 @@ function build() {
           }
           tube(A.board, V(a0, cbRow, top + nh * K), V(a1, cbRow, top + nh * K), 0.03 * K, 0.03 * K, 4);
         }
+      }
+    }
+
+    // 太陽能光電球場（2026-12-22 衛星圖、2026/10 街景：2025 年 3 月還是露天，之後加了頂棚）：
+    // 四邊開放、鋼柱撐著淡綠色雙斜屋頂。最西邊那塊排球場、網球場沒有頂棚。
+    const roof = C[0] > -330 && sport === 'basketball' ? 'part' : (sport === 'volleyball' && C[0] > -340) || sport === 'basketball' ? 'full' : null;
+    if (roof) {
+      const hl = L / 2 + 1, hw = W / 2 + 1, ye = top + 6.4 * K, rise = 0.16, Y = (b: number) => ye + rise * (1 - Math.abs(b) / hw);
+      for (const s of [-1, 1]) {
+        const up: V3 = [N[0] * s * 0.08, 1, N[1] * s * 0.08];
+        quad(A.roofGreen, [V(-hl, 0, Y(0)), V(hl, 0, Y(0)), V(hl, s * hw, ye), V(-hl, s * hw, ye)], up);
+        quad(A.roofGreen, [V(-hl, 0, Y(0) - 0.05), V(hl, 0, Y(0) - 0.05), V(hl, s * hw, ye - 0.05), V(-hl, s * hw, ye - 0.05)], [-up[0], -1, -up[2]]);
+        tube(A.truss, V(-hl, s * hw, ye - 0.03), V(hl, s * hw, ye - 0.03), 0.035, 0.035, 5);
+        for (const e of [-1, 1]) tube(A.truss, V(e * hl, 0, Y(0) - 0.025), V(e * hl, s * hw, ye - 0.025), 0.03, 0.03, 5);
+      }
+      const nc = Math.round(L / 9);
+      for (let i = 0; i <= nc; i++) {
+        const a = -L / 2 + 0.4 + ((L - 0.8) * i) / nc;
+        for (const s of [-1, 1]) { tube(A.truss, V(a, s * (W / 2 - 0.2), top - 0.3), V(a, s * (W / 2 - 0.2), ye - 0.03), 0.045, 0.045, 8); tube(A.truss, V(a, 0, Y(0) - 0.07), V(a, s * hw, ye - 0.05), 0.025, 0.025, 4); }
+        tube(A.truss, V(a, -W / 2, ye - 0.12), V(a, W / 2, ye - 0.12), 0.02, 0.02, 4);
+      }
+      const PW = 2.05, PD = 1.75, ni = Math.floor((hl * 2 - 2) / PW), nj = Math.floor((hw - 1.6) / PD);
+      for (let i = 0; i < ni; i++) for (const s of [-1, 1]) for (let j = 0; j < nj; j++) {
+        if (i % 6 === 5) continue; // 每五片一條走道
+        const a0 = -hl + (hl * 2 - ni * PW) / 2 + i * PW, b0 = s * (0.9 + j * PD), b1 = s * (0.9 + (j + 1) * PD - 0.15), z = at(a0, b1)[1], x = at(a0, b1)[0];
+        if (roof === 'part' && !(x > C[0] - 4 && z > C[1] + 5 + (x - C[0]) * 0.12)) continue; // 籃球場那座：只有東南角一片
+        quad(A.pv, [V(a0 + 0.08, b0, Y(b0) + 0.02), V(a0 + PW - 0.08, b0, Y(b0) + 0.02), V(a0 + PW - 0.08, b1, Y(b1) + 0.02), V(a0 + 0.08, b1, Y(b1) + 0.02)], [N[0] * s * 0.08, 1, N[1] * s * 0.08]);
+      }
+      if (roof === 'part') for (let i = 0; i < 6; i++) for (const s of [-1, 1]) { // 白色採光／通風條，在西半邊
+        const wa = at(-hl + 5, 0)[0] < C[0] ? -1 : 1, a = wa * (hl - 4 - i * 4.4), b0 = s * 7, b1 = s * 14;
+        quad(A.vent, [V(a - 0.7, b0, Y(b0) + 0.03), V(a + 0.7, b0, Y(b0) + 0.03), V(a + 0.7, b1, Y(b1) + 0.03), V(a - 0.7, b1, Y(b1) + 0.03)], [N[0] * s * 0.08, 1, N[1] * s * 0.08]);
       }
     }
 
@@ -246,6 +277,7 @@ function build() {
   const colors: Record<(typeof keys)[number], string> = {
     line: '#FFFFFF', basketball: '#3E7C63', volleyball: '#3E7C63', badminton: '#3E86C8', key: '#B5503F', post: '#3B4A5A', board: '#F4F4F2', rim: '#E8742E',
     net: '#2C3B33', fence: '#3E6B4C', wall: '#B8B4AC', step: '#D3CFC7', rail: '#6F7B86',
+    roofGreen: '#A9C2A6', pv: '#3F5E92', vent: '#F2F2EC', truss: '#C9CDC8',
   };
   return keys.map((k) => ({ k, geo: A[k].geometry(), color: colors[k] }));
 }
@@ -257,7 +289,7 @@ export function Courts() {
     : new THREE.MeshStandardMaterial({ color: p.color, ...CLAY, ...(p.k === 'line' || p.k === 'key' || p.k in SPEC ? { polygonOffset: true, polygonOffsetFactor: -2 } : {}) })), [parts]);
   return (
     <group>
-      {parts.map((p, i) => <mesh key={p.k} geometry={p.geo} material={mats[i]} frustumCulled={false} receiveShadow castShadow={p.k === 'post' || p.k === 'board' || p.k === 'wall' || p.k === 'step' || p.k === 'rail'} />)}
+      {parts.map((p, i) => <mesh key={p.k} geometry={p.geo} material={mats[i]} frustumCulled={false} receiveShadow castShadow={p.k === 'post' || p.k === 'board' || p.k === 'wall' || p.k === 'step' || p.k === 'rail' || p.k === 'roofGreen'} />)}
     </group>
   );
 }

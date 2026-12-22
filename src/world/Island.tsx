@@ -38,6 +38,41 @@ export function withPaving(mat: THREE.MeshStandardMaterial, tileUnits = 0.14) {
   return mat;
 }
 
+/**
+ * 草地的斑駁（2026-12-22 照 Google 地圖上使用者拍的大草原相片、衛星圖）：
+ * 真的草地不是一片純綠，有大塊偏黃的乾草、小塊深淺不一。用兩層雜訊在著色器裡算，不用貼圖、不增加下載量；
+ * 細的那一層拉遠時淡掉，不會閃。
+ */
+export function withGrassPatches(mat: THREE.MeshStandardMaterial) {
+  const prev = mat.onBeforeCompile;
+  mat.onBeforeCompile = (shader, renderer) => {
+    prev.call(mat, shader, renderer);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vGrassP;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGrassP = position.xz;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+varying vec2 vGrassP;
+float gHash(vec2 p) { p = fract(p * vec2(0.1031, 0.1137)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 7.13); }
+float gNoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(gHash(i), gHash(i + vec2(1.0, 0.0)), f.x), mix(gHash(i + vec2(0.0, 1.0)), gHash(i + 1.0), f.x), f.y);
+}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+{
+  float big = gNoise(vGrassP * 0.13 + 7.0) * 0.65 + gNoise(vGrassP * 0.41) * 0.35;
+  float px = max(fwidth(vGrassP.x), fwidth(vGrassP.y));
+  float fine = (gNoise(vGrassP * 3.1) - 0.5) * (1.0 - smoothstep(0.08, 0.25, px));
+  float dry = smoothstep(0.46, 0.8, big + fine * 0.22) * vGrass;
+  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.42, 1.06, 0.9), dry * 0.6);
+  diffuseColor.rgb *= 1.0 + (fine * 0.16 + (big - 0.5) * 0.14) * vGrass;
+}`);
+  };
+  const key = mat.customProgramCacheKey.bind(mat);
+  mat.customProgramCacheKey = () => key() + '-patch';
+  return mat;
+}
+
 /** 浮空島本體：平滑地表＋圓角島緣＋草皮／紅土側帶＋平台底（一個 mesh）＋水面 */
 export function Island() {
   const { land, water, landMat, waterMat } = useMemo(() => {
@@ -45,7 +80,7 @@ export function Island() {
     return {
       ...geo,
       // 草地的四季換色、石板縫都在著色器裡，換季不重建 mesh
-      landMat: withPaving(withGrassSeason(new THREE.MeshStandardMaterial({ vertexColors: true, ...CLAY }))),
+      landMat: withPaving(withGrassPatches(withGrassSeason(new THREE.MeshStandardMaterial({ vertexColors: true, ...CLAY })))),
       waterMat: new THREE.MeshStandardMaterial({ vertexColors: true, ...CLAY, roughness: 0.7, transparent: true, opacity: 0.92 }),
     };
   }, []);

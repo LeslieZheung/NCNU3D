@@ -1,13 +1,14 @@
 // 黏土玩具風的浮空島本體：
 //  - 頂面：平滑地表（格子中心當頂點，marching squares 沿 SDF 切出圓滑外緣），島緣往下捲成大圓角
-//  - 側面：抹茶綠草皮唇（下緣圓圓地往內收）→ 藍色岩帶（照參考圖）
-//  - 底面：平台底（下面再掛藍色圓潤垂墜岩，見 RockBase.tsx）
+//  - 側面：抹茶綠草皮唇（下緣圓圓地往內收）→ 表土
+//  - 底面：平台底（下面接島底，見 RockBase.tsx）
 //  - 水面：池塘、溪流（另一個 mesh）
 // 頂點只有幾萬個、一個 draw call；草地權重 aGrass（四季換色）、鋪面權重 aTile（石板紋）放在頂點屬性。
 
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CAP_CLAY, CAP_GREEN, CELL_M, M, RIM_M } from '../lib/config';
+import { BASE_STYLE, EDGE_COLORS } from './baseStyle';
 import { C, type Grid } from './grid';
 
 const col = (hex: string) => new THREE.Color(hex);
@@ -39,13 +40,13 @@ const TILED = new Set<number>();
 const WALL_GREEN = col('#7CB855');
 const WALL_GREEN_LO = col('#5E9A40');
 const WALL_GREEN_IN = col('#4E8836'); // 草皮唇往內收的那一圈（陰影）
-// 草皮下面直接是藍色垂墜岩（照參考圖；跟 RockBase 的上緣同色）
-const WALL_BLUE = col('#5B95D3');
-const WALL_BLUE_LO = col('#5089C9');
-const UNDER = col('#4A84C6');
+// 草皮下面一圈表土，再往下是島底（RockBase）
+const WALL_SOIL = col(EDGE_COLORS[BASE_STYLE][0]);
+const WALL_SOIL_LO = col(EDGE_COLORS[BASE_STYLE][1]);
+const UNDER = col(EDGE_COLORS[BASE_STYLE][2]);
 const WATER = col('#8ED1E6');
 
-/** 地表到平台底面的厚度（圓角＋草皮唇＋藍色岩帶） */
+/** 地表到平台底面的厚度（圓角＋草皮唇＋表土帶） */
 export const CAP_TOTAL = RIM_M * M + CAP_GREEN + CAP_CLAY;
 
 export interface IslandGeometry {
@@ -94,7 +95,7 @@ export function buildIslandGeometry(g: Grid): IslandGeometry {
   const cUnder = new Int32Array(nx * nz).fill(-1);
   const crossTop = new Map<number, number>();
   const crossUnder = new Map<number, number>();
-  // 側牆：每個交點一根「柱」（草皮唇、藍岩帶）＋累積法向量（平順的側面）
+  // 側牆：每個交點一根「柱」（草皮唇、表土帶）＋累積法向量（平順的側面）
   const cols = new Map<number, { x: number; z: number; y: number; nx: number; nz: number; v: number[] }>();
   const segs: Array<[number, number, number, number]> = [];
 
@@ -157,8 +158,8 @@ export function buildIslandGeometry(g: Grid): IslandGeometry {
     }
   }
 
-  // 側牆（照參考圖）：厚厚的抹茶綠草皮唇，下緣圓圓地往內收，壓在藍色岩帶上
-  //   每一根柱由上到下：草皮上緣 → 草皮 → 圓角 → 往內收（草皮唇結束）｜藍岩上緣 → 藍岩下緣
+  // 側牆（照參考圖）：厚厚的抹茶綠草皮唇，下緣圓圓地往內收，壓在表土帶上
+  //   每一根柱由上到下：草皮上緣 → 草皮 → 圓角 → 往內收（草皮唇結束）｜表土上緣 → 表土下緣
   //   [y 位移, 往外位移, 顏色, 法向量的水平量, 法向量的 y]
   const LIP = 0.32;
   const ROWS: Array<[number, number, THREE.Color, number, number]> = [
@@ -166,8 +167,8 @@ export function buildIslandGeometry(g: Grid): IslandGeometry {
     [-(CAP_GREEN - 0.3), 0, WALL_GREEN_LO, 1, 0],
     [-(CAP_GREEN - 0.06), -0.1, WALL_GREEN_LO, 0.62, -0.78],
     [-(CAP_GREEN + 0.04), -LIP, WALL_GREEN_IN, 0.15, -0.99],
-    [-(CAP_GREEN + 0.04), -LIP, WALL_BLUE, 1, 0],
-    [-(CAP_GREEN + CAP_CLAY), -LIP, WALL_BLUE_LO, 1, 0],
+    [-(CAP_GREEN + 0.04), -LIP, WALL_SOIL, 1, 0],
+    [-(CAP_GREEN + CAP_CLAY), -LIP, WALL_SOIL_LO, 1, 0],
   ];
   wall.nor = [];
   const colIdx = (key: number) => {
@@ -186,7 +187,7 @@ export function buildIslandGeometry(g: Grid): IslandGeometry {
     const va = colIdx(a), vb = colIdx(b);
     const want: [number, number, number] = [ox, 0, oz];
     for (let r = 0; r < ROWS.length - 1; r++) {
-      if (r === 3) continue; // 草皮唇與藍岩之間是硬邊（同位置、不同顏色）
+      if (r === 3) continue; // 草皮唇與表土之間是硬邊（同位置、不同顏色）
       const wr: [number, number, number] = r === 2 ? [ox * 0.3, -1, oz * 0.3] : want;
       tri(wall, va[r], vb[r], vb[r + 1], wr); tri(wall, va[r], vb[r + 1], va[r + 1], wr);
     }

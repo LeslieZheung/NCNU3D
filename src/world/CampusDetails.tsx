@@ -8,13 +8,13 @@ import { CLAY, M } from '../lib/config';
 import { pointInPoly, type P2 } from '../lib/geo';
 import { Acc, block, FLOOR_H, quad, rectAt, tube, type V3 } from './buildingGeometry';
 import { campus } from '../data/types';
-import { CAFE_COURT, CAFE_FRONT, DORM_YARDS, LAWN_DITCH, TECH_PLAZA } from './campusExtras';
+import { FAN_PALMS, HUM_SOUTH, CAFE_COURT, CAFE_FRONT, DORM_YARDS, LAWN_DITCH, TECH_PLAZA } from './campusExtras';
 import { getGrid, groundY } from './grid';
 
 function build() {
   const g = getGrid();
   const gy = (x: number, z: number) => groundY(g, x, z) ?? 0;
-  const A = { curb: new Acc(), soil: new Acc(), path: new Acc(), trunk: new Acc(), leaf: new Acc(), ditch: new Acc(), brick: new Acc(), dark: new Acc(), lattice: new Acc(), band: new Acc(), metal: new Acc(), post: new Acc(), court: new Acc(), red: new Acc(), step: new Acc(), stone: new Acc(), pv: new Acc(), greenTile: new Acc(), iron: new Acc(), whiteTile: new Acc(), tile: new Acc(), cap: new Acc(), sign: new Acc(), shrub: new Acc(), canopy: new Acc(), table: new Acc(), chair: new Acc() };
+  const A = { curb: new Acc(), soil: new Acc(), path: new Acc(), trunk: new Acc(), leaf: new Acc(), soilDry: new Acc(), ditch: new Acc(), brick: new Acc(), dark: new Acc(), lattice: new Acc(), band: new Acc(), metal: new Acc(), post: new Acc(), court: new Acc(), red: new Acc(), step: new Acc(), stone: new Acc(), pv: new Acc(), greenTile: new Acc(), iron: new Acc(), whiteTile: new Acc(), tile: new Acc(), cap: new Acc(), sign: new Acc(), shrub: new Acc(), canopy: new Acc(), table: new Acc(), chair: new Acc(), umbrella: new Acc(), glaz: new Acc() };
   for (const a of Object.values(A)) a.b = -1;
 
   // 圓形花台
@@ -75,7 +75,16 @@ function build() {
       const a0 = A0 + i * da, a1 = a0 + da, am = a0 + da / 2;
       const no: V3 = [Math.cos(am), 0, Math.sin(am)], ni: V3 = [-no[0], 0, -no[2]];
       // 外牆（背面，朝大學路）
-      quad(A.brick, [P(a0, RO, yC - 0.3), P(a1, RO, yC - 0.3), P(a1, RO, yT + 0.15), P(a0, RO, yT + 0.15)], no);
+      // 街景 2026/10：下面整排深色玻璃、白色細框，上面往外凸一道灰色小磁磚帶，再退進去一條紅磚
+      const yB = yG + FLOOR_H * 0.58, RT = RO + 0.7;
+      quad(A.brick, [P(a0, RO, yC - 0.3), P(a1, RO, yC - 0.3), P(a1, RO, yG + 0.06), P(a0, RO, yG + 0.06)], no);
+      quad(A.glaz, [P(a0, RO, yG + 0.06), P(a1, RO, yG + 0.06), P(a1, RO, yB), P(a0, RO, yB)], no);
+      quad(A.tile, [P(a0, RT, yB), P(a1, RT, yB), P(a1, RT, yT + 0.02), P(a0, RT, yT + 0.02)], no);
+      quad(A.tile, [P(a0, RO, yT + 0.02), P(a1, RO, yT + 0.02), P(a1, RT, yT + 0.02), P(a0, RT, yT + 0.02)], [0, 1, 0]);
+      quad(A.tile, [P(a0, RO, yB), P(a0, RT, yB), P(a1, RT, yB), P(a1, RO, yB)], [0, -1, 0]);
+      quad(A.brick, [P(a0, RO, yT + 0.02), P(a1, RO, yT + 0.02), P(a1, RO, yT + 0.15), P(a0, RO, yT + 0.15)], no);
+      tube(A.band, P(a0, RO + 0.04, yG), P(a0, RO + 0.04, yB), i % 7 === 0 ? 0.03 : 0.012, i % 7 === 0 ? 0.03 : 0.012, 4);
+      tube(A.band, P(a0, RO + 0.04, yG + FLOOR_H * 0.2), P(a1, RO + 0.04, yG + FLOOR_H * 0.2), 0.01, 0.01, 4);
       // 地下室：往外斜的紅磚基座牆（底部在 RI-0.6、頂在柱廊外緣），一排暗色門洞
       quad(A.brick, [P(a1, RB, yC - 0.05), P(a0, RB, yC - 0.05), P(a0, RB, yG), P(a1, RB, yG)], ni);
       // 地面層：柱廊地板、後面的店面（暗）
@@ -220,7 +229,7 @@ function build() {
     }
 
     // 地面層廣場：紅色壓花地坪＋灰色條帶
-    const hAt = (x: number, z: number) => Math.max(gy(x, z), yG - 0.02) + 0.03;
+    const hAt = (x: number, z: number) => Math.max(gy(x, z), yG - 0.02) + 0.045;
     const NP = 30;
     for (let i = 0; i < NP; i++) {
       const a0 = A1 + 0.04 * OUTW + (i / NP) * 0.92 * OUTW, a1 = a0 + (0.92 * OUTW) / NP;
@@ -230,18 +239,18 @@ function build() {
       }
     }
     // 正面（L 型主樓朝中庭）到下沉廣場之間原本是草地 → 整片紅色壓花地坪（2026-12-09 使用者）；
-    // 2 公尺一格，建築底下、下沉廣場、上面那圈已經鋪過的不鋪；每 8 公尺一道灰色條帶
+    // 1 公尺一格，建築底下、下沉廣場、上面那圈已經鋪過的不鋪；每 8 公尺一道灰色條帶
     {
       const blds = campus.buildings.filter((b) => b.name === '學生餐廳' || b.name === '米娅私廚').map((b) => b.poly);
       const xs = CAFE_FRONT.map((p) => p[0]), zs = CAFE_FRONT.map((p) => p[1]);
       const inArc = (a: number) => { const t = (((a - A0) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI); return t <= A1 - A0; };
-      for (let x = Math.min(...xs); x < Math.max(...xs); x += 2) for (let z = Math.min(...zs); z < Math.max(...zs); z += 2) {
-        const cx = x + 1, cz = z + 1, d = Math.hypot(cx - qx, cz - qz), a = Math.atan2(cz - qz, cx - qx);
-        if (!pointInPoly(cx, cz, CAFE_FRONT) || d < RI + 1.2) continue;
+      for (let x = Math.min(...xs); x < Math.max(...xs); x++) for (let z = Math.min(...zs); z < Math.max(...zs); z++) {
+        const cx = x + 0.5, cz = z + 0.5, d = Math.hypot(cx - qx, cz - qz), a = Math.atan2(cz - qz, cx - qx);
+        if (!pointInPoly(cx, cz, CAFE_FRONT) || d < RI + 1) continue;
         if (!inArc(a) && d < RI + 13) continue; // 上面那圈已經鋪了
-        if (blds.some((p) => pointInPoly(cx, cz, p))) continue;
+        if (blds.some((p) => pointInPoly(cx, cz, p) && pointInPoly(cx - 0.8, cz, p) && pointInPoly(cx + 0.8, cz, p) && pointInPoly(cx, cz - 0.8, p) && pointInPoly(cx, cz + 0.8, p))) continue;
         const v = (xx: number, zz: number): V3 => [xx * M, hAt(xx, zz), zz * M];
-        quad(Math.round(z) % 8 === 0 ? A.court : A.red, [v(x, z), v(x, z + 2), v(x + 2, z + 2), v(x + 2, z)], [0, 1, 0]);
+        quad(((Math.round(z) % 8) + 8) % 8 < 2 ? A.court : A.red, [v(x, z), v(x, z + 1), v(x + 1, z + 1), v(x + 1, z)], [0, 1, 0]);
       }
     }
     // 紅磚矮牆花台＋大樹（2026-12-09：原本有兩棵算在 L 型主樓裡面、卡在建築上 → 改成固定放在正面地坪上）
@@ -255,7 +264,8 @@ function build() {
         quad(A.brick, [p0, p1, [p1[0], p1[1] + 0.07, p1[2]], [p0[0], p0[1] + 0.07, p0[2]]], n);
         quad(A.soil, [[cx2 * M, y0 + 0.06, cz2 * M], [p0[0], y0 + 0.06, p0[2]], [p1[0], y0 + 0.06, p1[2]], [cx2 * M, y0 + 0.06, cz2 * M]], [0, 1, 0]);
       }
-      // 花台裡的大樹拿掉（2026-12-09 使用者）
+      // 花台裡的大樹拿掉（2026-12-09 使用者），留幾叢矮灌木（2026/10 街景）
+      for (let k = 0; k < 3; k++) ball(A.shrub, (cx2 + Math.cos(k * 2.1) * rr * 0.45) * M, y0 + 0.1, (cz2 + Math.sin(k * 2.1) * rr * 0.45) * M, 0.06, 0.8);
     }
     // 黑色桌椅（圓桌＋四張椅子）
     for (const [a00, r] of [[0.1, RI + 5.5], [0.45, RI + 6], [0.75, RI + 5.2], [-0.05, RI + 9.5]] as const) {
@@ -263,6 +273,14 @@ function build() {
       const x = qx + Math.cos(a) * r, z = qz + Math.sin(a) * r, y0 = hAt(x, z);
       tube(A.chair, [x * M, y0, z * M], [x * M, y0 + 0.07, z * M], 0.006, 0.006, 4);
       ball(A.table, x * M, y0 + 0.075, z * M, 0.05, 0.12);
+      // 紫色陽傘（2026/10 街景）
+      tube(A.post, [x * M, y0, z * M], [x * M, y0 + 0.3, z * M], 0.007, 0.007, 4);
+      for (let k = 0; k < 8; k++) {
+        const t0 = (k / 8) * Math.PI * 2, t1 = ((k + 1) / 8) * Math.PI * 2, tm = (t0 + t1) / 2, R3 = 0.2;
+        const e = (t: number): V3 => [x * M + Math.cos(t) * R3, y0 + 0.23, z * M + Math.sin(t) * R3], ap: V3 = [x * M, y0 + 0.31, z * M];
+        quad(A.umbrella, [ap, e(t0), e(t1), ap], [Math.cos(tm) * 0.4, 1, Math.sin(tm) * 0.4]);
+        quad(A.umbrella, [ap, e(t1), e(t0), ap], [0, -1, 0]);
+      }
       for (let k = 0; k < 4; k++) {
         const t = (k / 4) * Math.PI * 2 + a, cx3 = x * M + Math.cos(t) * 0.085, cz3 = z * M + Math.sin(t) * 0.085;
         block(A.chair, rectAt(cx3, cz3, [Math.cos(t), Math.sin(t)], [-Math.sin(t), Math.cos(t)], 0.018, 0.018), y0, y0 + 0.045, 0.004);
@@ -342,6 +360,8 @@ function build() {
       for (let x = Math.min(...xs); x < Math.max(...xs); x += C) for (let z = Math.min(...zs); z < Math.max(...zs); z += C) {
         const cxm = x + C / 2, czm = z + C / 2;
         if (!pointInPoly(cxm, czm, lot)) continue;
+        // 人文學院南邊那個停車場：棚架只蓋西南那一大塊，北端是平台、東北是車道和大樹（衛星圖、空拍）
+        if (lot === LOTS[0] && (cxm > 16 || czm < 63 || pointInPoly(cxm, czm, HUM_SOUTH))) continue;
         const y0 = yBase + H, yl = (zz: number) => y0 + (czm - zz) * TILT; // 北高南低
         const g = 0.12;
         quad(A.pv, [[(x + g) * M, yl(z + g), (z + g) * M], [(x + C - g) * M, yl(z + g), (z + g) * M], [(x + C - g) * M, yl(z + C - g), (z + C - g) * M], [(x + g) * M, yl(z + C - g), (z + C - g) * M]], [0, 1, 0]);
@@ -386,6 +406,20 @@ function build() {
     }
   }
 
+  // 蒲葵（2026/9 街景）：筆直高高的灰褐樹幹，樹冠底下垂著一圈枯葉，上面一團扇形葉
+  for (const [px, pz, h] of FAN_PALMS) {
+    const yb = gy(px, pz), X = px * M, Z = pz * M, yt = yb + h * M;
+    tube(A.trunk, [X, yb - 0.05, Z], [X, yt, Z], 0.034, 0.022, 8);
+    tube(A.soilDry, [X, yt - 0.3, Z], [X, yt - 0.02, Z], 0.05, 0.11, 9);
+    for (const [n, tilt, L] of [[9, -0.35, 0.34], [9, 0.15, 0.4], [7, 0.75, 0.36]]) for (let f = 0; f < n; f++) {
+      const fa = (f / n) * Math.PI * 2 + tilt * 3 + px, dx = Math.cos(fa), dz = Math.sin(fa), c = Math.cos(tilt), s = Math.sin(tilt);
+      const mid: V3 = [X + dx * c * L * 0.55, yt + s * L * 0.55, Z + dz * c * L * 0.55], tip: V3 = [X + dx * c * L, yt + s * L - 0.06, Z + dz * c * L];
+      const w = 0.13, l: V3 = [mid[0] - dz * w, mid[1] - 0.02, mid[2] + dx * w], r: V3 = [mid[0] + dz * w, mid[1] - 0.02, mid[2] - dx * w];
+      const q: V3[] = [[X, yt, Z], l, tip, r];
+      quad(A.leaf, q, [-dx * s, c, -dz * s]);
+    }
+  }
+
   // 大草原的水溝：沿折線每 1.5 公尺切一段，寬約 1.6 公尺的深綠色淺溝（貼地）
   const curve = new THREE.CatmullRomCurve3(LAWN_DITCH.map(([x, z]) => new THREE.Vector3(x, 0, z)), false, 'centripetal');
   const sm = curve.getSpacedPoints(160).map((p) => [p.x, p.z] as [number, number]);
@@ -397,7 +431,7 @@ function build() {
     quad(A.ditch, [v(ax - nx * HW, az - nz * HW), v(bx - nx * HW, bz - nz * HW), v(bx + nx * HW, bz + nz * HW), v(ax + nx * HW, az + nz * HW)], [0, 1, 0]);
   }
 
-  const colors: Record<keyof typeof A, string> = { curb: '#D8D3C9', soil: '#6FA35A', path: '#B9B3A8', trunk: '#8E7B66', leaf: '#4E8F3E', ditch: '#4F8040', brick: '#C9654F', dark: '#5A4A44', lattice: '#5E9C86', band: '#A9A49C', metal: '#9AA3AB', post: '#7D858C', court: '#B8B2A7', red: '#B5584A', step: '#D3CFC7', stone: '#B9B6B0', pv: '#24406E', greenTile: '#5F7D72', iron: '#1F2226', whiteTile: '#E6E2DA', tile: '#C9C7C2', cap: '#A8A39B', sign: '#C9B6DA', shrub: '#4F8A3C', canopy: '#5E9C45', table: '#2F4A40', chair: '#2A2D31' };
+  const colors: Record<keyof typeof A, string> = { curb: '#D8D3C9', soil: '#6FA35A', path: '#B9B3A8', trunk: '#8E7B66', soilDry: '#B08F62', leaf: '#4E8F3E', ditch: '#4F8040', brick: '#C9654F', dark: '#5A4A44', lattice: '#5E9C86', band: '#A9A49C', metal: '#9AA3AB', post: '#7D858C', court: '#B8B2A7', red: '#B5584A', step: '#D3CFC7', stone: '#B9B6B0', pv: '#24406E', greenTile: '#5F7D72', iron: '#1F2226', whiteTile: '#E6E2DA', tile: '#C9C7C2', cap: '#A8A39B', sign: '#C9B6DA', shrub: '#4F8A3C', canopy: '#5E9C45', table: '#2F4A40', chair: '#2A2D31', umbrella: '#4F4796', glaz: '#3D545E' };
   return (Object.keys(A) as Array<keyof typeof A>).map((k) => ({ k, geo: A[k].geometry(), color: colors[k] }));
 }
 

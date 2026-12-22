@@ -7,7 +7,7 @@
 import { campus } from '../data/types';
 import { centroid, type P2 } from '../lib/geo';
 
-export type ExtraPadKind = 'pink' | 'gravel' | 'gravelLight' | 'stair';
+export type ExtraPadKind = 'pink' | 'gravel' | 'gravelLight' | 'infield' | 'stair';
 export interface ExtraPad { k: ExtraPadKind; poly: P2[]; lift: number }
 
 /** 管理學院中庭：以玻璃帷幕那面牆為基準的區域座標（a＝沿牆、b＝往中庭裡面） */
@@ -57,9 +57,29 @@ function courtyard(): ExtraPad[] {
   return out;
 }
 
+/** 行政大樓的局部座標：原點在西北角，a 往東、b 往南（公尺） */
+const AT = (7 * PI) / 180;
+export const ADMIN_FRAME = { O: [124.4, -80.5] as P2, U: [Math.cos(AT), Math.sin(AT)] as P2, V: [-Math.sin(AT), Math.cos(AT)] as P2 };
+const admAt = (a: number, b: number): P2 => [ADMIN_FRAME.O[0] + ADMIN_FRAME.U[0] * a + ADMIN_FRAME.V[0] * b, ADMIN_FRAME.O[1] + ADMIN_FRAME.U[1] * a + ADMIN_FRAME.V[1] * b];
+/** 行政大樓西側的廣場（空拍、衛星圖、街景）：灰白地磚大廣場，中間一塊菱形草地圍著噴水池，四角幾塊小菱形 */
+function adminPlaza(): ExtraPad[] {
+  const out: ExtraPad[] = [], b0 = 13, b1 = 69;
+  const west: P2[] = [];
+  for (let i = 0; i <= 14; i++) { const t = -PI / 2 + (PI * i) / 14; west.push(admAt(-14 - Math.cos(t) * 20, 41 + Math.sin(t) * 28)); }
+  const east: P2[] = [];
+  for (let i = 0; i <= 10; i++) { const b = b1 + ((b0 - b1) * i) / 10; east.push(admAt(11 - 5.4 * ((b - 41.2) / 29) ** 2 - 1.2, b)); }
+  out.push({ k: 'pink', poly: [...west, ...east], lift: 0.03 });
+  const [ca, cb] = [-13.8, 39.4]; // 噴水池
+  const dia = (a: number, b: number, ra: number, rb: number): P2[] => [admAt(a - ra, b), admAt(a, b - rb), admAt(a + ra, b), admAt(a, b + rb)];
+  out.push({ k: 'gravel', poly: dia(ca, cb, 10.4, 12.4), lift: 0.036 });
+  out.push({ k: 'infield', poly: dia(ca, cb, 9.4, 11.4), lift: 0.042 });
+  for (const [a, b] of [[-22, 22], [-22, 57], [-4, 20], [-4, 60]]) { out.push({ k: 'gravel', poly: dia(a, b, 3.2, 3.8), lift: 0.036 }); out.push({ k: 'infield', poly: dia(a, b, 2.4, 3), lift: 0.042 }); }
+  return out;
+}
+
 let PADS: ExtraPad[] | null = null;
 export function extraPads(): ExtraPad[] {
-  return (PADS ??= courtyard());
+  return (PADS ??= [...courtyard(), ...adminPlaza()]);
 }
 
 /** 樹不種在這些範圍（中庭步道、科院停車場） */
@@ -71,7 +91,8 @@ export function noTreePolys(): P2[][] {
   for (let i = 0; i < 16; i++) { const t = (i / 16) * PI * 2; plaza.push([TECH_PLAZA.c[0] + Math.cos(t) * TECH_PLAZA.r, TECH_PLAZA.c[1] + Math.sin(t) * TECH_PLAZA.r]); }
   const cafe: P2[] = [];
   for (let i = 0; i < 20; i++) { const t = (i / 20) * PI * 2; cafe.push([CAFE_COURT.c[0] + Math.cos(t) * (CAFE_COURT.outer + 2), CAFE_COURT.c[1] + Math.sin(t) * (CAFE_COURT.outer + 2)]); }
-  return [...extraPads().map((p) => p.poly), sheep, bus, plaza, cafe, CAFE_FRONT, ...DORM_YARDS.map((d) => d.yard),
+  return [...extraPads().map((p) => p.poly), sheep, bus, plaza, cafe, CAFE_FRONT, HUM_SOUTH, [humAt(-15, 0), humAt(0, 0), humAt(0, 60), humAt(-15, 60)],
+    ...FAN_PALMS.map(([x, z]) => [[x - 5, z - 5], [x + 5, z - 5], [x + 5, z + 5], [x - 5, z + 5]] as P2[]), ...DORM_YARDS.map((d) => d.yard),
     // 宿舍大門前後不種樹（不然會擋住門）
     ...DORM_YARDS.flatMap((d) => d.walls.map(([a, b]) => { const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2; return Array.from({ length: 12 }, (_, i) => [mx + Math.cos((i / 12) * PI * 2) * 12, mz + Math.sin((i / 12) * PI * 2) * 12] as P2); })), ...techLots().moto, ...techLots().cars];
 }
@@ -142,20 +163,24 @@ export const SUN_POND: P2 = [-305, -268];
 export const SEWAGE_GATE = { x: 6, z: 292, dir: [-0.163, 0.987] as P2 };
 
 /**
- * 人文學院（2026-12-08 使用者附空拍：中間是空的中庭、種兩三棵樹；四周屋簷都是斜的屋瓦）：
- * 把 OSM 一整塊的外框拆成四翼（北、南全寬，東、西夾在中間），中間留中庭。
+ * 人文學院的局部座標（公尺）：原點＝西北角、a 沿北牆往東（0～86）、b 往南（0～69）。整棟在 humanities.ts 照空拍畫。
+ * 中間是空的中庭、種兩三棵樹（2026-12-08 使用者）。
  */
-const HA: P2 = [-8.6, -29.4], HB: P2 = [75.7, -17.2], HC: P2 = [67.2, 49.8], HD: P2 = [-15.9, 40];
-const HQ = (s2: number, t: number): P2 => [
-  (1 - t) * ((1 - s2) * HA[0] + s2 * HB[0]) + t * ((1 - s2) * HD[0] + s2 * HC[0]),
-  (1 - t) * ((1 - s2) * HA[1] + s2 * HB[1]) + t * ((1 - s2) * HD[1] + s2 * HC[1]),
-];
-const HW = 0.27;
-const hq = (s0: number, s1: number, t0: number, t1: number): P2[] => [HQ(s0, t0), HQ(s1, t0), HQ(s1, t1), HQ(s0, t1)];
-export const HUM_WINGS: P2[][] = [hq(0, 1, 0, HW), hq(0, 1, 1 - HW, 1), hq(0, HW, HW, 1 - HW), hq(1 - HW, 1, HW, 1 - HW)];
-/** 中庭（比四翼內緣再縮 2 公尺） */
-export const HUM_COURT: P2[] = hq(HW + 0.03, 1 - HW - 0.03, HW + 0.03, 1 - HW - 0.03);
-export const HUM_TREES: P2[] = [HQ(0.42, 0.42), HQ(0.6, 0.5), HQ(0.47, 0.62)];
+export const HUM_O: P2 = [-8.6, -29.4];
+export const HUM_U: P2 = [0.98969, 0.14323];
+export const HUM_V: P2 = [-0.14323, 0.98969];
+export const humAt = (a: number, b: number): P2 => [HUM_O[0] + HUM_U[0] * a + HUM_V[0] * b, HUM_O[1] + HUM_U[1] * a + HUM_V[1] * b];
+/** 中庭：讓開南、北兩座凸出來的樓 */
+export const HUM_COURT: P2[] = ([[21, 21], [29, 21], [29, 17], [38, 17], [38, 27], [54, 27], [54, 21], [62, 21], [62, 48], [51, 48], [51, 43], [34, 43], [34, 52], [25, 52], [25, 48], [21, 48]] as P2[]).map(([a, b]) => humAt(a, b));
+export const HUM_TREES: P2[] = [humAt(28, 30), humAt(33, 39), humAt(52, 35)];
+/** 學生活動中心東側、機車道口的蒲葵（2026/9 街景）：[x, z, 高]（公尺） */
+export const FAN_PALMS: Array<[number, number, number]> = [[-203, 131.5, 17], [-196, 133, 19], [-188.5, 144, 16], [-189.5, 152, 18], [-190.5, 160, 15.5], [-191.5, 168, 17.5], [-192.5, 176, 16]];
+/** 西南角的平台＋南緣矮屋 [a0, a1, b0, b1]（矮屋再往南到 b＝88） */
+export const HUM_TERRACE: [number, number, number, number] = [-23, 11, 59, 80];
+/** 大門進來、主樓與觀景台之間那一長條白色地磚廣場（2024/12 空拍、2026/9 街景）[a0, a1, b0, b1] */
+export const HUM_PASSAGE: [number, number, number, number] = [-14.5, 0, 9, 59];
+/** 平台、矮屋的範圍（不種樹；太陽能棚也不蓋到這裡） */
+export const HUM_SOUTH: P2[] = [humAt(-24, 58), humAt(0, 58), humAt(0, 70), humAt(15, 70), humAt(15, 90), humAt(-24, 90)];
 
 /** 科技學院中間的圓形花台（空拍 2026-12-08）：一圈矮牆、中間十字步道、四棵椰子樹（OSM 公尺） */
 export const TECH_PLAZA = { c: [-287.2, -488] as P2, r: 9 };

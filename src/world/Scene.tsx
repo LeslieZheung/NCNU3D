@@ -52,7 +52,7 @@ export function Scene() {
       aria-label="國立暨南國際大學校園的立體微縮浮空島模型，可拖曳旋轉、滾輪縮放；上方動態島可切換時段、天氣、季節與地標導覽"
       frameloop="never"
       dpr={[1, MAX_DPR]}
-      shadows
+      shadows="percentage"
       gl={{ antialias: true, powerPreference: 'high-performance', toneMapping: THREE.NeutralToneMapping }}
       camera={{ fov: 38, near: 0.5, far: 4200, position: [OVERVIEW_CAM.x, OVERVIEW_CAM.y, OVERVIEW_CAM.z] }}
     >
