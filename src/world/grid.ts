@@ -13,7 +13,7 @@ const offsetYard = (y: Array<[number, number]>, _q: [number, number]) => y;
 import { BASE_ELEV, BUILDING_EXAG, CELL, CELL_M, FLOOR_M, M, RIM_M, TERRAIN_EXAG } from '../lib/config';
 import { bbox, centroid, distToSeg, makeSegField, pointInPoly, type P2 } from '../lib/geo';
 import elevGate21 from '../data/elevGate21.json';
-import { GATE21_PENINSULAS, GATE21_ROADS } from './spotsGate21';
+import { CAR_ROAD_OUT, GATE21_PENINSULAS, GATE21_ROADS, HWY21 } from './spotsGate21';
 import { applyParking } from './parking';
 import { HUM_COURT, HUM_O, HUM_U } from './campusExtras';
 import { FAC_APTS, FAC_HOUSES, FAC_LANE, GUEST_SHIFT, facHousePoly } from './facultyData';
@@ -820,6 +820,24 @@ function buildGrid(): Grid {
         const w = d < 4 ? 1 : 1 - (d - 4) / 7, dy = (y - h[id]) * w * w * (3 - 2 * w);
         if (dy > 0) { h[id] += dy; hr[id] += dy; }
       }
+    }
+  }
+
+  // 7f. 台21線新校碑：碑的那一塊草地整平（不然順著山坡，碑右端的「學」字會埋進土裡）
+  {
+    const A: P2 = [818.4, 174.7], B: P2 = [824.6, 186.3], cs: Array<[number, number]> = []; // 碑的兩端（CampusGate.tsx 的 CAR_MONUMENT）
+    let sum = 0, n = 0;
+    for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) {
+      const id = k * nx + i, d = distToSeg(cx(i), cz(k), A[0], A[1], B[0], B[1]);
+      if (!inside[id] || d > 15) continue;
+      cs.push([id, d]);
+      if (d < 5) { sum += h[id]; n++; }
+    }
+    if (n) for (const [id, d] of cs) {
+      const q = cx(id % nx), z = cz(Math.floor(id / nx));
+      const road = (pts: P2[], r0: number, r1: number) => { let m = Infinity; for (let e = 1; e < pts.length; e++) m = Math.min(m, distToSeg(q, z, pts[e - 1][0], pts[e - 1][1], pts[e][0], pts[e][1])); return Math.max(0, Math.min(1, (m - r0) / (r1 - r0))); };
+      const w = Math.min(d < 6 ? 1 : 1 - (d - 6) / 9, road(HWY21, 9, 15), road(CAR_ROAD_OUT, 5.5, 9.5)), dy = (sum / n - h[id]) * w * w * (3 - 2 * w); // 兩旁的路照原來的坡度
+      h[id] += dy; hr[id] += dy;
     }
   }
 
