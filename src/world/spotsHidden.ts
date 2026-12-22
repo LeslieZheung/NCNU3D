@@ -7,7 +7,7 @@
 // 這裡只放資料（OSM 公尺），樹要讓開、HiddenSpots 照這些畫。
 
 import { centroid, type P2 } from '../lib/geo';
-import { LIB_SUNKEN, SUNKEN_COLLAR } from './librarySunkenData';
+import { LIB_CUTS, libAt } from './librarySunkenData';
 
 /**
  * 棒球場（2026-12-08 照 Google 衛星重量）：本壘在東南角（研究生宿舍那條機車道旁），外野往西北展開。
@@ -87,7 +87,10 @@ export const STAR_PLAZA_POLY: P2[] = Array.from({ length: 24 }, (_, i) => {
 
 /** 圖書資訊大樓前（東側正門到大學路）不種樹（2026-12-08 使用者：除了圖書館前，其他道路兩側都是樹） */
 // 2026-12-08 使用者附空拍：正門前是白色廣場、北邊有兩個停車場（樹圍著）→ 範圍縮成廣場本身＋大學路西側，路東照樣種樹
-export const LIB_FRONT: P2[] = [[-312, -150], [-271, -150], [-271, -28], [-312, -28]];
+export const LIB_FRONT: P2[] = [[-314, -146], [-285, -146], [-282, -122], [-271, -119], [-271, -66], [-288, -62], [-296, -43], [-314, -43]];
+/** 圖書館前後左右的樹（2025/1 空拍、2023 正射影像）：南側草坪上四棵、廣場東緣南北兩段、南邊草地外圍一圈 */
+export const LIB_TREES: P2[] = [[-305.6, -76.5], [-306.8, -68], [-307.8, -60], [-308.6, -52.5], [-279.5, -133], [-278, -124.5], [-281, -150], [-283.5, -141], [-316, -174], [-280, -168],
+  [-289, -56], [-283.5, -50], [-292, -46], [-289, -36], [-296, -24], [-290, -22], [-342, -25], [-343, -12], [-341, 2], [-335, 13], [-307, -2], [-306, 9], [-300, 19], [-314, 15], [-291, 1], [-292, 12], [-325, 21], [-333, 2]];
 
 /**
  * 圖書資訊大樓周邊（2026-12-08 使用者附 Google 空拍：「圖書館前方左右兩側都是廣場 白色地板」「看出去左側靠主環道那有機車停車場」
@@ -265,16 +268,12 @@ export const RESERVE_POLY: P2[] = (() => {
 /** 研究生宿舍兩個門口前的空地（2026-12-09 街景：門前是廣場與車道，模型的樹擋住門口） */
 const GRAD_DOOR_CLEAR: P2[][] = [
   [[-464, 488], [-440, 488], [-440, 507], [-464, 507]],
-  [[-438, 460], [-417, 460], [-417, 484], [-438, 484]],
+  [[-440, 445], [-417, 445], [-417, 484], [-430, 484]],
 ];
-/** 圖書館地下室下沉入口連外圈地坪（librarySunkenData.ts）：不種樹 */
-const LIB_SUNKEN_CLEAR: P2[][] = LIB_SUNKEN.map((c) => {
-  const zs = [c.wall[0][1], c.wall[1][1], c.out + SUNKEN_COLLAR * c.s];
-  const z0 = Math.min(...zs) - 2, z1 = Math.max(...zs) + 2, x0 = c.x0 - SUNKEN_COLLAR, x1 = c.x1 + SUNKEN_COLLAR;
-  return [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
-});
+/** 圖書館的廣場、南北兩個下沉庭院（往外多留 2 公尺）：不種樹 */
+const LIB_SUNKEN_CLEAR: P2[][] = [...LIB_CUTS, [libAt(-34, 34), libAt(18, 34), libAt(18, 70), libAt(-34, 70)], [libAt(-34, -68), libAt(18, -68), libAt(18, -34), libAt(-34, -34)]];
 /** 學生活動中心東端的挑空構架與前面的台階（buildingGeometry.ts）：不種樹 */
-const SAC_FRAME_CLEAR: P2[] = [[-216, 146], [-190, 146], [-190, 196], [-216, 196]];
+const SAC_FRAME_CLEAR: P2[] = [[-216, 146], [-187, 146], [-190, 196], [-216, 196]];
 /** 學生活動中心四周的草皮：衛星圖上都是樹林（2026-12-09 使用者「學生活動中心前草皮都是樹木」）；Trees.tsx 照這塊加密 */
 export const SAC_WOODS: P2[] = [[-305, 100], [-140, 100], [-140, 255], [-245, 255], [-245, 200], [-305, 200]]; // 西南角讓開體育館
 export const NO_TREE_POLYS: P2[][] = [TEMPLE_CLEAR, SAC_FRAME_CLEAR, STAR_PLAZA_POLY, ...GRAD_DOOR_CLEAR, ...LIB_SUNKEN_CLEAR, SEISMIC_POLY, MOTO_RAMP_POLY, STAND_POLY, ...DIRT_PATH_POLYS, BALL_CLEARING, BALLFIELD, TRI_POLY, STAR_PLAZA_POLY, FARM, DOG_POLY, RESERVE_POLY, OUTDOOR.site, OUTDOOR.low, LIB_PLAZA_E, LIB_PLAZA_S, LIB_PLAZA_N, LIB_CAR_LOT, LIB_MOTO_LOT];

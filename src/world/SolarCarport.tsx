@@ -22,8 +22,9 @@ export function SolarCarport() {
     // 地形是斜的：棚頂照平均地面高度（照最高點算，低的那一側會浮太高）
     let top = 0, hi = -Infinity;
     const pts = [[x0, z0], [x1, z0], [x1, z1], [x0, z1], [(x0 + x1) / 2, (z0 + z1) / 2]];
-    for (const [x, z] of pts) { const y = groundY(g, x, z) ?? 0; top += y / pts.length; hi = Math.max(hi, y); }
-    top = Math.max(top + 2.8 * K, hi + 1.6 * K);
+    for (const [x, z] of pts) { const y = groundY(g, x, z) ?? 0; top += y / pts.length; }
+    for (let x = x0; x <= x1; x += 6) for (let z = z0; z <= z1; z += 6) hi = Math.max(hi, groundY(g, x, z) ?? 0);
+    top = Math.max(top + 2.8 * K, hi + 2.5 * K); // 最高的地方車子也進得去
     // 柱子：每 8 公尺一排、每 10 公尺一根
     for (let x = x0 + 1.5; x <= x1 - 1; x += 8) for (let z = z0 + 1.5; z <= z1 - 1; z += Math.min(10, Math.max(4, z1 - z0 - 3))) {
       const y = groundY(g, x, z) ?? 0;

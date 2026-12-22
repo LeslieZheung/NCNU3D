@@ -6,23 +6,20 @@
 //  - 地表高度不再量化成一層一層，而是真實高程模糊兩次後的平滑曲面；島緣往下捲成大圓角（RIM_M）
 
 import { campus, type Area, type Peninsula } from '../data/types';
-import { GRAD_PLAZA, TEACH_COURT } from './pavings';
+import { GRAD_PLAZA, GRAD_TERRACE, SAC_TERRACE, TEACH_COURT } from './pavings';
 import { ADMIN_FORECOURT, CAFE_COURT, DORM_YARDS } from './campusExtras';
 /** 中庭判定：圍牆內縮 1.5 公尺以內也算（步道停在牆外） */
 const offsetYard = (y: Array<[number, number]>, _q: [number, number]) => y;
 import { BASE_ELEV, BUILDING_EXAG, CELL, CELL_M, FLOOR_M, M, RIM_M, TERRAIN_EXAG } from '../lib/config';
 import { bbox, centroid, distToSeg, makeSegField, pointInPoly, type P2 } from '../lib/geo';
 import elevGate21 from '../data/elevGate21.json';
-import { GATE21_PENINSULAS, GATE21_ROADS } from './spotsGate21';
+import { CAR_ROAD_OUT, GATE21_PENINSULAS, GATE21_ROADS, HWY21 } from './spotsGate21';
 import { applyParking } from './parking';
-import { HUM_COURT } from './campusExtras';
+import { HUM_COURT, HUM_O, HUM_U } from './campusExtras';
 import { FAC_APTS, FAC_HOUSES, FAC_LANE, GUEST_SHIFT, facHousePoly } from './facultyData';
-import { LIB_OUTLINE, LIB_SUNKEN, LIB_SUNKEN_Y, wallZ } from './librarySunkenData';
+import { LIB_OUTLINE, LIB_SITE, libSiteY, libTerrain } from './librarySunkenData';
 import { BALL_CLEARING, BALLFIELD, LIB_SIDE_PLAZAS, LIB_CAR_LOT, LIB_MOTO_LOT, OUTDOOR, RESERVE_POLY, SEISMIC_POLY, STAR_PLAZA, stadium, TEMPLE_YARD, TRACK, TRI_POLY } from './spotsHidden';
 
-/** 勵學坡兩側的學院大門（OSM 公尺；f＝門面朝外的方向，朝勵學坡）。CampusArt.tsx 畫門，這裡鋪步道 */
-export const HUM_GATE = { w: 17, x: -15.6, z: -31, fx: 0, fz: -1, text: '人文學院', en: 'COLLEGE OF HUMANITIES' };
-export const GEN_GATE = { w: 14.6, x: -7, z: -82.8, fx: 0, fz: 1, text: '綜合教學大樓', en: 'GENERAL CLASSROOM BUILDING' };
 /** 人院戶外劇場：南北長約 36、東西寬約 21 公尺的腰果形鋪面 */
 export const THEATER = { x: -52, z: 13, rx: 10.5, rz: 18 };
 export const THEATER_POLY: P2[] = Array.from({ length: 20 }, (_, i) => {
@@ -305,6 +302,9 @@ export const CAFE_ROAD = { name: '汽車專用道路', w: 7, walk: 2.8, walkName
     for (const r of campus.roads) if (r.kind === 'foot' && (at0(r, -426.5, 350.8) || at0(r, -421.4, 352.2) || at0(r, -437.4, 348.6))) r.pts = r.pts.map(([x, z]) => [x, z - 5.5] as P2);
     const gp = campus.areas.find((a) => a.kind === 'plaza' && a.name === '廣場' && a.poly.some((q) => Math.abs(q[0] + 423) < 1.5 && Math.abs(q[1] - 476) < 1.5));
     campus.areas = campus.areas.filter((a) => a.name !== '女生研究宿舍晒衣場'); // 改用 pavings.ts 的棋盤格
+    // 學生活動中心東側（正射影像）：大樓前的平台只有約 8 公尺寬；兩條接馬路的小水泥塊改在 pavings.ts
+    for (const a of campus.areas) if (a.name === '晚點廣場') a.poly = SAC_TERRACE;
+    campus.roads = campus.roads.filter((r) => !(r.kind === 'foot' && (at0(r, -183.3, 165.3) || at0(r, -200, 182.3))));
     for (const r of campus.roads) if (r.name === '梵谷步道') { const e = r.pts[r.pts.length - 1]; if (Math.abs(e[0] + 72) < 1 && Math.abs(e[1] + 181.6) < 1) r.pts[r.pts.length - 1] = [-76, -185.4]; }
     if (gp) { gp.kind = 'lawn'; gp.flat = true; gp.poly = GRAD_PLAZA; }
     // 人院戶外劇場（觀景台西邊草地上的不規則鋪面，照衛星量）
@@ -349,9 +349,11 @@ export const CAFE_ROAD = { name: '汽車專用道路', w: 7, walk: 2.8, walkName
   {
     const roadX = (z: number) => -286 + ((14 - z) * 27.1) / 196.7 - 5; // 大學路中線 (-286,14)→(-259.1,-182.6)，往西 6 公尺
     LIB_SIDE_PLAZAS.length = 0;
+    // 2026-12-22 對 2023 正射影像、2025/1 空拍：大樓南面到大學路轉彎處是草地跟樹林（只有一小塊水泥地）→ 南側那片拿掉；
+    // 北側留機車停車場東邊那條，跟接到正面廣場的一小段步道
     LIB_SIDE_PLAZAS.push(
-      [[-299, -159], [-288, -159], [-288, -186], [roadX(-186), -186], [roadX(-129), -129], [-299, -129]], // 也包住機車停車場東邊那條（使用者圈的範圍）
-      [[-345, -33], [-308, -33], [-308, -60], [roadX(-60), -60], [roadX(14), 14], [-345, 14]],
+      [[-299, -159], [-288, -159], [-288, -186], [roadX(-186), -186], [roadX(-164), -164], [-284.6, -161.5], [-285, -156], [-297.6, -156]],
+      [[-303.6, -26.5], [-298, -26.5], [-298, -16], [-295.8, -16], [-295.8, -7.6], [-303.6, -7.6]],
     );
     for (const [i, poly] of LIB_SIDE_PLAZAS.entries()) campus.areas.push({ kind: 'plaza', name: i ? '圖書館南側廣場' : '圖書館北側廣場', poly });
   }
@@ -663,27 +665,22 @@ function buildGrid(): Grid {
   //     平滑之後才墊（一格 6 公尺，先墊再平滑會被削掉一半）。貼牆一層樓高、往外 8 公尺持平、再 8 公尺降回原地面；
   //     樓底下靠西牆那一排格子也墊（藏在牆裡看不到，牆腳那一段地面才會剛好一層高）。北端大門前的通道口不墊
   {
-    const hu = campus.buildings.find((b) => b.name === '人文學院');
-    const deck = campus.buildings.find((b) => b.name === '人文學院觀景台');
-    const hc = hu ? cellsIn(hu.poly) : [];
-    if (hu && hc.length) {
-      const base = hc.reduce((s2, id) => s2 + h[id], 0) / hc.length;
-      const RISE = FLOOR_M * BUILDING_EXAG * M, W = 16, FULL = 8;
-      const ax = -8.6, az = -29.4, bx = -15.9, bz = 40; // 西牆
+    // 2026-12-22 使用者附環景：大門、中庭、外側走廊、草地是同一個高度（走廊只有一層樓）→ 整塊取大門那裡的高度，往草原 20 公尺慢慢接回去
+    let L = 0, n = 0;
+    for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) {
+      const id = k * nx + i;
+      if (inside[id] && Math.hypot(cx(i) + 15.5, cz(k) + 31) < 7) { L += h[id]; n++; }
+    }
+    if (n) {
+      L = L / n + 0.04;
+      const ss = (t: number) => { const u = Math.max(0, Math.min(1, t)); return u * u * (3 - 2 * u); };
       for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) {
         const id = k * nx + i;
         if (!inside[id] || cover[id] === C.Water) continue;
-        const x = cx(i), z = cz(k);
-        if (z < -22 || z > 46) continue;
-        const inHu = cover[id] === C.Building && pointInPoly(x, z, hu.poly);
-        // 觀景台底下也墊（它是架空平台，buildingGeometry 照墊高後的地面把平台抬高），其他建築不動
-        if (cover[id] === C.Building && !inHu && !(deck && pointInPoly(x, z, deck.poly))) continue;
-        const lx = ax + ((bx - ax) * (z - az)) / (bz - az); // 西牆在這個 z 的 x
-        const d = distToSeg(x, z, ax, az, bx, bz);
-        if (x >= lx ? !inHu || d > CELL_M * 1.2 : d > W) continue;
-        const t = x >= lx || d <= FULL ? 1 : 1 - (d - FULL) / (W - FULL);
-        const y = base + RISE * t * t * (3 - 2 * t);
-        if (y > h[id]) { const dy = y - h[id]; h[id] += dy; hr[id] += dy; }
+        const dx = cx(i) - HUM_O[0], dz = cz(k) - HUM_O[1], a = dx * HUM_U[0] + dz * HUM_U[1], b = dz * HUM_U[0] - dx * HUM_U[1];
+        if (a > (b > 66 ? -9 : 9) || a < -50 || b < -16 || b > 100) continue;
+        const w = ss((a + 48) / 20) * ss((b + 15) / 9) * ss((98 - b) / 14), dy = (L - h[id]) * w;
+        h[id] += dy; hr[id] += dy;
       }
     }
   }
@@ -729,6 +726,7 @@ function buildGrid(): Grid {
       const ic = cellsIn(inn.poly);
       const hInn = ic.length ? ic.reduce((s2, id) => s2 + h[id], 0) / ic.length : hTop - 0.4;
       const hLibFloor = hTop + 0.3; // 跟 buildingGeometry 的圖書館地基一樣高
+      LIB_SITE.base = hLibFloor;
       const hLow = Math.min(hInn, hLibFloor - 0.35);
       const X0 = -437, X1 = -371, Z0 = -150, Z1 = 85, FADE = 18;
       for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) {
@@ -807,29 +805,51 @@ function buildGrid(): Grid {
     }
   }
 
-  // 7g. 圖書館地下室的兩個下沉入口（librarySunkenData.ts）：坑內往下降一層樓。地形是 6 公尺一格的內插，
-  //     坑外再壓一格，坑底才會整片是平的；坑外接回原地面的斜坡由 LibrarySunken 的擋土牆＋地坪蓋住
+  // 兩棟研究生宿舍中間的廣場是平的，跟門口同高，西邊一道矮牆、斜坡下到馬路（正射影像 2023、街景 2025/9）
   {
-    const DROP = FLOOR_M * BUILDING_EXAG * M;
-    for (const c of LIB_SUNKEN) {
-      const zA = Math.min(wallZ(c, c.x0), wallZ(c, c.x1), c.out), zB = Math.max(wallZ(c, c.x0), wallZ(c, c.x1), c.out);
-      const inPit = (x: number, z: number, e: number) => x >= c.x0 - e && x <= c.x1 + e && z >= zA - e && z <= zB + e
-        && (z - wallZ(c, x)) * c.s >= -e;
-      let sum = 0, cnt = 0;
+    const bc = campus.buildings.filter((b) => b.name === '女研究生宿舍').flatMap((b) => cellsIn(b.poly));
+    if (bc.length) {
+      const y = Math.min(...bc.map((id) => h[id])) + FLOOR_M * BUILDING_EXAG * M, PS: P2[][] = [GRAD_TERRACE, [[-423, 447], [-417, 447], [-414, 492], [-420, 492]]]; // 廣場、女研門口貼牆那一條
       for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) {
         const id = k * nx + i;
-        if (!inside[id] || cover[id] === C.Building || !inPit(cx(i), cz(k), CELL_M)) continue;
-        sum += h[id]; cnt++;
-      }
-      if (!cnt) continue;
-      const base = sum / cnt, floor = base - DROP;
-      LIB_SUNKEN_Y[c.name] = { base, floor };
-      for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) {
-        const id = k * nx + i;
-        if (!inside[id] || !inPit(cx(i), cz(k), CELL_M)) continue;
-        if (h[id] > floor) { const dy = floor - h[id]; h[id] += dy; hr[id] += dy; }
+        if (!inside[id] || cover[id] === C.Water) continue;
+        const q = cx(i), z = cz(k);
+        let d = PS.some((P) => pointInPoly(q, z, P)) ? 0 : Infinity;
+        if (d) for (const P of PS) for (let e = 0; e < P.length; e++) { const a = P[e], b = P[(e + 1) % P.length]; d = Math.min(d, distToSeg(q, z, a[0], a[1], b[0], b[1])); }
+        if (d > (cover[id] === C.Building ? 5 : 11)) continue; // 牆腳內側也墊高，鋪面才貼得平
+        const w = d < 4 ? 1 : 1 - (d - 4) / 7, dy = (y - h[id]) * w * w * (3 - 2 * w);
+        if (dy > 0) { h[id] += dy; hr[id] += dy; }
       }
     }
+  }
+
+  // 7f. 台21線新校碑：碑的那一塊草地整平（不然順著山坡，碑右端的「學」字會埋進土裡）
+  {
+    const A: P2 = [818.4, 174.7], B: P2 = [824.6, 186.3], cs: Array<[number, number]> = []; // 碑的兩端（CampusGate.tsx 的 CAR_MONUMENT）
+    let sum = 0, n = 0;
+    for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) {
+      const id = k * nx + i, d = distToSeg(cx(i), cz(k), A[0], A[1], B[0], B[1]);
+      if (!inside[id] || d > 15) continue;
+      cs.push([id, d]);
+      if (d < 5) { sum += h[id]; n++; }
+    }
+    if (n) for (const [id, d] of cs) {
+      const q = cx(id % nx), z = cz(Math.floor(id / nx));
+      const road = (pts: P2[], r0: number, r1: number) => { let m = Infinity; for (let e = 1; e < pts.length; e++) m = Math.min(m, distToSeg(q, z, pts[e - 1][0], pts[e - 1][1], pts[e][0], pts[e][1])); return Math.max(0, Math.min(1, (m - r0) / (r1 - r0))); };
+      const w = Math.min(d < 6 ? 1 : 1 - (d - 6) / 9, road(HWY21, 9, 15), road(CAR_ROAD_OUT, 5.5, 9.5)), dy = (sum / n - h[id]) * w * w * (3 - 2 * w); // 兩旁的路照原來的坡度
+      h[id] += dy; hr[id] += dy;
+    }
+  }
+
+  // 7g. 圖書館東、南、北三面的地面照街景的高差整平（librarySunkenData.ts）：兩側草地比廣場低一點、門前的大學路南低北高。
+  //     廣場和兩個下沉庭院本身的地表在 islandGeometry 挖掉，由 LibraryFront、LibrarySunken 畫
+  if (LIB_SITE.base) for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) {
+    const id = k * nx + i;
+    if (!inside[id] || cover[id] === C.Water) continue;
+    const t = libTerrain(cx(i), cz(k));
+    if (!t) continue;
+    const dy = (t[0] - h[id]) * t[1];
+    h[id] += dy; hr[id] += dy;
   }
 
   // 8. 離島嶼邊緣的距離（chamfer，格）
@@ -896,6 +916,8 @@ export function cellOf(g: Grid, xm: number, zm: number): number {
 export function groundY(g: Grid, xm: number, zm: number, field: 'h' | 'hr' = 'h'): number | null {
   const id = cellOf(g, xm, zm);
   if (id < 0 || !g.inside[id]) return null;
+  const site = field === 'h' ? libSiteY(xm, zm) : null;
+  if (site !== null) return site;
   const arr = g[field];
   const fx = (xm - g.x0) / CELL_M - 0.5, fz = (zm - g.z0) / CELL_M - 0.5;
   const i = Math.floor(fx), k = Math.floor(fz);

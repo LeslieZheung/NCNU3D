@@ -9,10 +9,12 @@ import { getGrid, groundY } from './grid';
 import { carNet, roadWidth } from './roadNet';
 
 /** 照正射影像一處處量的（地圖公尺）；大草原南端 (-371,196)、活動中心前 (-240,-335) 等路口 */
-const ZEBRA: P2[] = [[-14.6, -159], [52, -127.5], [-371, 196], [-240, -335], [-297, 64], [-274, -97.5], [-274, -84.5], [-393.5, 406], [-411, 397]];
+const ZEBRA: P2[] = [[49.6, -129.2], [0.6, -153.8], [-14.6, -158.9], [-371, 196], [-240, -335], [-297, 64], [-274, -97.5], [-274, -84.5], [-393.5, 406], [-411, 397], [-187, 121.5], [-172, 123.5]];
 const BOX: Array<{ at: P2; len: number }> = [{ at: [7, -151.4], len: 9 }, { at: [44.5, -131.6], len: 9 }, { at: [-437.6, 442.8], len: 11 }, { at: [-273, -91], len: 9 }, { at: [-402, 402.6], len: 9 }, { at: [-381, -164], len: 9 }, { at: [-393.7, -46.7], len: 9 }, { at: [180, -383.5], len: 10 }];
 /** 行政大樓北側、大學路支線兩邊的黃色斜線帶（不能停車）：四個角 */
 const HATCH: P2[][] = [[[81.5, -157], [86, -156.8], [82, -136.5], [77.5, -137]], [[95.3, -154], [99.3, -153.5], [99.6, -137], [95, -138.5]]];
+/** 活動中心東側的機車道：黃白減速墊、停止線（半邊） */
+const BUMP: P2[] = [[-187.5, 182.5]], STOP: Array<{ at: P2; side: 1 | -1 }> = [{ at: [-181.6, 132.5], side: 1 }, { at: [-187.6, 198.4], side: -1 }];
 const LIFT = 0.09;
 
 function build() {
@@ -39,6 +41,18 @@ function build() {
     const P = (u: number, v: number): P2 => [s.c[0] + s.t[0] * u + s.n[0] * v, s.c[1] + s.t[1] * u + s.n[1] * v];
     const n = Math.floor((s.W - 0.8) / 1.0);
     for (let i = 0; i < n; i++) { const v = (i - (n - 1) / 2) * 1.0; strip(white, P(-1.6, v), P(1.6, v), 0.5); }
+  }
+  for (const at of BUMP) {
+    const s = snap(at);
+    if (!s) continue;
+    const P = (u: number, v: number): P2 => [s.c[0] + s.t[0] * u + s.n[0] * v, s.c[1] + s.t[1] * u + s.n[1] * v], n = Math.floor((s.W - 0.4) / 0.6);
+    for (let i = 0; i < n; i++) { const v = (i - (n - 1) / 2) * 0.6; strip(i % 2 ? white : yellow, P(-0.3, v), P(0.3, v), 0.6); }
+  }
+  for (const b of STOP) {
+    const s = snap(b.at);
+    if (!s) continue;
+    const P = (v: number): P2 => [s.c[0] + s.n[0] * v, s.c[1] + s.n[1] * v];
+    strip(white, P(b.side * 0.3), P(b.side * (s.W / 2 - 0.4)), 0.45);
   }
   for (const b of BOX) {
     const s = snap(b.at);

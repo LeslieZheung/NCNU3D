@@ -39,6 +39,36 @@ export function withPaving(mat: THREE.MeshStandardMaterial, tileUnits = 0.14) {
 }
 
 /**
+ * 灰白相間的瓷磚地（綜合教學大樓與教育學院之間，2026/10 環景、使用者 2026-12-22）：一塊塊灰色方磚，四個角各切一刀，
+ * 四塊磚的角碰在一起剛好是一顆白色小菱格，磚縫也是白的。拉遠到一格不到幾個像素時，漸漸變成平均的灰，不會閃。
+ * deg＝磚的方向（跟大樓的牆平行）；s＝一塊磚的大小（場景單位）。
+ */
+export function withDiamondTiles(mat: THREE.MeshStandardMaterial, deg: number, s = 0.125) {
+  const c = Math.cos((deg * Math.PI) / 180), n = Math.sin((deg * Math.PI) / 180);
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vDiaP;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvDiaP = vec2(position.x * ${c.toFixed(5)} + position.z * ${n.toFixed(5)}, position.z * ${c.toFixed(5)} - position.x * ${n.toFixed(5)}) / ${s.toFixed(4)};`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vDiaP;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        {
+          vec2 e = 0.5 - abs(fract(vDiaP) - 0.5);
+          vec2 fw = max(fwidth(vDiaP), vec2(1e-4));
+          float w = max(fw.x, fw.y);
+          float joint = 1.0 - smoothstep(0.022, 0.022 + w, min(e.x, e.y));
+          float dia = 1.0 - smoothstep(0.21, 0.21 + w * 1.4, e.x + e.y);
+          float white = max(joint * 0.75, dia);
+          white = mix(white, 0.2, smoothstep(0.35, 0.8, w));
+          float shade = 0.95 + 0.1 * fract(sin(dot(floor(vDiaP), vec2(12.99, 78.23))) * 437.5);
+          diffuseColor.rgb *= mix(vec3(0.235, 0.25, 0.27) * shade, vec3(0.9, 0.9, 0.87), white);
+        }`);
+  };
+  mat.customProgramCacheKey = () => `dia-${deg}-${s}`;
+  return mat;
+}
+
+/**
  * 草地的斑駁（2026-12-22 照 Google 地圖上使用者拍的大草原相片、衛星圖）：
  * 真的草地不是一片純綠，有大塊偏黃的乾草、小塊深淺不一。用兩層雜訊在著色器裡算，不用貼圖、不增加下載量；
  * 細的那一層拉遠時淡掉，不會閃。

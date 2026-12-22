@@ -23,6 +23,11 @@ export function makeProps<C extends string>(colors: Record<C, string>, shiny: No
       bx: (c: C, b: Box, y0: number, y1: number) => K.wallBlock(k(c), b, 'N', 0, b[1] - b[0], b[2] - b[3], 0, baseY + y0, baseY + y1, 0),
       fc: (c: C, b: Box, side: 'N' | 'S' | 'E' | 'W', s0: number, s1: number, o: number, y0: number, y1: number) => K.face(k(c), b, side, s0, s1, o, baseY + y0, baseY + y1),
       rod: (c: C, p: [number, number, number], q: [number, number, number], r: number, seg = 6) => tube(A(c), K.at(p[0], p[1], baseY + p[2]) as V3, K.at(q[0], q[1], baseY + q[2]) as V3, r, r, seg),
+      /** 圓圓的一團樹葉：中心、半徑（場景單位），上下扁一點 */
+      ball: (c: C, p: [number, number, number], r: number, flat = 0.82) => {
+        const N = 5, q = (i: number): [number, number] => { const t = -Math.PI / 2 + (Math.PI * i) / N; return [Math.max(0.001, Math.cos(t) * r), Math.sin(t) * r * flat]; };
+        for (let i = 0; i < N; i++) { const [r0, y0] = q(i), [r1, y1] = q(i + 1); tube(A(c), K.at(p[0], p[1], baseY + p[2] + y0) as V3, K.at(p[0], p[1], baseY + p[2] + y1) as V3, r0, r1, 10); }
+      },
       /** 這一點的地面離基準面多高 */
       gr: (a: number, b: number) => gy(...K.kAt(a, b)) - baseY,
     };
