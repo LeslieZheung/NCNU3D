@@ -128,10 +128,10 @@ function buildTheater(stage: Acc, red: Acc, blue: Acc, yellow: Acc, white: Acc, 
   }
 }
 
-/** 人文學院通道盡頭的高聳圓柱（頂上白色圓球） */
+/** 人文學院通道盡頭（南端、觀景台轉角外面）的四根高聳圓柱，兩兩一組（2024/12 空拍），頂上白色圓球 */
 function buildPillars(stone: Acc, white: THREE.BufferGeometry[]) {
   const g = getGrid();
-  for (const [x, z] of [[-22.5, 10], [-20, 12], [-16.6, 10.5]] as P2[]) {
+  for (const [x, z] of [[-28.6, 29.2], [-26, 29.6], [-21, 30.4], [-18.4, 30.8]] as P2[]) {
     const y = groundY(g, x, z) ?? 0;
     tube(stone, [x * M, y - 0.1, z * M], [x * M, y + 2.35, z * M], 0.075, 0.08, 14);
     const ball = new THREE.SphereGeometry(0.095, 14, 10);
@@ -263,7 +263,7 @@ function GiantTree() {
   const t = useMemo(() => {
     const spot = giantTreeSpot();
     if (!spot) return null;
-    const tg = broadTree(CANOPY.broad);
+    const tg = broadTree(CANOPY.broad, 3);
     registerTreeGeometry(tg.geo, tg.canopy);
     const y = groundY(getGrid(), spot.x, spot.z) ?? 0;
     return { geo: tg.geo, pos: [spot.x * M, y - 0.03, spot.z * M] as V3, mat: new THREE.MeshStandardMaterial({ vertexColors: true, ...CLAY }) };

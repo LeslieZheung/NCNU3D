@@ -1,5 +1,5 @@
 // 照參考圖的樹：闊葉樹、櫻花＝一叢圓鼓鼓的團塊樹冠＋紅棕色分叉樹幹；松樹＝四層往下垂的波浪裙擺。
-//  - 每一種樹只有一個 InstancedMesh（樹幹＋樹冠合併成一個幾何、用頂點顏色）＝ 3 個 draw call
+//  - 每一種樹三級精細度（近看／中距離／遠景，見 lod.ts），每級一個 InstancedMesh ＝ 最多 9 個 draw call
 //  - 位置用固定種子亂數，「哪裡比較會有哪種樹」照真實地表；總數超過上限時全島平均抽掉，不會只剩北半部
 //  - 位置清單事先打散：畫質降級時只畫前面一部分，全島平均變疏，不會缺一塊
 //  - 換季：樹冠那幾段頂點登記到 season.ts（顏色 × 每個頂點的明暗），只改這份幾何的頂點顏色
@@ -8,27 +8,32 @@ import { GATE_CLEAR } from './CampusGate';
 import { COFFEE_POLY, HIDDEN_FOREST, LIB_BACK_FOREST, LIB_FRONT, LIB_SIDE_PLAZAS, SAC_WOODS, SOUTH_FOREST, NO_TREE_POLYS, SHED_POLYS, stadium, TRACK } from './spotsHidden';
 import { CAR_ROAD_OUT } from './spotsGate21';
 import { pointInPoly } from '../lib/geo';
-import { useThree } from '@react-three/fiber';
-import { useEffect, useMemo, useRef } from 'react';
+import { useFrame, useThree } from '@react-three/fiber';
+import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { campus } from '../data/types';
-import { CELL_M, CLAY, M, MAX_TREES, TREE_EXAG } from '../lib/config';
+import { CELL_M, CLAY, LITE, M, MAX_TREES, TREE_EXAG } from '../lib/config';
 import { mulberry32, valueNoise } from '../lib/rng';
 import { useStore } from '../state/store';
 import { C, CAFE_ROAD, cellOf, getGrid, groundY } from './grid';
 import { giantTreeSpot, ncnuSpot } from './NcnuLetters';
 import { COURT_RECT, courtyardCherries, HUM_TREES, noTreePolys } from './campusExtras';
 import { CANOPY, registerTreeGeometry } from './season';
-import { broadTree, cherryTree, pineTree } from './treeGeometry';
+import { LIB_CARPORT, QUAD_CARPORTS, TECH_CARPORTS } from './SolarCarport';
+import { LodInstances } from './lod';
+import { broadTree, cherryTree, pineTree, type TreeLod } from './treeGeometry';
 
 export type Species = 'cherry' | 'pine' | 'broad';
 
 /** 畫質等級 → 畫幾成的樹 */
 const TREE_FRACTION = [1, 1, 0.8, 0.6];
 
-function speciesGeometry(s: Species): THREE.BufferGeometry {
-  if (s === 'pine') return pineTree();
-  const t = s === 'cherry' ? cherryTree(CANOPY.cherry) : broadTree(CANOPY.broad);
+/** 每一級用到多遠（場景單位；1 單位＝10 公尺）：近看、中距離、遠景 */
+const TREE_FAR = [LITE ? 12 : 17, LITE ? 32 : 50, Infinity];
+
+function speciesGeometry(s: Species, lod: TreeLod): THREE.BufferGeometry {
+  if (s === 'pine') return pineTree(lod);
+  const t = s === 'cherry' ? cherryTree(CANOPY.cherry, lod) : broadTree(CANOPY.broad, lod);
   registerTreeGeometry(t.geo, t.canopy);
   return t.geo;
 }
@@ -83,8 +88,11 @@ function placeTrees(): Record<Species, Placement[]> {
     return false;
   };
   const trackNoTree = stadium(TRACK.r + TRACK.lanes * TRACK.lw + 2.5, 16); // 田徑場（跑道＋內場）不長樹
+  // 太陽能停車棚底下不種樹（2026-12-22：圖書館南邊那座有樹從板子中間穿出來）；樹冠會往外伸，多留 4 公尺
+  const underCarport = (x: number, z: number) => [LIB_CARPORT, ...TECH_CARPORTS].some(([x0, z0, x1, z1]) => x > x0 - 4 && x < x1 + 4 && z > z0 - 4 && z < z1 + 4)
+    || QUAD_CARPORTS.some(({ q }) => [[0, 0], [4, 0], [-4, 0], [0, 4], [0, -4]].some(([dx, dz]) => pointInPoly(x + dx, z + dz, q)));
   const put = (sp0: Species, xm: number, zm: number, row = false, keep = false) => {
-    if (pointInPoly(xm, zm, trackNoTree)) return;
+    if (pointInPoly(xm, zm, trackNoTree) || underCarport(xm, zm)) return;
     const sp1: Species = CHERRY_ZONES.some((z) => pointInPoly(xm, zm, z)) ? 'cherry' : sp0;
     let sp: Species = sp1 === 'cherry' && !cherryOk(xm, zm, keep) ? 'broad' : sp1;
     if ((xm - sx) ** 2 + (zm - sz) ** 2 < 36 * 36) return;
@@ -245,42 +253,29 @@ export function getTreePlacements() {
   return PLACED;
 }
 
-/** 每一種樹的 InstancedMesh（給點擊 Q 彈用） */
-export const treeMeshes: Partial<Record<Species, THREE.InstancedMesh>> = {};
-
 function SpeciesMesh({ sp, items }: { sp: Species; items: Placement[] }) {
-  const ref = useRef<THREE.InstancedMesh>(null);
-  const geo = useMemo(() => speciesGeometry(sp), [sp]);
-  const mat = useMemo(() => new THREE.MeshStandardMaterial({ vertexColors: true, ...CLAY }), []);
-  useEffect(() => {
-    const mesh = ref.current;
-    if (!mesh) return;
-    treeMeshes[sp] = mesh;
-    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3();
-    const up = new THREE.Vector3(0, 1, 0);
-    const c = new THREE.Color();
+  const lod = useMemo(() => {
+    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, ...CLAY });
+    const matrices = new Float32Array(items.length * 16), colors = new Float32Array(items.length * 3);
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
     items.forEach((t, i) => {
-      p.set(t.x, t.y, t.z);
-      q.setFromAxisAngle(up, t.r);
-      s.setScalar(t.s);
-      mesh.setMatrixAt(i, m.compose(p, q, s));
-      mesh.setColorAt(i, c.setScalar(t.tint));
+      m.compose(p.set(t.x, t.y, t.z), q.setFromAxisAngle(up, t.r), s.setScalar(t.s)).toArray(matrices, i * 16);
+      colors.fill(t.tint, i * 3, i * 3 + 3);
     });
-    mesh.instanceMatrix.needsUpdate = true;
-    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-    mesh.computeBoundingSphere();
+    const levels = ([0, 1, 2] as TreeLod[]).map((k) => ({ geo: speciesGeometry(sp, k), mat, far: TREE_FAR[k] }));
+    return new LodInstances(levels, { count: items.length, matrices, colors, castShadow: true, receiveShadow: true });
   }, [items, sp]);
+  useEffect(() => () => lod.dispose(), [lod]);
+  useFrame(({ camera }) => lod.update(camera));
   // 畫質降級：少畫幾成（陰影是靜態的，數量變了要重畫一次陰影）
   const quality = useStore((st) => st.quality);
   const gl = useThree((st) => st.gl);
   useEffect(() => {
-    const mesh = ref.current;
-    if (!mesh) return;
-    mesh.count = Math.max(1, Math.floor(items.length * TREE_FRACTION[Math.min(quality, TREE_FRACTION.length - 1)]));
+    lod.drawCount = Math.max(1, Math.floor(items.length * TREE_FRACTION[Math.min(quality, TREE_FRACTION.length - 1)]));
     gl.shadowMap.needsUpdate = true;
-  }, [quality, items.length, gl]);
+  }, [quality, items.length, gl, lod]);
   if (!items.length) return null;
-  return <instancedMesh ref={ref} args={[geo, mat, items.length]} castShadow receiveShadow userData={{ species: sp }} />;
+  return <primitive object={lod} />;
 }
 
 export function Trees() {

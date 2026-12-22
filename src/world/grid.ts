@@ -5,12 +5,12 @@
 //  - 島的外形＝校園邊界（OSM）圓滑化（Chaikin）＋機車道坡道半島，用有號距離場（SDF）表示，邊緣是平順曲線
 //  - 地表高度不再量化成一層一層，而是真實高程模糊兩次後的平滑曲面；島緣往下捲成大圓角（RIM_M）
 
-import { campus, type Area } from '../data/types';
+import { campus, type Area, type Peninsula } from '../data/types';
 import { CAFE_COURT, DORM_YARDS } from './campusExtras';
 /** 中庭判定：圍牆內縮 1.5 公尺以內也算（步道停在牆外） */
 const offsetYard = (y: Array<[number, number]>, _q: [number, number]) => y;
 import { BASE_ELEV, BUILDING_EXAG, CELL, CELL_M, FLOOR_M, M, Q_WIDEN, RIM_M, TERRAIN_EXAG } from '../lib/config';
-import { bbox, centroid, distToSeg, pointInPoly, type P2 } from '../lib/geo';
+import { bbox, centroid, distToSeg, makeSegField, pointInPoly, type P2 } from '../lib/geo';
 import elevGate21 from '../data/elevGate21.json';
 import { GATE21_PENINSULAS, GATE21_ROADS } from './spotsGate21';
 import { HUM_COURT } from './campusExtras';
@@ -255,6 +255,8 @@ export const CAFE_ROAD = { name: '汽車專用道路', w: 7, walk: 2.8, walkName
     if (pk) pk.poly = [[-188, 250], [-183, 214], [-154, 217], [-158, 257], [-147, 260], [-151, 286], [-192, 286]];
     campus.areas.push({ kind: 'lawn', name: '低空挑戰區', poly: OUTDOOR.low });
   }
+  // 勵學坡東端：收在行政大樓西側圓弧廣場的邊緣（廣場鋪面在 campusExtras），不壓過噴水池
+  for (const r of campus.roads) if (r.name === '勵學坡') { const e = r.pts[r.pts.length - 1]; if (Math.abs(e[0] - 130) < 2 && Math.abs(e[1] + 38) < 2) r.pts[r.pts.length - 1] = [87, -43.7]; }
   // 行政大樓正門（2026-12-08 使用者：「馬路壓在門口上，再重劃，門口前有小長方形廣場連接馬路」）：
   // 正門大階梯（buildingGeometry 的 adminFront）往外伸約 21 公尺，原本門前那段大學路支線（距正面約 13 公尺）正好鋪在階梯上。
   // → 支線往東移到距正面約 31 公尺；階梯和支線之間鋪一塊長方形小廣場（寬 26、深 8 公尺）。原本那條 5 公尺的門前小徑拿掉。
@@ -366,7 +368,9 @@ export const CAFE_ROAD = { name: '汽車專用道路', w: 7, walk: 2.8, walkName
   }
   // 管理學院四周都是樹（2026-12-08 使用者）：外面繞一圈
   // 勵學坡兩側一路密密排著兩道高高的柏樹（空拍 2026-12-08）：圖書館前路口 → 大草原東端
-  campus.treeRows.push({ species: 'cypress', name: '勵學坡柏樹', off: 8.5, step: 3.2, pts: [[-268, -85.5], [-215, -82.5], [-141.5, -74], [-97, -67.6], [-60, -63]] });
+  campus.treeRows.push({ species: 'cypress', name: '勵學坡柏樹', off: 8.5, step: 3.2, pts: [[-268, -85.5], [-215, -82.5], [-141.5, -74], [-97, -67.6], [-28, -58.5]] });
+  // 空拍（2025/1）：柏樹一路排到人文學院、教育學院東端；兩座大門相望的那條通道留空
+  campus.treeRows.push({ species: 'cypress', name: '勵學坡柏樹（東段）', off: 8.5, step: 3.2, pts: [[5, -55.5], [72, -46]] });
   campus.treeRows.push({ species: 'broadleaf', name: '管理學院周圍的樹', off: 2.5, step: 7, pts: [[-235, -210], [-99, -210], [-99, -103], [-235, -103], [-235, -210]] });
   // 暨大原住民保留地：一片整平的草地（IndigenousReserve.tsx）
   campus.areas.push({ kind: 'lawn', name: '原住民保留地', flat: true, poly: RESERVE_POLY });
@@ -388,27 +392,17 @@ export const CAFE_ROAD = { name: '汽車專用道路', w: 7, walk: 2.8, walkName
 export const ISLAND_GROW_M = 50; // 2026-12-08 使用者：森林再擴大，原本 20 再加 30 公尺
 
 /** 校園邊界（圓滑後）的有號距離（公尺，邊界內為正），還沒往外長 */
-function outlineSdf(x: number, z: number): number {
-  let d = Infinity;
-  for (let i = 0, j = OUTLINE.length - 1; i < OUTLINE.length; j = i++) {
-    const s = distToSeg(x, z, OUTLINE[j][0], OUTLINE[j][1], OUTLINE[i][0], OUTLINE[i][1]);
-    if (s < d) d = s;
-  }
-  return pointInPoly(x, z, OUTLINE) ? d : -d;
-}
+const OUTLINE_FIELD = makeSegField(OUTLINE, true);
+const outlineSdf = OUTLINE_FIELD.signed;
 
 /** 島嶼外形的有號距離（公尺，島內為正）；grow＝校園邊界往外長多少（預設 ISLAND_GROW_M，0＝原本的校園範圍＋半島） */
+const PEN_FIELDS = new Map<Peninsula, ReturnType<typeof makeSegField>>();
 export function islandSdf(x: number, z: number, grow = ISLAND_GROW_M): number {
   let v = outlineSdf(x, z) + grow;
   for (const p of campus.peninsulas ?? []) {
-    let dp = Infinity;
-    if (p.poly) {
-      const P = p.poly;
-      for (let s = 0, t = P.length - 1; s < P.length; t = s++) dp = Math.min(dp, distToSeg(x, z, P[t][0], P[t][1], P[s][0], P[s][1]));
-      if (pointInPoly(x, z, P)) dp = -dp;
-    } else {
-      for (let s = 1; s < p.pts.length; s++) dp = Math.min(dp, distToSeg(x, z, p.pts[s - 1][0], p.pts[s - 1][1], p.pts[s][0], p.pts[s][1]));
-    }
+    let f = PEN_FIELDS.get(p);
+    if (!f) PEN_FIELDS.set(p, (f = makeSegField(p.poly ?? p.pts, !!p.poly)));
+    const dp = p.poly ? -f.signed(x, z) : f.dist(x, z);
     v = smoothUnion(v, p.r - dp, p.k ?? 14);
   }
   return v;
@@ -771,7 +765,7 @@ function buildGrid(): Grid {
         if (d > CAFE_COURT.outer + 10) continue;
         if (cf && pointInPoly(cx(i), cz(k), cf.poly)) continue; // L 型本體不動
         const ang = Math.atan2(cz(k) - qz, cx(i) - qx);
-        if (d > R + 0.5 && ang > CAFE_COURT.a0 - 0.15 && ang < CAFE_COURT.a1 + 0.15) {
+        if (d > R + 4.5 && ang > CAFE_COURT.a0 - 0.15 && ang < CAFE_COURT.a1 + 0.15) {
           // 弧形翼外側：地面墊到廣場那層（L 型本體的地面），外面看只有一層樓；外緣 8 公尺內緩緩接回原地面
           const RO = CAFE_COURT.outer, w = d <= RO + 1 ? 1 : Math.max(0, 1 - (d - RO - 1) / 8);
           const y = h[id] + (base - h[id]) * w * w * (3 - 2 * w);

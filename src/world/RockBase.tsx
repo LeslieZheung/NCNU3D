@@ -1,265 +1,146 @@
-// 浮空島底座（照參考圖）：一整塊藍色圓潤的「垂墜岩」，不是一顆顆分開的石頭。
-//  - 從島的外形往下長：上緣貼著草皮帶下方，一路收成倒圓錐
-//  - 外圈是一根根直立的圓柱狀凸起（長短不一、底部圓頭），中間是收尖的核心
-//  - 一個平滑的網格（角度 × 深度）、平滑法向量、頂點顏色上淺下深＝一個 draw call
-//  - 機車道坡道半島底下掛幾顆小的圓垂墜（參考圖左下那塊小平台的樣子）
-
-import { useEffect, useMemo, useRef } from 'react';
+// 浮空島底部（2026-12-22 使用者：「整個漂浮島的底部作的正常點」；原本是一排藍色圓頭垂墜，拿掉）。
+//  - 直接沿真正的島緣（islandSdf）往下長：離島緣越遠越深，所以半島、凹口底下都接得上，不用另外掛東西補
+//  - rock：天然岩盤——草皮、表土、一層一層的岩石，切面分明，往下收成幾座岩峰
+//  - strata：地質剖面——圓順的淺碗，一圈圈水平土層
+//  - plinth：建築模型底座——外形筆直往下切成平底的木台
+import { useFrame } from '@react-three/fiber';
+import { useMemo } from 'react';
 import * as THREE from 'three';
-import { campus } from '../data/types';
 import { CLAY, M } from '../lib/config';
-import { mulberry32 } from '../lib/rng';
-import { getGrid, groundY, islandSdf, OUTLINE } from './grid';
+import { live } from '../state/store';
+import { getGrid, groundY, islandSdf } from './grid';
 import { CAP_TOTAL } from './islandGeometry';
+import { BASE_STYLE } from './baseStyle';
 
-/** 參考圖的藍：上緣亮、往下漸深 */
-const BLUE_TOP = new THREE.Color('#6AA8EA');
-const BLUE_MID = new THREE.Color('#5290DA');
-const BLUE_LOW = new THREE.Color('#3C70BE');
-
-const ANG = 640; // 繞一圈幾個點
-const RINGS = 150; // 由上到下幾圈
-
-const smax = (a: number, b: number, k: number) => {
-  const h = Math.max(k - Math.abs(a - b), 0) / k;
-  return Math.max(a, b) + h * h * k * 0.25;
-};
-const sstep = (a: number, b: number, x: number) => {
-  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
+const sstep = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const hash = (i: number, k: number, s = 0) => { const v = Math.sin(i * 127.1 + k * 311.7 + s * 74.7) * 43758.5453; return v - Math.floor(v); };
+const noise = (x: number, z: number, s = 0) => {
+  const i = Math.floor(x), k = Math.floor(z), u = sstep(0, 1, x - i), v = sstep(0, 1, z - k);
+  return (hash(i, k, s) * (1 - u) + hash(i + 1, k, s) * u) * (1 - v) + (hash(i, k + 1, s) * (1 - u) + hash(i + 1, k + 1, s) * u) * v;
 };
 
-/**
- * 島的外形 → 從中心往外的半徑（公尺）：沿每條射線走島的距離場（islandSdf，含往外長的森林與台21線那一大塊），
- * 取最後一個還在島上的點；中間短暫出島（凹口、半島之間的缺口）不超過 GAP 公尺就當成同一塊，底座才不會在半島底下缺一角。
- */
-let POLAR: { cx: number; cz: number; r: Float32Array } | null = null;
-function polarOutline() {
-  if (POLAR) return POLAR;
-  let a = 0, cx = 0, cz = 0;
-  for (let i = 0; i < OUTLINE.length; i++) {
-    const [x1, z1] = OUTLINE[i], [x2, z2] = OUTLINE[(i + 1) % OUTLINE.length];
-    const f = x1 * z2 - x2 * z1;
-    a += f; cx += (x1 + x2) * f; cz += (z1 + z2) * f;
-  }
-  cx /= 3 * a; cz /= 3 * a;
-  const STEP = 6, GAP = 48, MAX = 1600;
-  const r = new Float32Array(ANG);
-  for (let k = 0; k < ANG; k++) {
-    const th = (k / ANG) * Math.PI * 2;
-    const dx = Math.cos(th), dz = Math.sin(th);
-    let last = 0;
-    for (let t = 0; t < MAX; t += STEP) {
-      if (islandSdf(cx + dx * t, cz + dz * t) > 0) last = t;
-      else if (t - last > GAP) break;
-    }
-    // 最後一段二分找邊
-    let lo = last, hi = last + STEP;
-    for (let it = 0; it < 6; it++) { const m = (lo + hi) / 2; if (islandSdf(cx + dx * m, cz + dz * m) > 0) lo = m; else hi = m; }
-    r[k] = lo;
-  }
-  POLAR = { cx, cz, r };
-  return POLAR;
-}
-/** (x, z) 在不在底座正上方（往內留 margin 公尺） */
-function underSkirt(x: number, z: number, margin: number) {
-  const { cx, cz, r } = polarOutline();
-  let th = Math.atan2(z - cz, x - cx);
-  if (th < 0) th += Math.PI * 2;
-  const k = Math.round((th / (Math.PI * 2)) * ANG) % ANG;
-  return Math.hypot(x - cx, z - cz) < r[k] - margin;
-}
+interface Style { cell: number; jitter: number; inset: number; flat: boolean; depth: (s: number, x: number, z: number) => number; color: (d: number, x: number, z: number, up: number) => THREE.Color }
+const C = (h: string) => new THREE.Color(h);
+const lerpC = (stops: Array<[number, THREE.Color]>, t: number) => {
+  for (let i = 1; i < stops.length; i++) if (t <= stops[i][0]) return stops[i - 1][1].clone().lerp(stops[i][1], (t - stops[i - 1][0]) / (stops[i][0] - stops[i - 1][0]));
+  return stops[stops.length - 1][1].clone();
+};
+const ROCK: Array<[number, THREE.Color]> = [[0, C('#9A7B5C')], [1.6, C('#94785D')], [3, C('#A39787')], [12, C('#948B80')], [24, C('#7F7A75')], [40, C('#6C6A6A')]];
+const BANDS = ['#8A6547', '#A9825B', '#C4A074', '#B08A62', '#CDB08A', '#A98D72', '#BBA68E', '#94867A'].map(C);
 
-function blurRing(src: Float32Array, win: number, passes: number) {
-  let a = src;
-  for (let p = 0; p < passes; p++) {
-    const b = new Float32Array(a.length);
-    for (let i = 0; i < a.length; i++) {
-      let s = 0;
-      for (let d = -win; d <= win; d++) s += a[(i + d + a.length) % a.length];
-      b[i] = s / (2 * win + 1);
-    }
-    a = b;
-  }
-  return a;
-}
+const STYLES: Record<'rock' | 'strata', Style> = {
+  rock: {
+    cell: 26, jitter: 0.34, inset: 7, flat: true,
+    depth: (s, x, z) => {
+      if (s <= 0) return 0;
+      const cliff = 3.2 * sstep(0, 26, s), body = 27 * Math.pow(Math.min(1, s / 430), 0.85);
+      const crag = (noise(x / 95, z / 95, 1) - 0.42) * 11 * sstep(20, 170, s) + (noise(x / 38, z / 38, 2) - 0.5) * 3.4 * sstep(8, 60, s);
+      return Math.max(1, cliff + body + crag);
+    },
+    color: (d, x, z, up) => lerpC(ROCK, d).multiplyScalar(0.93 + 0.12 * hash(Math.round(x), Math.round(z), 5)).multiplyScalar(0.94 + 0.1 * Math.abs(up)),
+  },
+  strata: {
+    cell: 10, jitter: 0, inset: 7, flat: false,
+    depth: (s) => (s <= 0 ? 0 : 1.6 * sstep(0, 16, s) + 19 * Math.pow(sstep(0, 470, s) * 0.55 + Math.min(1, s / 470) * 0.45, 0.8)),
+    color: (d, x, z) => BANDS[Math.min(BANDS.length - 1, Math.floor(Math.max(0, d + 0.5 * noise(x / 120, z / 120, 3)) / 2.1))].clone(),
+  },
+};
 
-function buildSkirt(): THREE.BufferGeometry {
-  const g = getGrid();
-  const rnd = mulberry32(90417);
-  const { cx, cz, r } = polarOutline();
-
-  // 每個角度：半徑（場景單位，往內縮一點藏在草皮帶下）、上緣高度
-  const R = new Float32Array(ANG), yTop = new Float32Array(ANG);
-  for (let k = 0; k < ANG; k++) {
-    const th = (k / ANG) * Math.PI * 2;
-    R[k] = r[k] * M - 0.45;
-    const probe = Math.max(0, r[k] - 4);
-    const hr = groundY(g, cx + Math.cos(th) * probe, cz + Math.sin(th) * probe, 'hr');
-    yTop[k] = (hr ?? 0) - CAP_TOTAL + 0.5; // +0.5：伸進草皮帶裡，接縫看不到
+/** 沿島緣往下長的底部：粗網格（公尺）做 marching squares，邊界縮進草皮帶底下 */
+function buildUnderside(st: Style) {
+  const g = getGrid(), S = st.cell;
+  const nx = Math.ceil((g.nx * 6) / S) + 2, nz = Math.ceil((g.nz * 6) / S) + 2;
+  const px = new Float32Array(nx * nz), pz = new Float32Array(nx * nz), sd = new Float32Array(nx * nz);
+  for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) {
+    const q = k * nx + i;
+    px[q] = g.x0 + (i - 0.5 + (hash(i, k, 7) - 0.5) * st.jitter * 2) * S; pz[q] = g.z0 + (k - 0.5 + (hash(i, k, 8) - 0.5) * st.jitter * 2) * S;
+    sd[q] = islandSdf(px[q], pz[q]) - st.inset;
   }
-  const Rs = blurRing(R, 40, 3); // 往下越來越圓：深處用平滑後的外形
-  let Rbar = 0, yMin = Infinity, yAvg = 0;
-  for (let k = 0; k < ANG; k++) { Rbar += R[k]; yMin = Math.min(yMin, yTop[k]); yAvg += yTop[k]; }
-  Rbar /= ANG; yAvg /= ANG;
-  const D = Rbar * 0.78; // 總深度
-  const yBot = yMin - D;
-
-  // 柱子：沿外緣的弧長平均切，每根長短不一
-  const arc = new Float32Array(ANG + 1);
-  for (let k = 0; k < ANG; k++) {
-    const th0 = (k / ANG) * Math.PI * 2, th1 = ((k + 1) / ANG) * Math.PI * 2;
-    const x0 = Math.cos(th0) * R[k], z0 = Math.sin(th0) * R[k];
-    const k1 = (k + 1) % ANG;
-    const x1 = Math.cos(th1) * R[k1], z1 = Math.sin(th1) * R[k1];
-    arc[k + 1] = arc[k] + Math.hypot(x1 - x0, z1 - z0);
-  }
-  const P = arc[ANG];
-  const mkCols = (width: number, lo: number, hi: number) => {
-    const K = Math.max(8, Math.round(P / width));
-    const L: number[] = [];
-    for (let j = 0; j < K; j++) L.push(D * (lo + (hi - lo) * Math.pow(rnd(), 0.8)));
-    return { K, L, phase: rnd() };
+  // 島面的起伏越往下越不明顯：邊緣貼著島緣的高度，深處收到同一個基準
+  let base = 0, bn = 0;
+  for (let q = 0; q < nx * nz; q += 5) if (sd[q] > 0) { const y = groundY(g, px[q], pz[q], 'hr'); if (y !== null) { base += y; bn++; } }
+  base /= bn;
+  const V = (x: number, z: number, s: number): number[] => {
+    const hr = groundY(g, x, z, 'hr') ?? base, d = st.depth(s, x, z), top = hr + (base - hr) * sstep(20, 160, s);
+    return [x * M, Math.min(hr, top) - CAP_TOTAL + 0.25 - d, z * M, d];
   };
-  const outer = mkCols(Rbar * 0.3, 0.2, 0.7); // 外圈：較粗、較短
-  const inner = mkCols(Rbar * 0.42, 0.5, 0.94); // 內圈：從外圈後面再長出來，較長
-
-  // 每根柱子的橫切面是圓的（中央 1、兩側縫 0）；柱底也是圓頭：越靠兩側越短，縫的地方只剩很短一截
-  //   → 柱與柱之間是深深的 V 形凹谷，一根根分開垂下來（參考圖的樣子）
-  const EDGE = 0.07 * D;
-  const colAt = (cols: ReturnType<typeof mkCols>, s: number) => {
-    const x = (s / P) * cols.K + cols.phase;
-    const j = ((Math.floor(x) % cols.K) + cols.K) % cols.K;
-    const u = x - Math.floor(x) - 0.5; // -0.5..0.5
-    const b = Math.sqrt(Math.max(0, 1 - 4 * u * u));
-    const len = EDGE + (cols.L[j] - EDGE) * Math.pow(b, 0.6);
-    return { b, len };
+  const pos: number[] = [], col: number[] = [], P = new THREE.Vector3(), Q = new THREE.Vector3();
+  const tri = (a: number[], b: number[], c: number[]) => {
+    P.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]); Q.set(c[0] - a[0], c[1] - a[1], c[2] - a[2]);
+    const n = P.cross(Q).normalize();
+    const vs = n.y > 0 ? [a, c, b] : [a, b, c];
+    const mx = (a[0] + b[0] + c[0]) / 3 / M, mz = (a[2] + b[2] + c[2]) / 3 / M, md = (a[3] + b[3] + c[3]) / 3, fc = st.flat ? st.color(md, mx, mz, n.y) : null;
+    // 底下只有環境光，切面分不出明暗 → 依朝向先算好一點明暗（光從西南斜上方來）
+    const flip = n.y > 0 ? -1 : 1, lit = st.flat ? 0.86 + 0.34 * flip * (-0.55 * n.x + 0.3 * n.y + 0.6 * n.z) : 1;
+    for (const v of vs) { pos.push(v[0], v[1], v[2]); const cc = fc ?? st.color(v[3], v[0] / M, v[2] / M, n.y); col.push(cc.r * lit, cc.g * lit, cc.b * lit); }
   };
-  const lobe = (q: number) => (q >= 1 ? 0 : Math.pow(1 - Math.pow(q, 2.4), 1 / 2.4)); // 圓頭
-
-  const pos = new Float32Array((ANG * RINGS + 1) * 3);
-  const col = new Float32Array((ANG * RINGS + 1) * 3);
-  const c = new THREE.Color();
-  for (let k = 0; k < ANG; k++) {
-    const th = (k / ANG) * Math.PI * 2;
-    const ca = Math.cos(th), sa = Math.sin(th);
-    const o = colAt(outer, arc[k]), n = colAt(inner, arc[k]);
-    for (let i = 0; i < RINGS; i++) {
-      const t = i / RINGS;
-      const d = t * D;
-      const core = 0.93 * Math.pow(Math.max(0, 1 - Math.pow(t, 1.6)), 0.5) * (1 - 0.62 * t);
-      const qo = d / o.len, qn = d / n.len;
-      const fade = sstep(0, 0.06, t); // 最上緣是完整的外形，往下才分出一根根
-      const crossO = 1 - 0.13 * (1 - o.b) * fade;
-      const bulge = 1 + 0.05 * Math.sin(Math.PI * Math.min(1, qo * 1.4)) * o.b;
-      const fo = lobe(qo) * (1 - 0.16 * t) * crossO * bulge;
-      const fn = lobe(qn) * 0.84 * (1 - 0.36 * t) * (1 - 0.13 * (1 - n.b) * sstep(0.05, 0.2, t));
-      const f = smax(core, smax(fo, fn, 0.05), 0.06);
-      const rr = R[k] + (Rs[k] - R[k]) * sstep(0, 0.3, t);
-      const rad = rr * f;
-      const y = yTop[k] + (yBot - yTop[k]) * t;
-      const v = k * RINGS + i;
-      pos[v * 3] = cx * M + ca * rad;
-      pos[v * 3 + 1] = y;
-      pos[v * 3 + 2] = cz * M + sa * rad;
-      // 顏色：上淺下深；柱子中央亮一點、縫裡暗一點（像陰影）
-      const tt = Math.min(1, (yAvg - y) / (yAvg - yBot));
-      if (tt < 0.45) c.copy(BLUE_TOP).lerp(BLUE_MID, tt / 0.45);
-      else c.copy(BLUE_MID).lerp(BLUE_LOW, (tt - 0.45) / 0.55);
-      const dom = fo >= fn ? o.b : n.b;
-      c.multiplyScalar(0.84 + 0.16 * dom);
-      col[v * 3] = c.r; col[v * 3 + 1] = c.g; col[v * 3 + 2] = c.b;
+  for (let k = 0; k < nz - 1; k++) for (let i = 0; i < nx - 1; i++) {
+    const cs = [k * nx + i, k * nx + i + 1, (k + 1) * nx + i + 1, (k + 1) * nx + i], w: number[][] = [];
+    for (let e = 0; e < 4; e++) {
+      const a = cs[e], b = cs[(e + 1) % 4];
+      if (sd[a] > 0) w.push(V(px[a], pz[a], sd[a]));
+      if (sd[a] > 0 !== sd[b] > 0) { const t = sd[a] / (sd[a] - sd[b]); w.push(V(px[a] + (px[b] - px[a]) * t, pz[a] + (pz[b] - pz[a]) * t, 0)); }
     }
+    for (let n = 1; n < w.length - 1; n++) tri(w[0], w[n], w[n + 1]);
   }
-  const tip = ANG * RINGS;
-  pos[tip * 3] = cx * M; pos[tip * 3 + 1] = yBot; pos[tip * 3 + 2] = cz * M;
-  col[tip * 3] = BLUE_LOW.r * 0.95; col[tip * 3 + 1] = BLUE_LOW.g * 0.95; col[tip * 3 + 2] = BLUE_LOW.b * 0.95;
-
-  // 角度方向首尾相接（共用頂點）＝接縫處法向量也平滑
-  const idx: number[] = [];
-  for (let k = 0; k < ANG; k++) {
-    const k1 = (k + 1) % ANG;
-    for (let i = 0; i < RINGS - 1; i++) {
-      const a = k * RINGS + i, b = k1 * RINGS + i, c2 = k1 * RINGS + i + 1, d2 = k * RINGS + i + 1;
-      // 角度往 +θ（x→z）、深度往下：(a, b, d2) 的法向量朝外
-      idx.push(a, b, d2, b, c2, d2);
-    }
-    idx.push(k * RINGS + RINGS - 1, k1 * RINGS + RINGS - 1, tip);
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  geo.setIndex(idx);
+  let geo: THREE.BufferGeometry = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   geo.computeVertexNormals();
-  // 檢查方向：最上面一圈的法向量要朝外，不然整個翻過來
-  const nrm = geo.getAttribute('normal') as THREE.BufferAttribute;
-  const v0 = 5; // 第 0 個角度、第 5 圈
-  if (nrm.getX(v0) * (pos[v0 * 3] - cx * M) + nrm.getZ(v0) * (pos[v0 * 3 + 2] - cz * M) < 0) {
-    for (let i = 0; i < idx.length; i += 3) { const t = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = t; }
-    geo.setIndex(idx);
-    geo.computeVertexNormals();
+  if (!st.flat) { // 圓順：同位置的頂點法向量平均
+    const m = new Map<string, number[]>(), nr = geo.getAttribute('normal') as THREE.BufferAttribute, key = (i: number) => `${Math.round(pos[i * 3] * 200)},${Math.round(pos[i * 3 + 2] * 200)}`;
+    for (let i = 0; i < nr.count; i++) { const a = m.get(key(i)) ?? [0, 0, 0]; a[0] += nr.getX(i); a[1] += nr.getY(i); a[2] += nr.getZ(i); m.set(key(i), a); }
+    for (let i = 0; i < nr.count; i++) { const a = m.get(key(i))!, l = Math.hypot(a[0], a[1], a[2]) || 1; nr.setXYZ(i, a[0] / l, a[1] / l, a[2] / l); }
   }
   geo.computeBoundingSphere();
   return geo;
 }
 
-/** 坡道半島底下的小垂墜 */
-function peninsulaDrops() {
-  const g = getGrid();
-  const rnd = mulberry32(3307);
-  const out: Array<{ x: number; y: number; z: number; rx: number; ry: number; shade: number }> = [];
-  for (const p of campus.peninsulas ?? []) {
-    let acc = 0;
-    for (let s = 1; s < p.pts.length; s++) {
-      const [ax, az] = p.pts[s - 1], [bx, bz] = p.pts[s];
-      const L = Math.hypot(bx - ax, bz - az);
-      for (let d = acc; d < L; d += 16) {
-        const x = ax + ((bx - ax) * d) / L, z = az + ((bz - az) * d) / L;
-        const hr = groundY(g, x, z, 'hr');
-        if (hr === null) continue;
-        // 很寬的半島（機車道周圍的森林）：中間一顆、兩側各一顆，垂墜不會大得離譜
-        const wide = p.r > 40;
-        const nx = -(bz - az) / L, nz = (bx - ax) / L;
-        for (const off of wide ? [-0.55, 0, 0.55] : [0]) {
-          const px = x + nx * off * p.r, pz = z + nz * off * p.r;
-          const h2 = off ? groundY(g, px, pz, 'hr') : hr;
-          if (h2 === null) continue;
-          if (underSkirt(px, pz, 25)) continue; // 底座已經蓋到的地方不用再掛
-          const rx = (wide ? p.r * 0.5 : p.r) * M * (0.78 + rnd() * 0.2);
-          const ry = rx * (1.1 + rnd() * 0.8);
-          out.push({ x: px * M, y: h2 - CAP_TOTAL + 0.4 - ry * 0.55, z: pz * M, rx, ry, shade: 0.88 + rnd() * 0.14 });
-        }
-      }
-      acc = Math.max(0, acc - L);
+/** 建築模型底座：外形往內縮一點、筆直往下，平底 */
+function buildPlinth() {
+  const g = getGrid(), S = 6, IN = 5, nx = g.nx + 2, nz = g.nz + 2, sd = new Float32Array(nx * nz);
+  const X = (i: number) => g.x0 + (i - 0.5) * S, Z = (k: number) => g.z0 + (k - 0.5) * S;
+  let lo = Infinity;
+  for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) { sd[k * nx + i] = islandSdf(X(i), Z(k)) - IN; if (sd[k * nx + i] > 0) lo = Math.min(lo, groundY(g, X(i), Z(k), 'hr') ?? Infinity); }
+  const yb = lo - CAP_TOTAL - 2.6, pos: number[] = [], col: number[] = [], wood = C('#C9A77C'), dark = C('#8C6A48'), low = C('#B08E66');
+  const add = (x: number, y: number, z: number, c: THREE.Color) => { pos.push(x * M, y, z * M); col.push(c.r, c.g, c.b); };
+  for (let k = 0; k < nz - 1; k++) for (let i = 0; i < nx - 1; i++) {
+    const cs: Array<[number, number]> = [[i, k], [i + 1, k], [i + 1, k + 1], [i, k + 1]], w: Array<[number, number, boolean]> = [];
+    for (let e = 0; e < 4; e++) {
+      const [ai, ak] = cs[e], [bi, bk] = cs[(e + 1) % 4], a = sd[ak * nx + ai], b = sd[bk * nx + bi];
+      if (a > 0) w.push([X(ai), Z(ak), false]);
+      if (a > 0 !== b > 0) { const t = a / (a - b); w.push([X(ai) + (X(bi) - X(ai)) * t, Z(ak) + (Z(bk) - Z(ak)) * t, true]); }
+    }
+    for (let n = 1; n < w.length - 1; n++) for (const p of [w[0], w[n], w[n + 1]]) add(p[0], yb, p[1], dark);
+    for (let n = 0; n < w.length; n++) {
+      const p = w[n], q = w[(n + 1) % w.length];
+      if (!p[2] || !q[2]) continue;
+      const y = (v: [number, number, boolean]) => (groundY(g, v[0], v[1], 'hr') ?? lo) - CAP_TOTAL + 0.3;
+      add(p[0], y(p), p[1], wood); add(q[0], y(q), q[1], wood); add(q[0], yb, q[1], low);
+      add(p[0], y(p), p[1], wood); add(q[0], yb, q[1], low); add(p[0], yb, p[1], low);
     }
   }
-  return out;
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  geo.computeVertexNormals();
+  geo.computeBoundingSphere();
+  return geo;
 }
 
 export function RockBase() {
-  const skirt = useMemo(buildSkirt, []);
-  // 底下照不到太陽：加一點自發光把暗面撐起來（參考圖的暗面也是亮藍，不是深藍）
-  const mat = useMemo(() => new THREE.MeshStandardMaterial({ vertexColors: true, ...CLAY, emissive: '#1F4F93', emissiveIntensity: 0.55 }), []);
-  const drops = useMemo(peninsulaDrops, []);
-  const dropGeo = useMemo(() => new THREE.SphereGeometry(1, 28, 20), []);
-  const dropMat = useMemo(() => new THREE.MeshStandardMaterial({ color: BLUE_MID, ...CLAY, emissive: '#1F4F93', emissiveIntensity: 0.55 }), []);
-  const ref = useRef<THREE.InstancedMesh>(null);
-  useEffect(() => {
-    const mesh = ref.current;
-    if (!mesh) return;
-    const m = new THREE.Matrix4(), c = new THREE.Color();
-    drops.forEach((d, i) => {
-      mesh.setMatrixAt(i, m.compose(new THREE.Vector3(d.x, d.y, d.z), new THREE.Quaternion(), new THREE.Vector3(d.rx, d.ry, d.rx)));
-      mesh.setColorAt(i, c.setScalar(d.shade));
-    });
-    mesh.instanceMatrix.needsUpdate = true;
-    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-    mesh.computeBoundingSphere();
-  }, [drops]);
-  return (
-    <group>
-      <mesh geometry={skirt} material={mat} />
-      {drops.length > 0 && <instancedMesh ref={ref} args={[dropGeo, dropMat, drops.length]} />}
-    </group>
-  );
+  const fill = useMemo(() => ({ value: 0.45 }), []);
+  const geo = useMemo(() => (BASE_STYLE === 'plinth' ? buildPlinth() : buildUnderside(STYLES[BASE_STYLE])), []);
+  const mat = useMemo(() => {
+    const m = new THREE.MeshStandardMaterial({ vertexColors: true, ...CLAY, side: BASE_STYLE === 'plinth' ? THREE.DoubleSide : THREE.FrontSide });
+    // 底下照不到太陽：照岩石本身的顏色補一點光（跟著天色走，夜裡會一起變暗）
+    m.onBeforeCompile = (sh) => {
+      sh.uniforms.uFill = fill;
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uFill;')
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * uFill;');
+    };
+    return m;
+  }, [fill]);
+  useFrame(() => { fill.value = 0.05 + 0.4 * THREE.MathUtils.smoothstep(Math.min(live.hour, 24 - live.hour), 4.5, 7.5); });
+  return <mesh geometry={geo} material={mat} />;
 }

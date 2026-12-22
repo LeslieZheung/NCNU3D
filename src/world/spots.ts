@@ -37,7 +37,7 @@ export function getSpots(): Record<FlyKey, Spot> {
     gradDorm: { label: '研究生宿舍', target: at(dorm, (tops.get('男研究生宿舍') ?? 3) * 0.55), offset: new THREE.Vector3(14, 11, 17) },
     cherry: { label: '櫻花區', target: at(cherry, (groundY(g, cherry[0], cherry[1]) ?? 2) + 1), offset: new THREE.Vector3(10, 11, 22) },
     sheep: { label: '小羊拍照區', target: at(SHEEP_SPOT, (groundY(g, SHEEP_SPOT[0], SHEEP_SPOT[1]) ?? 0) + 0.3), offset: new THREE.Vector3(3.5, 3.2, 5.5) },
-    motoGate: { label: '桃米坑機車道校門口', target: at([MOTO_STELE.x, MOTO_STELE.z], (groundY(g, MOTO_STELE.x, MOTO_STELE.z) ?? 0) + 0.6), offset: new THREE.Vector3(-4.2, 6, 5.8) },
+    motoGate: { label: '桃米坑機車道校門口', target: at([MOTO_STELE.x, MOTO_STELE.z], (groundY(g, MOTO_STELE.x, MOTO_STELE.z) ?? 0) + 0.6), offset: new THREE.Vector3(-3, 4, 6.5) },
     busStop: { label: '學人會館公車站', target: at([BUS_STOP.x + 4, BUS_STOP.z], (groundY(g, BUS_STOP.x, BUS_STOP.z) ?? 0) + 0.6), offset: new THREE.Vector3(6, 5, 6.5) },
     sunPond: { label: '日池', target: at(SUN_POND, (groundY(g, SUN_POND[0], SUN_POND[1]) ?? 0) + 0.3), offset: new THREE.Vector3(5, 6, 8) },
     // 咆嘯山莊：鏡頭從東南方看石磚步道、鐵網門、前後棟（2026-12-09）

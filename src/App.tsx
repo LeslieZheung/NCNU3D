@@ -1,5 +1,6 @@
 import { MotionConfig } from 'framer-motion';
 import { DynamicIsland } from './ui/DynamicIsland';
+import { MapButtons } from './ui/MapButtons';
 import { Scene } from './world/Scene';
 
 export default function App() {
@@ -10,6 +11,7 @@ export default function App() {
       <Scene />
       {/* 動態島：一般 DOM，疊在 3D 畫布上方（與畫布分離） */}
       <DynamicIsland />
+      <MapButtons />
     </div>
     </MotionConfig>
   );
