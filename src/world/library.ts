@@ -20,6 +20,7 @@ export function buildLibrary(ctx: KitCtx): number {
   const K = makeKit(ctx, frame(LIB_FRAME.O, LIB_FRAME.deg));
   const { yF } = K;
   const S = 'wall:stone' as const, FL = 5;
+  const yP = baseY + LIB_H.floor, y2 = yF(2) - 0.05; // 走廊地板（跟門廊同高）、走廊天花
 
   /** 灰白混凝土量體；red＝下面幾層是紅磚 */
   const mass = (bx: Box, floors: number, red = 0) => {
@@ -61,6 +62,14 @@ export function buildLibrary(ctx: KitCtx): number {
     const n = Math.max(2, Math.round((y1 - y0) / 0.13));
     for (let i = 1; i < n; i++) { const y = y0 + ((y1 - y0) * i) / n; K.wallBlock('shadow', bx, side, s0, s1, 0, 0.18, y - 0.009, y + 0.009, 0); }
   };
+  /** 一、二樓的玻璃帷幕（門廊後面、兩旁的塔）：從地坪到二樓頂，一道道細橫桿、n 等分的直桿，一樓頂那截樓板是淺色玻璃 */
+  const curtain = (bx: Box, s0: number, s1: number, n: number) => {
+    const y0 = yP + 0.005, y1 = yF(2) - 0.2, m = 8;
+    K.face('glass:lib', bx, 'E', s0, s1, 0.08, y0, y1);
+    K.face('glass', bx, 'E', s0, s1, 0.1, yF(1) - 0.06, yF(1) + 0.06);
+    for (let i = 1; i < m; i++) { const y = y0 + ((y1 - y0) * i) / m; K.wallBlock('shadow', bx, 'E', s0, s1, 0, 0.16, y - 0.005, y + 0.005, 0); }
+    for (let i = 1; i < n; i++) { const s = s0 + ((s1 - s0) * i) / n; K.wallBlock('shadow', bx, 'E', s - 0.05, s + 0.05, 0, 0.18, y0, y1, 0); }
+  };
   /** 頂樓一條：方窗、斜撐、兩道細窗、斜撐、方窗 */
   const topBand = (bx: Box, side: Side, s0: number, s1: number) => {
     const w = (s1 - s0) / 7, y0 = yF(4) + 0.12, y1 = yF(5) - 0.16;
@@ -82,7 +91,6 @@ export function buildLibrary(ctx: KitCtx): number {
     }
     for (const k of [3.2, 3.8]) K.face('glass:lib', bx, side, s0 + w * k - w * 0.12, s0 + w * k + w * 0.12, 0.06, y0, y1);
   };
-  const yP = baseY + LIB_H.floor, y2 = yF(2) - 0.05; // 走廊地板（跟門廊同高）、走廊天花
   /**
    * 柱廊走道（2026/10 環景）：外牆退在後面，走道 4 公尺深，外緣一排成對的方柱（下面一塊淺色柱腳），柱頂一道橫樑。
    * al0～al1：沿牆的局部座標、wall：外牆在哪（a 或 |b|）、n：幾個開間；two＝兩層樓高、樑上每間一片折板山形，否則一層樓高、頂上是露臺
@@ -179,8 +187,11 @@ export function buildLibrary(ctx: KitCtx): number {
     capPoly(A('roof:deck'), K.box(long, -0.02), yF(FL) + 0.485);
     const tw: Box = m < 0 ? [-6.2, 1.1, -13.2, -7.8] : [-6.2, 1.1, 7.8, 13.2];
     block(A(S), K.box(tw), footY, yF(FL) + 0.2, 0);
-    louvres(tw, 'E', 0.7, 4.7, yF(1), yF(FL) - 0.2);
-    for (const f of [2, 3, 4]) K.wallBlock(S, tw, 'E', 0, 5.4, 0, 0.45, yF(f) - 0.05, yF(f) + 0.05, 0);
+    louvres(tw, 'E', 0.7, 4.7, yF(2), yF(FL) - 0.2);
+    for (const f of [3, 4]) K.wallBlock(S, tw, 'E', 0, 5.4, 0, 0.45, yF(f) - 0.05, yF(f) + 0.05, 0);
+    // 一、二樓：退進去的整片玻璃，上面一塊挑出來的厚樓板（Google 地圖的正面照）
+    curtain(tw, 0.7, 4.7, 1);
+    K.wallBlock(S, tw, 'E', -0.2, 5.6, 0, 1.5, yF(2) - 0.24, yF(2) + 0.02, 0);
     head(tw, yF(FL) + 0.2, 0.36, ['E', 'W', m < 0 ? 'S' : 'N'], true);
     K.face('shadow', tw, 'E', m < 0 ? 3.5 : 0.7, m < 0 ? 4.7 : 1.9, 0.1, yF(FL) + 0.24, yF(FL) + 0.46);
   }
@@ -189,12 +200,20 @@ export function buildLibrary(ctx: KitCtx): number {
   const mid: Box = [-3, 0.2, -7.8, 7.8];
   for (const [s0, s1] of [[0.5, 3.8], [4.7, 10.9], [11.8, 15.1]]) {
     louvres(mid, 'E', s0, s1, yF(3) + 0.06, yF(FL) - 0.24);
-    louvres(mid, 'E', s0, s1, yF(1) + 0.1, yF(3) - 0.08);
+    louvres(mid, 'E', s0, s1, yF(2) + 0.02, yF(3) - 0.08);
   }
   for (const s of [0.1, 4.25, 11.35, 15.5]) K.wallBlock(S, mid, 'E', s - 0.42, s + 0.42, 0, 0.75, footY, yF(FL), 0);
   K.wallBlock(S, mid, 'E', 0, 15.6, 0, 0.6, yF(3) - 0.07, yF(3) + 0.06, 0);
   K.wallBlock(S, mid, 'E', 0, 15.6, 0, 1, yF(FL) - 0.22, yF(FL) + 0.12, 0);
-  K.face('glass:lib', mid, 'E', 1, 14.6, 0.14, baseY + 0.24, yF(1) - 0.08);
+  // 門廊後面：兩層樓高的玻璃帷幕，上緣一道橫樑（中間掛校徽，LibraryFront.tsx），正中一組自動門
+  for (const [s0, s1, n] of [[0.5, 3.8, 1], [4.7, 10.9, 3], [11.8, 15.1, 1]]) curtain(mid, s0, s1, n);
+  K.wallBlock(S, mid, 'E', 0, 15.6, 0, 0.7, yF(2) - 0.26, yF(2) + 0.02, 0);
+  { // 自動門：深色門框、兩扇玻璃、上面一塊門楣
+    const c = 7.8, y1 = yP + 0.3;
+    K.face('glass', mid, 'E', c - 1.5, c + 1.5, 0.3, yP + 0.005, y1);
+    for (const s of [c - 1.5, c, c + 1.5]) K.wallBlock('shadow', mid, 'E', s - 0.06, s + 0.06, 0.1, 0.36, yP, y1, 0);
+    K.wallBlock('shadow', mid, 'E', c - 1.6, c + 1.6, 0.1, 0.5, y1, y1 + 0.035, 0);
+  }
 
   // ── 南北兩側的長牆：東段一、二樓也有柱廊；三、四樓直柱細窗；頂樓橫長開口（西端被後面的矮樓擋住）──
   for (const side of ['N', 'S'] as const) {

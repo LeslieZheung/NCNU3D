@@ -110,8 +110,8 @@ function withEmblem(draw: (img: HTMLImageElement) => void) {
   else im.addEventListener('load', () => draw(im));
 }
 
-/** 藍板上的白色校徽：把校徽的白紋取出來，外面加一圈白 */
-function emblemText() {
+/** 白色校徽（藍板上、圖書館門廊橫樑上）：把校徽的白紋取出來；ring＝外面加一圈白 */
+export function emblemText(ring = true) {
   const c = document.createElement('canvas');
   c.width = c.height = 256;
   const ctx = c.getContext('2d')!, tex = canvasTex(c);
@@ -120,8 +120,7 @@ function emblemText() {
     const d = ctx.getImageData(0, 0, 256, 256), p = d.data;
     for (let i = 0; i < p.length; i += 4) { p[i + 3] = Math.round((p[i + 3] * Math.max(0, p[i] - 60)) / 195); p[i] = p[i + 1] = p[i + 2] = 255; }
     ctx.putImageData(d, 0, 0);
-    ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 9;
-    ctx.beginPath(); ctx.arc(128, 128, 118, 0, Math.PI * 2); ctx.stroke();
+    if (ring) { ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 9; ctx.beginPath(); ctx.arc(128, 128, 118, 0, Math.PI * 2); ctx.stroke(); }
     tex.needsUpdate = true;
   });
   return tex;

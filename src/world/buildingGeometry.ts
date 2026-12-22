@@ -765,18 +765,18 @@ function buildBuildings(): BuildingBuild {
       const white = A('wall:white');
 
       // 門廊屋頂：厚板，邊緣上寬下窄（照片上屋頂邊是一條厚厚的白帶）
-      const rt = baseY + 2.3 * FLOOR_H, rb = rt - 0.26;
+      const rt = baseY + 3.42 * FLOOR_H, rb = rt - 0.31; // 高度：用 Google 地圖那張正面照的透視反算（頂約三層半、柱頂約兩層三）
       const rp = rectAt(...xz(0, (D - 0.3) / 2), u, n, W / 2, (D + 0.3) / 2);
-      sweep(white, rp, [[-0.07, rb, 0.2, -1], [0, rb + 0.09, 1, -0.2], [0, rt - 0.04, 1, 0], [-0.03, rt, 0.3, 1]]);
-      capPoly(white, offsetPoly(rp, -0.03), rt);
-      capPoly(white, offsetPoly(rp, -0.07), rb, false);
+// 由上往下：薄簷、厚白帶、下緣一道薄邊、退進去一階的第二道白帶
+      const tier = (o: number, y0: number, y1: number) => { const q = offsetPoly(rp, o); sweep(white, q, [[0, y0, 1, 0], [0, y1, 1, 0]]); capPoly(white, q, y1); capPoly(white, q, y0, false); };
+      tier(0, rt - 0.03, rt); tier(0.02, rb + 0.12, rt - 0.03); tier(0, rb + 0.09, rb + 0.12); tier(0.07, rb, rb + 0.09);
       // 屋頂板底下的倒金字塔：2 × 2 格
-      const NU = 2, NN = 2, hp = 0.27;
+      const NU = 2, NN = 2, hp = 0.44;
       const apex: Array<[number, number]> = [];
-      const ca2 = (i: number, j: number) => { const q = xz(-W / 2 + 0.06 + ((W - 0.12) * (i + 0.5)) / NU, -0.2 + ((D + 0.1) * (j + 0.5)) / NN); return q; };
+      const ca2 = (i: number, j: number) => { const q = xz(-W / 2 + 0.08 + ((W - 0.16) * (i + 0.5)) / NU, -0.2 + ((D + 0.12) * (j + 0.5)) / NN); return q; };
       for (let i = 0; i < NU; i++) for (let j = 0; j < NN; j++) {
-        const a0 = -W / 2 + 0.06 + ((W - 0.12) * i) / NU, a1 = -W / 2 + 0.06 + ((W - 0.12) * (i + 1)) / NU;
-        const b0 = -0.2 + ((D + 0.1) * j) / NN, b1 = -0.2 + ((D + 0.1) * (j + 1)) / NN;
+        const a0 = -W / 2 + 0.08 + ((W - 0.16) * i) / NU, a1 = -W / 2 + 0.08 + ((W - 0.16) * (i + 1)) / NU;
+        const b0 = -0.2 + ((D + 0.12) * j) / NN, b1 = -0.2 + ((D + 0.12) * (j + 1)) / NN;
         const ca = (a0 + a1) / 2, cb = (b0 + b1) / 2;
         apex.push([ca, cb]);
         const y = rb - 0.005, ap = P(ca, cb, rb - hp);
@@ -784,24 +784,23 @@ function buildBuildings(): BuildingBuild {
         for (let k = 0; k < 4; k++) {
           const p = c4[k], q = c4[(k + 1) % 4], mix = (v: V3, w: V3, t: number, dy = 0): V3 => [v[0] + (w[0] - v[0]) * t, v[1] + (w[1] - v[1]) * t + dy, v[2] + (w[2] - v[2]) * t];
           tri(white, [p, q, ap], true);
-          // 每一面挖兩個三角形的洞，中間留一片白色三角（街景：柱頭像一顆放射的星星）
-          const o = (v: V3): V3 => [v[0] + (((p[0] + q[0]) / 2 - ca2(i, j)[0]) * 0.05), v[1] - 0.006, v[2] + (((p[2] + q[2]) / 2 - ca2(i, j)[1]) * 0.05)], m = mix(p, q, 0.5);
-          for (const e of [p, q]) tri(A('shadow'), [o(mix(mix(e, m, 0.12), ap, 0.1)), o(mix(mix(e, m, 0.86), ap, 0.12)), o(mix(mix(e, m, 0.5), ap, 0.74))], true);
+          // 每一面：一個尖端朝上的大三角洞（正中一根白桿），靠柱頭再一個小三角洞（Google 地圖的正面照）
+          const m = mix(p, q, 0.5), ox = (m[0] - ca2(i, j)[0]) * 0.02, oz = (m[2] - ca2(i, j)[1]) * 0.02;
+          const on = (s: number, t: number, z = 1): V3 => { const v = mix(mix(p, q, s), ap, t); return [v[0] + ox * z, v[1] - 0.005 * z, v[2] + oz * z]; };
+          for (const [t0, t1, w] of [[0.06, 0.56, 0.4], [0.7, 0.88, 0.36]]) tri(A('shadow'), [on(0.5, t0), on(0.5 - w, t1), on(0.5 + w, t1)], true);
+          tube(white, on(0.5, 0.05, 1.6), on(0.5, 0.57, 1.6), 0.009, 0.009, 4);
         }
       }
       // 四根粗方柱：柱頂頂著倒金字塔的尖（2026/10 街景）
       for (const [ca, cb] of apex) {
         const q = xz(ca, cb);
-        block(white, rectAt(q[0], q[1], u, n, 0.075, 0.075), baseY + 0.2, rb - hp + 0.06, 0.004);
-        for (const d of [-0.028, 0.028]) block(A('band:grey'), rectAt(...xz(ca + d, cb), u, n, 0.006, 0.078), baseY + 0.22, rb - hp + 0.02, 0);
+        block(white, rectAt(q[0], q[1], u, n, 0.058, 0.058), baseY + 0.2, rb - hp + 0.06, 0.004);
+        for (const d of [-0.022, 0.022]) block(A('band:grey'), rectAt(...xz(ca + d, cb), u, n, 0.004, 0.06), baseY + 0.22, rb - hp + 0.02, 0);
       }
       // 屋頂上面：2 × 2 四塊凸起的方板
       for (const [ca, cb] of apex) block(white, rectAt(...xz(ca, cb), u, n, W / 4 - 0.07, D / 4 - 0.05), rt - 0.01, rt + 0.03, 0.004);
 
-      // 門：門廊後面的玻璃大門
-      const dp = xz(0, 0.012);
-      doors.push(dp[0], baseY + 0.22, dp[1], Math.atan2(n[0], n[1]), bi);
-
+      // 門廊後面兩層樓高的玻璃帷幕、大門、橫樑：library.ts；樑上的校徽：LibraryFront.tsx
       const t2 = rt; // 門廊兩旁的塔、兩翼柱廊：2026-12-22 起在 library.ts
 
       // 門廊地坪、前面四階、白色地磚廣場、兩段寬階梯、花台、坡道：LibraryFront.tsx（2026-12-22 使用者：階梯與正面白色地磚廣場再三確認）
