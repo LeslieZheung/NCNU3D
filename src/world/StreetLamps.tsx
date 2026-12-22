@@ -14,6 +14,7 @@
 //    光暈半徑縮小 40%、透明度 0.18（光收在路面、不往天空和樹冠散）；每盞亮著的燈正下方地面一圈琥珀色小光圈
 //    （#FF9A2E、中心透明度 0.22、邊緣淡出；全部一個 InstancedMesh、不用光源也不算陰影）。22:00 節能後主環道就是一格一格的小光圈
 
+import { libAt } from './librarySunkenData';
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
@@ -152,7 +153,7 @@ export function placeLampsZoned(): Lamp[] {
   };
   // 圖書館前的緩坡廣場：從大門往東下到馬路的通道南北兩側各一排（夾著中間的大階梯；靠馬路那側交給馬路自己的路燈）
   // 靠大門那一對（x −303）＝圖書館正門口，深夜照樣亮
-  for (const x of [-303, -290]) { curZone = x === -303 ? 'library_door' : 'general'; tryPut(x, -139); tryPut(x, x === -303 ? -53 : -47); }
+  for (const a of [13.9, 25.6]) { curZone = a < 20 ? 'library_door' : 'general'; for (const b of [-41, 41]) { const q = libAt(a, b); tryPut(q[0], q[1]); } } // 廣場兩側、草坪緣石旁（2026/10 街景）
   curZone = 'general';
   // 田徑場（體育場）外圍一圈
   { const ring = stadium(TRACK.r + TRACK.lanes * TRACK.lw + 5, 4); for (let i = 0; i < ring.length; i += 1) tryPut(ring[i][0], ring[i][1]); }

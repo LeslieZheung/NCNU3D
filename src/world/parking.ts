@@ -75,6 +75,8 @@ const LOT_ROWS: Row[] = [
   { a: [486.2, 121.4], b: [503.7, 122.5], depth: 5.4, kind: 'car', occ: 0.9 }, { a: [485.9, 126.8], b: [503.4, 127.9], depth: 5.4, kind: 'car', occ: 0.9 },
   { a: [463, 82.4], b: [485.5, 82.9], depth: -5, kind: 'car', occ: 0.35, pad: true },
   { a: [541.9, 84], b: [540.9, 97.5], depth: 2.3, kind: 'side', occ: 0.6, pad: true }, { a: [536.4, 147.5], b: [534.2, 161], depth: 2.3, kind: 'side', occ: 0.9, pad: true }, { a: [545.3, 133], b: [546.6, 121], depth: 2.3, kind: 'side', occ: 0.4, pad: true },
+  // 學生活動中心東側紅磚人行道上的機車格（2022/5、2025/3 環景）
+  { a: [-191.9, 145.5], b: [-193.6, 160.6], depth: 2.6, kind: 'moto', occ: 0.6 }, { a: [-197.4, 188.6], b: [-198.8, 198], depth: 2.6, kind: 'moto', occ: 0.35 }, { a: [-199.6, 204.5], b: [-200.6, 215], depth: 2.6, kind: 'moto', occ: 0.3 },
   // 教師宿舍門前的停車位
   ...FAC_HOUSES.map((h): Row => ({ a: facAt(h, -2.6, 9.4), b: facAt(h, 2.6, 9.4), depth: 5.2, kind: 'car', occ: 0.6, bare: true })),
 ];

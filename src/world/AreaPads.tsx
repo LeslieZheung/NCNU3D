@@ -13,11 +13,11 @@ import { CLAY, M } from '../lib/config';
 import { bbox, offsetPoly, pointInPoly, signedArea, type P2 } from '../lib/geo';
 import { Acc, capPoly, fillet, quad, simplify, sweep } from './buildingGeometry';
 import { getGrid, groundY } from './grid';
-import { withPaving } from './Island';
+import { withDiamondTiles, withPaving } from './Island';
 import { extraPads } from './campusExtras';
 import { parkingRows, rowQuad, STALL, type Row } from './parking';
 
-type PadKind = 'plaza' | 'paved' | 'parking' | 'court' | 'track' | 'infield' | 'lines' | 'brick' | 'pink' | 'gravel' | 'gravelLight' | 'stair' | 'tan' | 'pale' | 'redbrick' | 'joint' | 'seam' | 'asphalt' | 'concrete';
+type PadKind = 'plaza' | 'paved' | 'parking' | 'court' | 'track' | 'infield' | 'lines' | 'brick' | 'pink' | 'gravel' | 'gravelLight' | 'stair' | 'tan' | 'pale' | 'redbrick' | 'joint' | 'seam' | 'asphalt' | 'concrete' | 'tile' | 'slate' | 'slab';
 const PAD: Record<PadKind, { color: string; tiles: boolean }> = {
   plaza: { color: '#F2EFE9', tiles: true },
   paved: { color: '#EEE7DC', tiles: true },
@@ -39,6 +39,9 @@ const PAD: Record<PadKind, { color: string; tiles: boolean }> = {
   seam: { color: '#F6F1E7', tiles: false }, // 淺色線
   asphalt: { color: '#B9B2C0', tiles: false }, // 柏油停車場（跟馬路同色）
   concrete: { color: '#E4E1DB', tiles: false },
+  slab: { color: '#CBC5BA', tiles: false }, // 棋盤格裡深一點的水泥板
+  tile: { color: '#FFFFFF', tiles: false }, // 灰白相間的瓷磚地（顏色由著色器畫，withDiamondTiles）
+  slate: { color: '#8D9095', tiles: false }, // 深灰石板
 };
 
 /** 停車格線（parking.ts 的一排排）：前緣留空、兩格之間一條線、最後面一條底線；線切成 1 公尺一段貼著地形 */
@@ -184,8 +187,9 @@ function buildPads() {
   return [...accs].map(([k, acc]) => {
     const geo = acc.geometry();
     if (PAD[k].tiles) geo.setAttribute('aTile', new THREE.Float32BufferAttribute(new Float32Array(geo.getAttribute('position').count).fill(1), 1));
-    const base = new THREE.MeshStandardMaterial({ color: PAD[k].color, ...CLAY, ...(k === 'lines' || k === 'joint' || k === 'seam' ? { polygonOffset: true, polygonOffsetFactor: -2 } : {}) });
-    const mat = PAD[k].tiles ? withPaving(base, 0.16) : base;
+    const base = new THREE.MeshStandardMaterial({ color: PAD[k].color, ...CLAY, ...(k === 'lines' || k === 'joint' || k === 'seam' || k === 'slate' ? { polygonOffset: true, polygonOffsetFactor: -2 } : {}) });
+    if (k === 'tile') base.roughness = 0.42; // 瓷磚有一點反光
+    const mat = PAD[k].tiles ? withPaving(base, 0.16) : k === 'tile' ? withDiamondTiles(base, 6.95) : base;
     return { k, geo, mat };
   });
 }

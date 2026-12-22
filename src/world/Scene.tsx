@@ -18,6 +18,9 @@ import { TempleVisit } from './TempleVisit';
 import { Labels } from './Labels';
 import { LibraryDome } from './LibraryDome';
 import { CampusArt } from './CampusArt';
+import { TeachCourt } from './TeachCourt';
+import { HumCourt } from './HumCourt';
+import { EduNorth } from './EduNorth';
 import { NcnuLetters } from './NcnuLetters';
 import { Roads } from './Roads';
 import { RockBase } from './RockBase';
@@ -37,10 +40,13 @@ import { RoadPaint } from './RoadPaint';
 import { LibraryLots } from './LibraryLots';
 import { Sheep } from './Sheep';
 import { CampusDetails } from './CampusDetails';
+import { LibraryFront } from './LibraryFront';
+import { MgmtYard } from './MgmtYard';
+import { SacGradYard } from './SacGradYard';
 import { LibrarySunken } from './LibrarySunken';
 import { SolarCarport } from './SolarCarport';
 import { SportsLights } from './SportsLights';
-import { BusStop, MgmtSign, MotoBarrier, MotoGuardHouse, SacEntrance, SewageGate, TaomiSign } from './BusStop';
+import { BusStop, MotoBarrier, MotoGuardHouse, SacEntrance, SewageGate, TaomiSign } from './BusStop';
 import { Courts } from './Courts';
 import { SeismicLab } from './SeismicLab';
 import { SlopeArt } from './SlopeArt';
@@ -83,6 +89,9 @@ export function Scene() {
         <Buildings />
         <LibraryDome />
         <CampusArt />
+        <TeachCourt />
+        <HumCourt />
+        <EduNorth />
         <CampusGate />
         <HiddenSpots />
         <CampusInn />
@@ -97,9 +106,11 @@ export function Scene() {
         <BusStop />
         <SolarCarport />
         <LibrarySunken />
+        <LibraryFront />
         <SewageGate />
         <SacEntrance />
-        <MgmtSign />
+        <MgmtYard />
+        <SacGradYard />
         <MotoGuardHouse />
         <MotoBarrier />
         <TaomiSign />

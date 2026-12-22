@@ -5,7 +5,7 @@
 //  - 換季：樹冠那幾段頂點登記到 season.ts（顏色 × 每個頂點的明暗），只改這份幾何的頂點顏色
 
 import { GATE_CLEAR } from './CampusGate';
-import { COFFEE_POLY, HIDDEN_FOREST, LIB_BACK_FOREST, LIB_FRONT, LIB_SIDE_PLAZAS, SAC_WOODS, SOUTH_FOREST, NO_TREE_POLYS, SHED_POLYS, stadium, TRACK } from './spotsHidden';
+import { COFFEE_POLY, HIDDEN_FOREST, LIB_BACK_FOREST, LIB_FRONT, LIB_SIDE_PLAZAS, LIB_TREES, SAC_WOODS, SOUTH_FOREST, NO_TREE_POLYS, SHED_POLYS, stadium, TRACK } from './spotsHidden';
 import { CAR_ROAD_OUT } from './spotsGate21';
 import { pointInPoly, type P2 } from '../lib/geo';
 import { useFrame, useThree } from '@react-three/fiber';
@@ -20,7 +20,7 @@ import { giantTreeSpot, ncnuSpot } from './NcnuLetters';
 import { SLOPE_ART_CLEAR } from './SlopeArt';
 import { DORM_LANE_CLEAR } from './parking';
 import { GYM_CLEAR, GYM_NO_TREE } from './gym';
-import { COURT_RECT, courtyardCherries, HUM_TREES, noTreePolys } from './campusExtras';
+import { COURT_RECT, courtyardCherries, EDU_NORTH_PINE, HUM_EAST_TREES, HUM_TREES, noTreePolys } from './campusExtras';
 import { CANOPY, registerTreeGeometry } from './season';
 import { LIB_CARPORT } from './SolarCarport';
 import { CARPORTS, LOTS, parkingRows, rowQuad } from './parking';
@@ -109,8 +109,9 @@ function placeTrees(): Record<Species, Placement[]> {
     if (!row && NO_TREE_POLYS.some((p) => pointInPoly(xm, zm, p))) return;
     if (LIB_SIDE_PLAZAS.some((p) => pointInPoly(xm, zm, p))) return; // 圖書館兩側白色廣場：連行道樹也不種
     if (SHED_POLYS.some((p) => pointInPoly(xm, zm, p))) return;
-    if (extraClear.some((p) => pointInPoly(xm, zm, p))) return;
-    if (pointInPoly(xm, zm, LIB_FRONT)) return;
+    const fixed = [...HUM_EAST_TREES, EDU_NORTH_PINE, ...LIB_TREES].some((q) => q[0] === xm && q[1] === zm); // 種在鋪面上的樹
+    if (!fixed && extraClear.some((p) => pointInPoly(xm, zm, p))) return;
+    if (!fixed && pointInPoly(xm, zm, LIB_FRONT)) return;
     const id = cellOf(g, xm, zm);
     if (id < 0 || !g.inside[id]) return;
     const cv = g.cover[id];
@@ -197,7 +198,8 @@ function placeTrees(): Record<Species, Placement[]> {
   // 管理學院中庭：步道兩旁的草地都是櫻花
   for (const [x, z] of courtyardCherries()) put('cherry', x, z, true, true);
   // 人文學院中庭：兩三棵大樹
-  for (const [x, z] of HUM_TREES) put('broad', x, z, true);
+  for (const [x, z] of [...HUM_TREES, ...HUM_EAST_TREES, ...LIB_TREES]) put('broad', x, z, true);
+  put('pine', EDU_NORTH_PINE[0], EDU_NORTH_PINE[1], true);
 
   // OSM 的「暨大櫻花樹」樹列：每 10 公尺一棵，兩側各一排
   for (const row of campus.treeRows) {

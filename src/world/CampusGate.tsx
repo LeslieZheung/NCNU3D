@@ -20,6 +20,8 @@ import { CLAY, M } from '../lib/config';
 import { Acc, block, capPoly, quad, rectAt, tube, type V3 } from './buildingGeometry';
 import { hash2 } from '../lib/rng';
 import { getGrid, groundY } from './grid';
+import { CAR_ROAD_OUT, HWY21, SLIP_LANE } from './spotsGate21';
+import { pointInPoly } from '../lib/geo';
 import { glowTexture } from './materials';
 import { skyNow } from './skyNow';
 
@@ -98,48 +100,68 @@ function englishText() {
   return canvasTex(c);
 }
 
-/** 校徽（白色線條：外圈＋地球經緯線，示意） */
+/** 真的校徽（public/brand/ncnu-emblem.png，藍底白紋的圓）：圖載入後畫進貼圖，載入前先空著 */
+const EMBLEM = `${import.meta.env.BASE_URL}brand/ncnu-emblem.png`;
+let emblemImg: HTMLImageElement | null = null;
+function withEmblem(draw: (img: HTMLImageElement) => void) {
+  if (!emblemImg) { emblemImg = new Image(); emblemImg.src = EMBLEM; }
+  const im = emblemImg;
+  if (im.complete && im.naturalWidth) draw(im);
+  else im.addEventListener('load', () => draw(im));
+}
+
+/** 藍板上的白色校徽：把校徽的白紋取出來，外面加一圈白 */
 function emblemText() {
   const c = document.createElement('canvas');
   c.width = c.height = 256;
-  const ctx = c.getContext('2d')!;
-  ctx.strokeStyle = '#FFFFFF';
-  ctx.lineWidth = 12;
-  ctx.beginPath(); ctx.arc(128, 128, 110, 0, Math.PI * 2); ctx.stroke();
-  ctx.lineWidth = 7;
-  ctx.beginPath(); ctx.arc(128, 128, 72, 0, Math.PI * 2); ctx.stroke();
-  ctx.beginPath(); ctx.ellipse(128, 128, 32, 72, 0, 0, Math.PI * 2); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(56, 128); ctx.lineTo(200, 128); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(66, 92); ctx.lineTo(190, 92); ctx.moveTo(66, 164); ctx.lineTo(190, 164); ctx.stroke();
-  return canvasTex(c);
+  const ctx = c.getContext('2d')!, tex = canvasTex(c);
+  withEmblem((im) => {
+    ctx.drawImage(im, 12, 12, 232, 232);
+    const d = ctx.getImageData(0, 0, 256, 256), p = d.data;
+    for (let i = 0; i < p.length; i += 4) { p[i + 3] = Math.round((p[i + 3] * Math.max(0, p[i] - 60)) / 195); p[i] = p[i + 1] = p[i + 2] = 255; }
+    ctx.putImageData(d, 0, 0);
+    ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 9;
+    ctx.beginPath(); ctx.arc(128, 128, 118, 0, Math.PI * 2); ctx.stroke();
+    tex.needsUpdate = true;
+  });
+  return tex;
 }
 
-/** 紅磚牆上的校名（深色字、透明背景） */
+/** 校門石牆：左邊藍色校徽、右邊黑色校名，下面一行英文（透明底） */
 function wallText() {
   const c = document.createElement('canvas');
-  c.width = 1024; c.height = 320;
-  const ctx = c.getContext('2d')!;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.font = `700 132px ${SERIF}`;
-  ctx.fillStyle = 'rgba(255,240,220,0.35)';
-  ctx.fillText('國立暨南國際大學', 514, 118, 1000);
-  ctx.fillStyle = '#2A211C';
-  ctx.fillText('國立暨南國際大學', 512, 114, 1000);
-  ctx.font = `700 60px ${SERIF_EN}`;
-  ctx.fillText('NATIONAL CHI NAN UNIVERSITY', 512, 252, 900);
-  return canvasTex(c);
+  c.width = 2048; c.height = 512;
+  const ctx = c.getContext('2d')!, tex = canvasTex(c);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+  const x0 = 520, w = 1500, step = w / 8;
+  ctx.font = `700 178px ${SERIF}`;
+  [...'國立暨南國際大學'].forEach((ch, i) => {
+    const x = x0 + step * (i + 0.5), y = 200;
+    ctx.fillStyle = ctx.strokeStyle = 'rgba(255,244,230,0.55)'; ctx.lineWidth = 10; ctx.strokeText(ch, x + 6, y + 7);
+    ctx.fillStyle = ctx.strokeStyle = '#17130F'; ctx.lineWidth = 7; ctx.strokeText(ch, x, y); ctx.fillText(ch, x, y);
+  });
+  ctx.font = `700 86px ${SERIF_EN}`; ctx.lineWidth = 3;
+  ctx.strokeText('NATIONAL CHI NAN UNIVERSITY', x0 + w / 2, 388, w - 40);
+  ctx.fillText('NATIONAL CHI NAN UNIVERSITY', x0 + w / 2, 388, w - 40);
+  withEmblem((im) => {
+    ctx.fillStyle = '#FFFFFF'; ctx.beginPath(); ctx.arc(256, 256, 226, 0, Math.PI * 2); ctx.fill();
+    ctx.drawImage(im, 256 - 212, 256 - 212, 424, 424);
+    tex.needsUpdate = true;
+  });
+  return tex;
 }
 
-/** 藍底白線的圓形校徽（南側紅磚牆） */
+/** 圓形校徽（南側石牆） */
 function emblemBlue() {
   const c = document.createElement('canvas');
-  c.width = c.height = 256;
-  const ctx = c.getContext('2d')!;
-  ctx.fillStyle = '#2E62B0';
-  ctx.beginPath(); ctx.arc(128, 128, 122, 0, Math.PI * 2); ctx.fill();
-  ctx.drawImage(emblemText().image as HTMLCanvasElement, 24, 24, 208, 208);
-  return canvasTex(c);
+  c.width = c.height = 512;
+  const ctx = c.getContext('2d')!, tex = canvasTex(c);
+  withEmblem((im) => {
+    ctx.fillStyle = '#FFFFFF'; ctx.beginPath(); ctx.arc(256, 256, 254, 0, Math.PI * 2); ctx.fill();
+    ctx.drawImage(im, 16, 16, 480, 480);
+    tex.needsUpdate = true;
+  });
+  return tex;
 }
 
 /** 警衛室屋頂上的大看板（2026/10 照片：上半白底粉紅字「暨大自然教育園區」，下半一片開花的山坡） */
@@ -182,37 +204,33 @@ function ledText() {
   return canvasTex(c);
 }
 
-/** 國旗與校旗 */
+/** 國旗（青天白日滿地紅，照國徽國旗法的比例）與校旗（白底、中間藍色校徽，下面校名） */
 function flagText(kind: 'roc' | 'school') {
   const c = document.createElement('canvas');
-  c.width = 192; c.height = 128;
-  const ctx = c.getContext('2d')!;
+  c.width = 576; c.height = 384;
+  const ctx = c.getContext('2d')!, tex = canvasTex(c);
   if (kind === 'roc') {
-    ctx.fillStyle = '#D52B2E'; ctx.fillRect(0, 0, 192, 128);
-    ctx.fillStyle = '#123E8C'; ctx.fillRect(0, 0, 96, 64);
-    ctx.fillStyle = '#FFFFFF';
-    ctx.beginPath();
-    for (let i = 0; i < 24; i++) {
-      const a = (i / 24) * Math.PI * 2, r = i % 2 ? 13 : 24;
-      ctx.lineTo(48 + Math.cos(a) * r, 32 + Math.sin(a) * r);
-    }
+    ctx.fillStyle = '#E3001B'; ctx.fillRect(0, 0, 576, 384);
+    ctx.fillStyle = '#000F9F'; ctx.fillRect(0, 0, 288, 192);
+    // 白日：半徑＝青天長的 1/8，十二道光芒的尖端在兩倍半徑，中間一圈青色
+    const x = 144, y = 96, R = 36;
+    ctx.fillStyle = '#FFFFFF'; ctx.beginPath();
+    for (let i = 0; i < 24; i++) { const a = (i / 24) * Math.PI * 2 - Math.PI / 2, r = i % 2 ? R * 2 * 0.5176 : R * 2; ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); }
     ctx.fill();
-    ctx.fillStyle = '#123E8C'; ctx.beginPath(); ctx.arc(48, 32, 11, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#FFFFFF'; ctx.beginPath(); ctx.arc(48, 32, 9, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#000F9F'; ctx.beginPath(); ctx.arc(x, y, R * 1.134, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#FFFFFF'; ctx.beginPath(); ctx.arc(x, y, R, 0, Math.PI * 2); ctx.fill();
   } else {
-    // 校旗（街景：白底、中間藍色校徽）
-    ctx.fillStyle = '#F7F8FA'; ctx.fillRect(0, 0, 192, 128);
-    ctx.fillStyle = '#2E62B0'; ctx.beginPath(); ctx.arc(96, 64, 44, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 5;
-    ctx.beginPath(); ctx.arc(96, 64, 34, 0, Math.PI * 2); ctx.stroke();
-    ctx.beginPath(); ctx.ellipse(96, 64, 15, 34, 0, 0, Math.PI * 2); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(62, 64); ctx.lineTo(130, 64); ctx.stroke();
+    ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, 576, 384);
+    ctx.fillStyle = '#2E3192'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = `700 54px ${SERIF}`; ctx.fillText('國立暨南國際大學', 288, 336, 500);
+    withEmblem((im) => { ctx.drawImage(im, 288 - 138, 18, 276, 276); tex.needsUpdate = true; });
   }
-  return canvasTex(c);
+  return tex;
 }
 
 /** 放置點（OSM 公尺）。yaw＝正面朝向（0＝朝 +z 南方） */
-export const CAR_MONUMENT = { x: 825.5, z: 182, yaw: 1.12 };
+// 2026-12-22 照 NLSC 正射影像校正：碑的長邊是西北往東南，正面朝東北東，迎著台21線從埔里開過來的車（以前朝東南，差了快 60 度）
+export const CAR_MONUMENT = { x: 821.5, z: 180.5, yaw: 2.06 };
 export const LOOP_TREE = { x: 671, z: 27 };
 /** 機車道新校碑（2026-12-22：照 2026/12 空拍環景，碑在警衛室下坡那一側、路的東邊，正面朝南迎著上山的來車；以前放在往南 100 公尺的 234,410） */
 export const MOTO_STELE = { x: 260, z: 305, yaw: -0.2 };
@@ -234,7 +252,10 @@ export const GATE_CLEAR: Array<[number, number, number]> = [
   [MOTO_STELE.x, MOTO_STELE.z, 15],
   [MOTO_GUARD.x, MOTO_GUARD.z, 10],
   [247, 296, 9], [241, 281, 9], [229, 273, 9], [125, 697, 7], // 桃米路指路牌（BusStop.tsx TaomiSign） // 警衛室前的黃色水馬（BusStop.tsx MotoBarrier）
-  [641, 21, 17], [652, 31, 15], [655, 6, 17], [662, 16, 9],
+  // 校碑前後、台21線對面路邊：正射影像上是草地、矮灌木，沒有大樹
+  [816, 198, 13], [812, 214, 11], [842, 160, 9], [858, 182, 17], [866, 162, 16], [856, 204, 13], [876, 178, 15], [880, 150, 13],
+  // 校門石牆前、圓環四周（正射影像：東北邊一大片空草地）
+  [641, 21, 17], [656, 40, 15], [662, 5, 17], [662, 16, 9], [673, 27, 25], [699, 26, 11], [692, -6, 15], [704, -14, 15], [680, 52, 10], [662, 54, 9],
   [MOTO_CANOPY.x, MOTO_CANOPY.z, 9], [264, 312, 9], [262, 326, 11], [250, 334, 9], [243, 322, 9], [215, 240, 8],
   ...GATE_MEDIAN_LAMPS.map(([x, z]) => [x, z, 4] as [number, number, number]),
 ];
@@ -248,6 +269,8 @@ const ellipse = (cx: number, cz: number, u: [number, number], n: [number, number
 interface TextPlane { pos: THREE.Vector3; yaw: number; w: number; h: number; kind: 'band' | 'en' | 'emblem' | 'stele' | 'ncnu' | 'wall' | 'emblemBlue' | 'board' | 'led' }
 /** 四角錐小屋頂（白柱、崗亭頂上）：pos＝底面中心，r＝底面半對角線，yaw＝跟著路的方向轉 */
 interface Cap { pos: THREE.Vector3; r: number; h: number; yaw: number }
+/** 旗面（Q 版公尺）：放大一點，遠遠就認得出來 */
+const FLAG_W = 3.6, FLAG_H = 2.4;
 interface FlagSpot { pos: THREE.Vector3; yaw: number; kind: 'roc' | 'school' }
 
 function buildGate() {
@@ -347,16 +370,16 @@ function buildGate() {
     { const p = xz(0, -0.05 - 0.47); texts.push({ pos: new THREE.Vector3(p[0], y0 + 1.725 * K, p[1]), yaw: yaw + Math.PI, w: 10.6 * K, h: 1.0 * K, kind: 'en' }); }
 
     // 旗桿兩根（碑後面偏右）：國旗、校旗
-    for (const [a, kind] of [[0.7, 'roc'], [1.6, 'school']] as const) {
+    for (const [a, kind] of [[0.6, 'roc'], [4.9, 'school']] as const) {
       const tip = P(a, -3.0, 10.3);
       tube(A.pole, P(a, -3.0, 0), tip, 0.07 * K, 0.05 * K, 8);
       tube(A.pole, tip, [tip[0], tip[1] + 0.15 * K, tip[2]], 0.1 * K, 0.1 * K, 8);
-      flags.push({ pos: new THREE.Vector3(tip[0], tip[1] - 0.85 * K, tip[2]), yaw, kind });
+      flags.push({ pos: new THREE.Vector3(tip[0], tip[1] - (FLAG_H / 2 + 0.2) * K, tip[2]), yaw, kind });
     }
 
     // 飛碟燈：右前方一支超高的燈桿，頂上一個扁扁的圓盤（底面一圈投光燈）
     {
-      const fa = 12, fb = 1.5, H = 30;
+      const fa = 8.6, fb = 3, H = 30;
       const yb = (gyAt(fa, fb) - y0) / K;
       tube(A.pole, P(fa, fb, yb - 0.5), P(fa, fb, yb + H * 0.55), 0.42 * K, 0.34 * K, 12);
       tube(A.pole, P(fa, fb, yb + H * 0.55), P(fa, fb, yb + H - 0.6), 0.34 * K, 0.26 * K, 12);
@@ -373,7 +396,8 @@ function buildGate() {
     }
 
     // 碑後面的椰子樹：彎彎的灰褐樹幹＋一圈往下垂的羽狀葉
-    for (const [pa, pb, h] of [[-7.5, -4.6, 8.5], [-4, -5.6, 10], [0.2, -4.8, 9], [4.8, -5.7, 10.5], [8.5, -4.5, 8]] as const) {
+    for (const [px, pz, h] of [[814.6, 185.5, 9], [812.2, 192, 10.5], [817.6, 193.5, 8.5], [810.8, 200, 9.5], [815.8, 202, 10]] as const) {
+      const dx0 = (px - m.x) * M / K, dz0 = (pz - m.z) * M / K, pa = u[0] * dx0 + u[1] * dz0, pb = n[0] * dx0 + n[1] * dz0;
       const lean = rnd() * Math.PI * 2, lx = Math.cos(lean) * 0.9, lz = Math.sin(lean) * 0.9;
       const yb = (gyAt(pa, pb) - y0) / K;
       let prev = P(pa, pb, yb - 0.3);
@@ -406,10 +430,16 @@ function buildGate() {
     }
 
     // 整片草叢：碑的前面、兩側一叢叢低矮灌木（讓開碑座、旗桿、燈桿）
-    for (let i = 0; i < 70; i++) {
-      const a = (rnd() * 2 - 1) * 12.5, b = -6 + rnd() * 11.5;
-      if (Math.abs(a) < 7 && b > -4 && b < 2.2) continue;
-      if (Math.hypot(a - 12, b - 1.5) < 2) continue;
+    const roads = [[CAR_ROAD_OUT, 6], [HWY21, 9]] as const, lane = (x: number, z: number) => pointInPoly(x, z, SLIP_LANE) || roads.some(([pts, w]) => pts.some((q, i) => {
+      if (!i) return false;
+      const p = pts[i - 1], ex = q[0] - p[0], ez = q[1] - p[1], t = Math.max(0, Math.min(1, ((x - p[0]) * ex + (z - p[1]) * ez) / (ex * ex + ez * ez)));
+      return Math.hypot(x - p[0] - ex * t, z - p[1] - ez * t) < w;
+    }));
+    for (let i = 0; i < 90; i++) {
+      const a = (rnd() * 2 - 1) * 14, b = -6.5 + rnd() * 11.5;
+      if (Math.abs(a) < 7.4 && b > -3.6) continue; // 碑前是修剪過的草地（2026/10 揭牌照片）
+      if (Math.hypot(a - 8.6, b - 3) < 2) continue;
+      { const w = xz(a, b); if (lane(w[0] / M, w[1] / M)) continue; }
       const r = 0.5 + rnd() * 0.5;
       const yb = (gyAt(a, b) - y0) / K;
       const q = P(a, b, yb);
@@ -572,7 +602,7 @@ function buildGate() {
     // 北側警衛室（OSM 外框的方向）：白牆、灰色浪板屋頂、白色封簷、紅磚柱；東端紅磚牆上校名、旁邊幾片紅磚格柵
     {
       const u: V2 = [0.768, -0.64], n: V2 = [0.64, 0.768];
-      const f = frame([647, 5.5], u, n);
+      const f = frame([654.5, 7.7], u, n); // 正射影像：石牆在圓環外緣 (651,16)→(666,3)
       f.box(A.concrete, -2.5, -0.2, 5.7, 3.4, 0, 0.12, 0.01);
       f.box(A.white, -2.5, -0.8, 5.3, 2.4, 0.12, 3.0, 0.015);
       // 櫃台那一整排窗、下面灰綠色矮牆
@@ -596,23 +626,24 @@ function buildGate() {
       f.box(A.white, -0.8, -0.75, 4.6, 0.07, 4.55, 7.35, 0.004);
       { const q = f.xz(-0.8, -0.66); texts.push({ pos: new THREE.Vector3(q[0], f.y0 + 5.95 * K, q[1]), yaw: yawOf(n), w: 9.1 * M, h: 2.72 * K, kind: 'board' }); }
       // 校名石牆（粗面粉紅石塊、黑字）＋右邊一片片石柵、最右一座石墩
-      stoneWall(f, 1.6, 2.7, 3.7, 0.42, 0, 3.15);
-      { const tp = f.xz(1.35, 3.15 + 0.03); texts.push({ pos: new THREE.Vector3(tp[0], f.y0 + 1.95 * K, tp[1]), yaw: yawOf(n), w: 6.2 * M, h: 6.2 * M * (320 / 1024), kind: 'wall' }); }
-      for (const sf of [5.75, 6.6, 7.45, 8.3]) stoneWall(f, sf, 2.6, 0.24, 0.6, 0, 3.15);
-      f.box(A.roofGrey, 7.1, 2.2, 2.1, 0.18, 2.75, 3.1, 0.006);
-      stoneWall(f, 9.6, 2.7, 0.85, 0.55, 0, 3.2);
+      // 2026-12-22 使用者：校門上要有校徽與「國立暨南國際大學」→ 石牆照正射影像加長，左邊校徽、右邊校名
+      stoneWall(f, 3.9, 2.7, 6.0, 0.42, 0, 3.7);
+      { const tp = f.xz(3.9, 3.15 + 0.03), w = 11.5 * M; texts.push({ pos: new THREE.Vector3(tp[0], f.y0 + 2.05 * K, tp[1]), yaw: yawOf(n), w, h: w / 3.2, kind: 'wall' }); }
+      for (const sf of [10.35, 11.2, 12.05, 12.9]) stoneWall(f, sf, 2.6, 0.24, 0.6, 0, 3.7);
+      f.box(A.roofGrey, 11.7, 2.2, 2.1, 0.18, 3.25, 3.65, 0.006);
+      stoneWall(f, 14.2, 2.7, 0.85, 0.55, 0, 3.75);
       // 牆前的草皮步道、兩盞地燈
-      for (const a of [-1.5, 6.4]) { f.box(A.concrete, a, 4.6, 0.3, 0.25, 0, 0.18, 0.006); f.box(A.lamp, a, 4.55, 0.14, 0.12, 0.18, 0.5, 0.006); }
+      for (const a of [-1, 9]) { f.box(A.concrete, a, 4.6, 0.3, 0.25, 0, 0.18, 0.006); f.box(A.lamp, a, 4.55, 0.14, 0.12, 0.18, 0.5, 0.006); }
     }
 
     // 南側：紅磚牆上藍色校徽、紅磚格柵、機車棚（紅磚後牆、紅磚柱、灰色浪板屋頂）
     {
-      const u: V2 = [0.94, 0.34], n: V2 = [0.34, -0.94];
-      const f = frame([647, 34], u, n);
+      const u: V2 = [0.707, 0.707], n: V2 = [0.707, -0.707];
+      const f = frame([654.2, 41.8], u, n); // 正射影像：弧形石牆 (651,35)→(661,46)
       f.box(A.concrete, -0.2, 0, 6.3, 2.9, 0, 0.12, 0.01);
       stoneWall(f, 3.8, 1.3, 2.4, 0.4, 0, 2.9);
       const ep = f.xz(3.8, 1.7 + 0.03);
-      texts.push({ pos: new THREE.Vector3(ep[0], f.y0 + 1.5 * K, ep[1]), yaw: yawOf(n), w: 1.75 * K, h: 1.75 * K, kind: 'emblemBlue' });
+      texts.push({ pos: new THREE.Vector3(ep[0], f.y0 + 1.5 * K, ep[1]), yaw: yawOf(n), w: 2.3 * K, h: 2.3 * K, kind: 'emblemBlue' });
       for (const sf of [-0.75, 0.0, 0.75]) stoneWall(f, sf, 1.15, 0.22, 0.55, 0, 2.9);
       stoneWall(f, 6.8, 1.3, 0.2, 0.4, 0, 2.9);
       stoneWall(f, 7.7, 1.3, 0.3, 0.4, 0, 2.9);
@@ -749,8 +780,8 @@ function Bushes({ list }: { list: Array<[number, number, number, number, number?
 /** 旗子：一片有 10 段的平面，用頂點位置做波浪（每幀只動 22 個頂點） */
 function Flag({ spot, tex }: { spot: FlagSpot; tex: THREE.Texture }) {
   const geo = useMemo(() => {
-    const g = new THREE.PlaneGeometry(1.5 * K, 1.0 * K, 10, 1);
-    g.translate(0.75 * K, 0, 0);
+    const g = new THREE.PlaneGeometry(FLAG_W * K, FLAG_H * K, 10, 1);
+    g.translate((FLAG_W / 2) * K, 0, 0);
     return g;
   }, []);
   const mat = useMemo(() => new THREE.MeshStandardMaterial({ map: tex, side: THREE.DoubleSide, roughness: 0.8 }), [tex]);
@@ -761,11 +792,11 @@ function Flag({ spot, tex }: { spot: FlagSpot; tex: THREE.Texture }) {
     const pos = geo.attributes.position as THREE.BufferAttribute;
     for (let i = 0; i < pos.count; i++) {
       const x = base[i * 3];
-      pos.setZ(i, Math.sin(t * 3.2 - x * 30) * 0.12 * x);
+      pos.setZ(i, Math.sin(t * 3.2 - x * 16) * 0.1 * x);
     }
     pos.needsUpdate = true;
   });
-  return <mesh geometry={geo} material={mat} position={spot.pos} rotation={[0, spot.yaw - Math.PI / 2 + 0.6, 0]} />;
+  return <mesh geometry={geo} material={mat} position={spot.pos} rotation={[0, spot.yaw + 0.25, 0]} />;
 }
 
 export function CampusGate() {
@@ -811,13 +842,13 @@ export function CampusGate() {
     lampMat.emissiveIntensity = 0.2 + 2.2 * n;
     whiteMat.emissiveIntensity = 0.15 + 2.4 * n;
     glow.mat.opacity = 0.85 * n;
-    texMats.wall.emissiveIntensity = 0.25 * n;
+    texMats.wall.emissiveIntensity = 0.12 + 0.35 * n;
     texMats.board.emissiveIntensity = 0.3 * n;
     texMats.led.emissiveIntensity = 0.7 + 0.8 * n;
-    texMats.emblemBlue.emissiveIntensity = 0.4 * n;
-    texMats.band.emissiveIntensity = 0.35 * n;
-    texMats.en.emissiveIntensity = 0.45 * n;
-    texMats.emblem.emissiveIntensity = 0.5 * n;
+    texMats.emblemBlue.emissiveIntensity = 0.12 + 0.4 * n;
+    texMats.band.emissiveIntensity = 0.22 + 0.4 * n;
+    texMats.en.emissiveIntensity = 0.25 + 0.4 * n;
+    texMats.emblem.emissiveIntensity = 0.3 + 0.4 * n;
     texMats.stele.emissiveIntensity = 0.75 * n;
     texMats.ncnu.emissiveIntensity = 0.6 * n;
   });

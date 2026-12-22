@@ -10,6 +10,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { CAP_CLAY, CAP_GREEN, CELL_M, M, RIM_M } from '../lib/config';
 import { BASE_STYLE, EDGE_COLORS } from './baseStyle';
 import { C, type Grid } from './grid';
+import { LIB_CUT_BOX, LIB_CUTS } from './librarySunkenData';
 
 const col = (hex: string) => new THREE.Color(hex);
 
@@ -84,6 +85,32 @@ function tri(b: Buf, a: number, c: number, d: number, want: [number, number, num
   else b.idx.push(a, d, c);
 }
 
+type P3 = [number, number, number];
+/** 三角形扣掉凸多邊形，剩下的切成幾塊凸的（平面上切，高度沿著原來的面內插） */
+function cutOut(piece: P3[], poly: Array<[number, number]>): P3[][] {
+  let area = 0;
+  for (let i = 0; i < poly.length; i++) { const p = poly[i], q = poly[(i + 1) % poly.length]; area += p[0] * q[1] - q[0] * p[1]; }
+  const sg = area > 0 ? 1 : -1, out: P3[][] = [];
+  let rest = piece;
+  for (let i = 0; i < poly.length && rest.length > 2; i++) {
+    const p = poly[i], q = poly[(i + 1) % poly.length];
+    const side = (v: P3) => sg * ((q[0] - p[0]) * (v[2] - p[1]) - (q[1] - p[1]) * (v[0] - p[0]));
+    const half = (keep: number) => {
+      const r: P3[] = [];
+      rest.forEach((v, j) => {
+        const w = rest[(j + 1) % rest.length], a = side(v) * keep, b = side(w) * keep;
+        if (a >= 0) r.push(v);
+        if (a * b < 0) { const t = a / (a - b); r.push([v[0] + (w[0] - v[0]) * t, v[1] + (w[1] - v[1]) * t, v[2] + (w[2] - v[2]) * t]); }
+      });
+      return r;
+    };
+    const o = half(-1);
+    if (o.length > 2) out.push(o);
+    rest = half(1);
+  }
+  return out;
+}
+
 export function buildIslandGeometry(g: Grid): IslandGeometry {
   const { nx, nz, inside, cover, sdf, h, hr, hw } = g;
   const xs = (i: number) => (g.x0 + (i + 0.5) * CELL_M) * M;
@@ -123,6 +150,18 @@ export function buildIslandGeometry(g: Grid): IslandGeometry {
     return key;
   };
 
+  // 圖書館的廣場、下沉庭院：地表挖掉（LibraryFront、LibrarySunken 自己畫），才不會兩層疊在一起破圖
+  const cuts = LIB_CUTS.map((c) => c.map(([x, z]): [number, number] => [x * M, z * M]));
+  const cb = LIB_CUT_BOX, cell = CELL_M * M;
+  const nearCut = (i: number, k: number) => xs(i) + cell > cb.x0 * M && xs(i) < cb.x1 * M && zs(k) + cell > cb.z0 * M && zs(k) < cb.z1 * M;
+  const topTri = (a: number, b: number, c: number) => {
+    const P = (v: number): P3 => [top.pos[v * 3], top.pos[v * 3 + 1], top.pos[v * 3 + 2]];
+    let ps: P3[][] = [[P(a), P(b), P(c)]];
+    for (const q of cuts) ps = ps.flatMap((p) => cutOut(p, q));
+    const cc = new THREE.Color(top.col[a * 3], top.col[a * 3 + 1], top.col[a * 3 + 2]);
+    for (const p of ps) { const ids = p.map((v) => top.add(v[0], v[1], v[2], cc, top.grass[a], 0)); for (let n = 1; n < ids.length - 1; n++) tri(top, ids[0], ids[n], ids[n + 1], [0, 1, 0]); }
+  };
+
   type W = { cross: boolean; id: number };
   for (let k = 0; k < nz - 1; k++) for (let i = 0; i < nx - 1; i++) {
     const c0 = k * nx + i, c1 = c0 + 1, c2 = c0 + nx + 1, c3 = c0 + nx;
@@ -142,7 +181,7 @@ export function buildIslandGeometry(g: Grid): IslandGeometry {
     const vt = (w: W) => (w.cross ? crossTop.get(w.id)! : cTop[w.id]);
     const vu = (w: W) => (w.cross ? crossUnder.get(w.id)! : cUnder[w.id]);
     for (let n = 1; n < walk.length - 1; n++) {
-      tri(top, vt(walk[0]), vt(walk[n]), vt(walk[n + 1]), [0, 1, 0]);
+      if (nearCut(i, k)) topTri(vt(walk[0]), vt(walk[n]), vt(walk[n + 1])); else tri(top, vt(walk[0]), vt(walk[n]), vt(walk[n + 1]), [0, 1, 0]);
       tri(under, vu(walk[0]), vu(walk[n]), vu(walk[n + 1]), [0, -1, 0]);
     }
     // 島緣線段：走訪順序裡相鄰的兩個交點。走訪在 x-z 平面是逆時針 → 島外在行進方向的右手邊 (dz, −dx)
