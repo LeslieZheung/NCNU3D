@@ -299,22 +299,6 @@ export function Buildings() {
       <instancedMesh ref={doorFRef} args={[geos.doorF, creamMat, Math.max(1, built.doors.count)]} userData={{ buildings: true }} />
       <instancedMesh ref={doorPRef} args={[geos.doorP, doorMat, Math.max(1, built.doors.count)]} userData={{ buildings: true }} />
       <instancedMesh ref={balcRef} args={[geos.balc, creamMat, Math.max(1, built.balconies.count)]} castShadow userData={{ buildings: true }} />
-      {built.fountains.map((f, i) => (
-        <group key={i} position={[f.x, f.y, f.z]}>
-          <mesh position={[0, 0.07, 0]} castShadow receiveShadow>
-            <cylinderGeometry args={[0.58, 0.64, 0.14, 24]} />
-            <meshStandardMaterial color={CREAM} {...CLAY} />
-          </mesh>
-          <mesh position={[0, 0.145, 0]}>
-            <cylinderGeometry args={[0.5, 0.5, 0.02, 24]} />
-            <meshStandardMaterial color="#7FC4E6" roughness={0.3} />
-          </mesh>
-          <mesh position={[0, 0.32, 0]}>
-            <sphereGeometry args={[0.13, 16, 12]} />
-            <meshStandardMaterial color="#d6efff" transparent opacity={0.75} roughness={0.2} />
-          </mesh>
-        </group>
-      ))}
     </group>
   );
 }

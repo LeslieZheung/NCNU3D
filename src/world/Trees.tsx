@@ -7,7 +7,7 @@
 import { GATE_CLEAR } from './CampusGate';
 import { COFFEE_POLY, HIDDEN_FOREST, LIB_BACK_FOREST, LIB_FRONT, LIB_SIDE_PLAZAS, SAC_WOODS, SOUTH_FOREST, NO_TREE_POLYS, SHED_POLYS, stadium, TRACK } from './spotsHidden';
 import { CAR_ROAD_OUT } from './spotsGate21';
-import { pointInPoly } from '../lib/geo';
+import { pointInPoly, type P2 } from '../lib/geo';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
@@ -17,9 +17,13 @@ import { mulberry32, valueNoise } from '../lib/rng';
 import { useStore } from '../state/store';
 import { C, CAFE_ROAD, cellOf, getGrid, groundY } from './grid';
 import { giantTreeSpot, ncnuSpot } from './NcnuLetters';
+import { SLOPE_ART_CLEAR } from './SlopeArt';
+import { DORM_LANE_CLEAR } from './parking';
+import { GYM_CLEAR, GYM_NO_TREE } from './gym';
 import { COURT_RECT, courtyardCherries, HUM_TREES, noTreePolys } from './campusExtras';
 import { CANOPY, registerTreeGeometry } from './season';
-import { LIB_CARPORT, QUAD_CARPORTS, TECH_CARPORTS } from './SolarCarport';
+import { LIB_CARPORT } from './SolarCarport';
+import { CARPORTS, LOTS, parkingRows, rowQuad } from './parking';
 import { LodInstances } from './lod';
 import { broadTree, cherryTree, pineTree, type TreeLod } from './treeGeometry';
 
@@ -49,13 +53,13 @@ function placeTrees(): Record<Species, Placement[]> {
 
   // 打卡點「I ♥ NCNU」前後留空（字排在南北向 ±16 公尺，前面是拍照的人站的地方）
   /** 正門前留空：[x, z, 半徑]（公尺，OSM 座標；圖資大樓東側內凹處、對面的玻璃圓頂、行政大樓東側長邊中央往外、管理學院正門廣場、兩座新校碑與校名牆） */
-  const ENTRANCE_CLEAR: Array<[number, number, number]> = [[-292, -96, 26], [-283, -72, 16], [-283, -120, 16], [-259, -90, 12], [168, -36, 22], [-160, -90, 26], ...GATE_CLEAR];
+  const ENTRANCE_CLEAR: Array<[number, number, number]> = [[-292, -96, 26], [-283, -72, 16], [-283, -120, 16], [-259, -90, 12], [168, -36, 22], [-174, -98, 17], ...GATE_CLEAR];
   // 大草原的 I ♥ NCNU 打卡點周圍不種樹（字長約 42 公尺），前方留空地給鏡頭看
   const spot = ncnuSpot();
   const sx = spot ? spot.x + Math.sin(spot.yaw) * 12 : 1e9, sz = spot ? spot.z + Math.cos(spot.yaw) * 12 : 1e9;
   // 字旁邊的大樹（CampusArt.tsx）樹冠底下不再種別的樹
   const big = giantTreeSpot();
-  const extraClear = noTreePolys();
+  const extraClear = [...noTreePolys(), ...GYM_CLEAR, ...GYM_NO_TREE, SLOPE_ART_CLEAR, DORM_LANE_CLEAR];
   const rowCells = new Set<string>(); // 已經種了行道樹的 5 公尺格（全校行道樹不重複種）
   let trackRows = true; // 只記指定的樹列；全校行道樹自己不記（不然路對面那一棵會被當成重複）
   const rowNear = (xm: number, zm: number) => {
@@ -89,10 +93,12 @@ function placeTrees(): Record<Species, Placement[]> {
   };
   const trackNoTree = stadium(TRACK.r + TRACK.lanes * TRACK.lw + 2.5, 16); // 田徑場（跑道＋內場）不長樹
   // 太陽能停車棚底下不種樹（2026-12-22：圖書館南邊那座有樹從板子中間穿出來）；樹冠會往外伸，多留 4 公尺
-  const underCarport = (x: number, z: number) => [LIB_CARPORT, ...TECH_CARPORTS].some(([x0, z0, x1, z1]) => x > x0 - 4 && x < x1 + 4 && z > z0 - 4 && z < z1 + 4)
-    || QUAD_CARPORTS.some(({ q }) => [[0, 0], [4, 0], [-4, 0], [0, 4], [0, -4]].some(([dx, dz]) => pointInPoly(x + dx, z + dz, q)));
+  const underCarport = (x: number, z: number) => [LIB_CARPORT].some(([x0, z0, x1, z1]) => x > x0 - 4 && x < x1 + 4 && z > z0 - 4 && z < z1 + 4)
+    || CARPORTS.some(({ q }) => [[0, 0], [4, 0], [-4, 0], [0, 4], [0, -4]].some(([dx, dz]) => pointInPoly(x + dx, z + dz, q)));
+  // 停車場、路邊停車格裡面不長樹
+  const parkPolys: P2[][] = [...LOTS.map((l) => l.poly), ...parkingRows().filter((r) => r.pad).map(rowQuad)];
   const put = (sp0: Species, xm: number, zm: number, row = false, keep = false) => {
-    if (pointInPoly(xm, zm, trackNoTree) || underCarport(xm, zm)) return;
+    if (pointInPoly(xm, zm, trackNoTree) || underCarport(xm, zm) || parkPolys.some((p) => pointInPoly(xm, zm, p))) return;
     const sp1: Species = CHERRY_ZONES.some((z) => pointInPoly(xm, zm, z)) ? 'cherry' : sp0;
     let sp: Species = sp1 === 'cherry' && !cherryOk(xm, zm, keep) ? 'broad' : sp1;
     if ((xm - sx) ** 2 + (zm - sz) ** 2 < 36 * 36) return;
@@ -281,7 +287,7 @@ function SpeciesMesh({ sp, items }: { sp: Species; items: Placement[] }) {
 export function Trees() {
   const placed = useMemo(() => getTreePlacements(), []);
   return (
-    <group>
+    <group name="trees">
       <SpeciesMesh sp="cherry" items={placed.cherry} />
       <SpeciesMesh sp="pine" items={placed.pine} />
       <SpeciesMesh sp="broad" items={placed.broad} />

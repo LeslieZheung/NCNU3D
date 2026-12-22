@@ -23,8 +23,8 @@ const TRIPS: Array<{ at: number; from: P2; shirts: [string, string] }> = [
 ];
 const GO = 0.5, STAY = 0.22; // 去程、在廟前（小時）；回程跟去程一樣
 
-/** 廟前拜拜的位置：廟正面（TEMPLE.f）前 8.5 公尺（前廊、台基外面的廣場上，HiddenSpots 的廟是 Q 版放大 1.6 倍） */
-const PRAY: P2 = [TEMPLE.x + TEMPLE.f[0] * 8.5, TEMPLE.z + TEMPLE.f[1] * 8.5];
+/** 廟前拜拜的位置：廟正面（TEMPLE.f）前 6.5 公尺（台階外面的院子） */
+const PRAY: P2 = [TEMPLE.x + TEMPLE.f[0] * 6.5, TEMPLE.z + TEMPLE.f[1] * 6.5];
 const ROAD_END = DOG_WALK_DEST.find((d) => d.name === '土地公廟')?.at ?? PRAY;
 
 export function TempleVisit() {

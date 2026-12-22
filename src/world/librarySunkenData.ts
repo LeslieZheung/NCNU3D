@@ -4,18 +4,15 @@
 // 單位：地圖公尺。x0～x1＝整個坑（西段廣場＋東段階梯），stairX＝階梯西端；
 // wall＝大樓外牆那條線的兩端（坑緊貼著它），out＝坑的外緣（離大樓那一側）的 z，s＝往外的方向（南＝+1、北＝-1）。
 
-import { campus } from '../data/types';
-import { Q_WIDEN } from '../lib/config';
-import { centroid, type P2 } from '../lib/geo';
+import type { P2 } from '../lib/geo';
 
-/** 圖書館在模型裡放大 1.14 倍（Q_WIDEN，以中心點放大）：外牆線要照放大後的位置 */
-function widened(p: P2): P2 {
-  const b = campus.buildings.find((bb) => bb.name === '圖書資訊大樓');
-  const w = Q_WIDEN['圖書資訊大樓'] ?? 1;
-  if (!b) return p;
-  const [cx, cz] = centroid(b.poly);
-  return [cx + (p[0] - cx) * w, cz + (p[1] - cz) * w];
-}
+/** 圖書館的局部座標：原點＝正面中央退進去那面牆的中點、a 軸轉 6.6 度（1:1，照 OSM 與國土測繪正射影像） */
+export const LIB_FRAME = { O: [-313.95, -96.85] as P2, deg: 6.6 };
+const C = Math.cos((LIB_FRAME.deg * Math.PI) / 180), S = Math.sin((LIB_FRAME.deg * Math.PI) / 180);
+export const libAt = (a: number, b: number): P2 => [LIB_FRAME.O[0] + C * a - S * b, LIB_FRAME.O[1] + S * a + C * b];
+/** 圖書館外框（照正射影像重量，取代 OSM 的；順序跟 OSM 一樣） */
+export const LIB_OUTLINE: P2[] = ([[5.1, 35.4], [-32.2, 35.4], [-32.2, 45.4], [-27.7, 45.4], [-27.7, 55.1], [-43.8, 55.1], [-43.8, 45.4], [-52.2, 45.4], [-52.2, 26], [-54.5, 26], [-54.5, 16], [-52.6, 16],
+  [-52.6, -15], [-54.5, -15], [-54.5, -24.4], [-52.5, -24.4], [-52.5, -44.4], [-43.8, -44.4], [-43.8, -54.4], [-26.6, -54.4], [-26.6, -44.4], [-30.2, -44.4], [-30.2, -34.6], [5.1, -34.6], [5.1, -13.2], [0, -13.2], [0, 13.5], [5.1, 13.5]] as P2[]).map(([a, b]) => libAt(a, b));
 
 export interface SunkenCourt {
   name: string;
@@ -26,14 +23,12 @@ export interface SunkenCourt {
 }
 
 export const LIB_SUNKEN: SunkenCourt[] = [
-  // wall：OSM 的外牆兩端（底下再照放大換算）；坑深約 14 公尺
-  { name: '南', x0: -346, x1: -311, stairX: -323, wall: [[-313.1, -57.5], [-350.4, -61.8]], out: -38, s: 1 },
-  { name: '北', x0: -332, x1: -302, stairX: -314, wall: [[-339.6, -138], [-304.6, -133.9]], out: -155, s: -1 },
+  // wall：大樓外牆那條線的兩端；坑深約 16 公尺（正射影像）
+  { name: '南', x0: -346, x1: -313, stairX: -324, wall: [libAt(5, 35.4), libAt(-32, 35.4)], out: -44, s: 1 },
+  { name: '北', x0: -333, x1: -302, stairX: -315, wall: [libAt(-30, -34.6), libAt(5, -34.6)], out: -152, s: -1 },
 ];
 
-for (const c of LIB_SUNKEN) c.wall = [widened(c.wall[0]), widened(c.wall[1])];
-
-/** 外牆線上 x 那一點的 z（放大後的外牆） */
+/** 外牆線上 x 那一點的 z */
 export function wallZ(c: SunkenCourt, x: number) {
   const [[ax, az], [bx, bz]] = c.wall;
   return az + ((x - ax) * (bz - az)) / (bx - ax);

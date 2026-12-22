@@ -47,8 +47,8 @@ export function FpsProbe() {
   // 開發用：主控台 __island.gl.info.render 看 draw call、三角形數（正式打包不會有）
   useEffect(() => {
     const w = window as unknown as { __island?: Record<string, unknown> };
-    if (import.meta.env.DEV && w.__island) w.__island.gl = gl;
-  }, [gl]);
+    if (import.meta.env.DEV && w.__island) Object.assign(w.__island, { gl, scene, THREE });
+  }, [gl, scene]);
   const perfN = useRef(0);
   useFrame((_, dt) => {
     const a = acc.current;

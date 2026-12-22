@@ -43,7 +43,7 @@ export function buildGrad(name: string, ctx: KitCtx): number {
     // 屋頂：屋脊沿長邊，兩端清水模山牆
     const r: Box = along === 'a' ? bx : [bx[2], bx[3], -bx[1], -bx[0]], Q = along === 'a' ? K : T;
     const rise = tower ? 0.3 : 0.27;
-    Q.gableRoof(r, y1, rise, 0.9, 'roof:tile', grey, []);
+    Q.gableRoof(r, y1, rise, 0.9, 'roof:mint', grey, []);
     for (const a of [r[0], r[1]]) { // 山牆：比屋面高一點的斜邊收頭
       const m = (r[2] + r[3]) / 2, sl = rise / ((r[3] - r[2]) / 2);
       for (const b of [r[2] - 1, r[3] + 1]) {

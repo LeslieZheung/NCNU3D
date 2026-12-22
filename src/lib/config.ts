@@ -48,6 +48,6 @@ export const CAP_GREEN = 1.1;
 export const CAP_CLAY = 1.6;
 /** 霧面軟陶材質（所有物體統一） */
 export const CLAY = { roughness: 0.88, metalness: 0.02 } as const;
-/** 建築高度：Q 版壓到 65%、橫向加寬（圖書館、行政大樓再加寬一點） */
+/** 建築高度：Q 版壓到 65%。圖書館、行政大樓原本橫向放大 1.14／1.12 倍，2026-12-22 照國土測繪正射影像改回 1:1 */
 export const Q_HEIGHT = 0.65;
-export const Q_WIDEN: Record<string, number> = { 圖書資訊大樓: 1.14, 行政大樓: 1.12 };
+export const Q_WIDEN: Record<string, number> = {};

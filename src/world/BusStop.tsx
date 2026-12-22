@@ -1,77 +1,61 @@
-// 學人會館公車站（2026-12-08 使用者：暨大生回家大部分都到這裡搭車；Google 地圖：學人會館東北角、大學路旁的迴車道）。
-// 2026-12-09 使用者附三張照片：「右側有屋簷就是等公車地方」——學人會館（四層樓）東端接一排一層樓長廊：
-// 細柱撐著的平屋頂、暗紅色屋簷邊、後面一格一格深色格柵，前面一排矮綠籬與小桌；最北端一間白色百葉外牆的小門廳（玻璃門）。
-// 長廊面向迴車道；迴車道中間一塊草地，上面一支高高的雙燈頭燈柱。站牌立在長廊前。座標：地圖公尺（x 東、z 南），Q 版放大約 1.6 倍。
+// 學人會館候車亭。2026-12-22 照國土測繪正射影像 2023 重畫位置、大小、屋頂（使用者附座標 23.9497, 120.9347）；
+// 立面照 2026-12-09 使用者的三張照片：北端白色百葉外牆的小門廳（玻璃門），上面橘色磁磚框、中間深色四坡頂；
+// 南邊接一排長廊——細柱、白色浪板屋頂（一塊塊鏽）、暗紅色屋簷邊、後面深色格柵，前面一排矮綠籬與小桌。
+// 長廊外面是半圓形的淺色水泥迴車道（pavings.ts 的 busCrescent），中間一塊半月形草地，路邊一支雙燈頭高燈柱。
 
 import { useMemo } from 'react';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CLAY, M } from '../lib/config';
-import { BUS_STOP, SEWAGE_GATE } from './campusExtras';
-import { FLOOR_H, getBuildings, MGMT_SIGN } from './buildingGeometry';
+import { SEWAGE_GATE } from './campusExtras';
+import { FLOOR_H, getBuildings, MGMT_SIGN, plate, tube, type V3 } from './buildingGeometry';
+import { makeProps, PropMeshes } from './propsKit';
+import type { P2 } from '../lib/geo';
 import { MOTO_GUARD } from './CampusGate';
 import { getGrid, groundY } from './grid';
 
 const K = M * 1.6;
 
-export function BusStop() {
-  const built = useMemo(() => {
-    const g = getGrid();
-    const parts: Record<string, THREE.BufferGeometry[]> = {};
-    const put = (k: string, geo: THREE.BufferGeometry) => (parts[k] ??= []).push(geo);
-    const gy = (x: number, z: number) => groundY(g, x, z) ?? 0;
-    // 地圖公尺的方塊：中心 (x, z)、東西半寬 hx、南北半長 hz、從離地 y0 到 y1（Q 版公尺）；底下一律埋進地面
-    const box = (k: string, x: number, z: number, hx: number, hz: number, y0: number, y1: number, yb = gy(x, z)) => {
-      const b0 = y0 <= 0 ? yb - 0.3 : yb + y0 * K, b1 = yb + y1 * K;
-      put(k, new THREE.BoxGeometry(hx * 2 * M, b1 - b0, hz * 2 * M).translate(x * M, (b0 + b1) / 2, z * M));
-    };
-    const post = (k: string, x: number, z: number, r: number, h: number, yb = gy(x, z)) => put(k, new THREE.CylinderGeometry(r * K, r * K, h * K, 8).translate(x * M, yb + (h * K) / 2, z * M));
-
-    // 候車長廊：x 511～518、z 125～139（面向東邊的迴車道），一層樓高 3.2
-    const yb = gy(515, 132);
-    const L0 = 125, L1 = 139.5, WX = 511.5, FX = 518.6;
-    box('floor', (WX + FX) / 2 + 0.6, (L0 + L1) / 2, (FX - WX) / 2 + 0.8, (L1 - L0) / 2, 0, 0.12, yb);
-    box('lattice', WX + 0.3, (L0 + L1) / 2, 0.25, (L1 - L0) / 2, 0, 3.1, yb); // 後牆：深色格柵
-    for (let z = L0 + 0.8; z < L1 - 0.5; z += 2.4) box('latticeLine', WX + 0.6, z, 0.06, 0.05, 0.2, 3.0, yb);
-    for (let z = L0 + 0.4; z <= L1 - 0.3; z += 3.4) post('pillar', FX, z, 0.13, 3.2, yb); // 前排細柱
-    box('roof', (WX + FX) / 2 + 0.4, (L0 + L1) / 2, (FX - WX) / 2 + 1.1, (L1 - L0) / 2 + 0.4, 3.2, 3.42, yb);
-    box('fascia', FX + 1.45, (L0 + L1) / 2, 0.08, (L1 - L0) / 2 + 0.4, 3.12, 3.46, yb); // 暗紅屋簷邊
-    for (let z = L0 + 1; z < L1 - 1; z += 1.6) box('hedge', FX + 2.6, z, 0.7, 0.75, 0, 0.75); // 矮綠籬
-    box('bench', WX + 1.6, L0 + 5, 0.35, 2.2, 0.35, 0.55, yb);
-    box('bench', WX + 1.6, L1 - 4, 0.35, 2.0, 0.35, 0.55, yb);
-    // 北端白色百葉門廳：x 512～522、z 116～124.5，平屋頂薄薄伸出
-    const hb = gy(517, 120);
-    box('white', 517, 120.3, 4.6, 4.2, 0, 3.4, hb);
-    box('whiteRoof', 517, 120.3, 5.0, 4.6, 3.4, 3.62, hb);
-    for (let z = 117; z < 124; z += 0.55) box('louver', 521.7, z, 0.06, 0.1, 0.3, 3.3, hb); // 東面直條百葉
-    box('door', 521.68, 120.6, 0.05, 1.5, 0.05, 2.5, hb); // 玻璃門
-    box('doorFrame', 521.66, 120.6, 0.04, 1.75, 2.5, 2.75, hb);
-    // 站牌：長廊前、靠迴車道
-    post('pillar', BUS_STOP.x + 3.4, BUS_STOP.z, 0.05, 3.0);
-    put('sign', new THREE.CylinderGeometry(0.42 * K, 0.42 * K, 0.06 * K, 20).rotateZ(Math.PI / 2).translate((BUS_STOP.x + 3.4) * M, gy(BUS_STOP.x + 3.4, BUS_STOP.z) + 3.1 * K, BUS_STOP.z * M));
-    // 迴車道中間的草地島＋高燈柱（灰色鋼架、兩個圓燈頭）
-    const ix = 536, iz = 128, iy = gy(ix, iz);
-    put('grass', new THREE.CylinderGeometry(5.2 * M, 5.6 * M, 0.08, 24).translate(ix * M, iy + 0.03, iz * M));
-    put('curb', new THREE.CylinderGeometry(5.7 * M, 5.8 * M, 0.06, 24).translate(ix * M, iy + 0.01, iz * M));
-    for (const dx of [-0.18, 0.18]) post('steel', ix + 2 + dx, iz, 0.06, 7.2, iy);
-    for (let y = 0.8; y < 7; y += 1.2) put('steel', new THREE.BoxGeometry(0.5 * M, 0.06 * K, 0.06 * K).translate((ix + 2) * M, iy + y * K, iz * M));
-    for (const dz of [-0.7, 0.7]) {
-      put('steel', new THREE.BoxGeometry(0.06 * K, 0.06 * K, 0.9 * M).translate((ix + 2) * M, iy + 6.6 * K, (iz + dz / 2) * M));
-      put('lamp', new THREE.SphereGeometry(0.28 * K, 12, 8).translate((ix + 2) * M, iy + 6.6 * K, (iz + dz) * M));
-    }
-    const colors: Record<string, string> = {
-      floor: '#CFCBC3', lattice: '#3B3F45', latticeLine: '#5A5F66', pillar: '#E6E6E2', roof: '#D9D9D4', fascia: '#8E3B34',
-      hedge: '#4E8F3E', bench: '#6E5A48', white: '#F1F1EE', whiteRoof: '#E2E2DD', louver: '#D3D5D6', door: '#3A4654', doorFrame: '#9AA0A6',
-      sign: '#2E62B0', grass: '#6FB45A', curb: '#D9D6CF', steel: '#B8BEC4', lamp: '#F4F1E6',
-    };
-    return Object.entries(parts).map(([k, gs]) => ({ geo: mergeGeometries(gs)!, mat: new THREE.MeshStandardMaterial({ color: colors[k], ...CLAY }) }));
-  }, []);
-  return (
-    <group>
-      {built.map((p, i) => <mesh key={i} geometry={p.geo} material={p.mat} castShadow receiveShadow />)}
-    </group>
-  );
+const STOP_COLORS = {
+  floor: '#CFCBC3', lattice: '#3B3F45', line: '#5A5F66', pillar: '#E6E6E2', sheet: '#E9E6DF', rust: '#B9714E', fascia: '#8E3B34', hedge: '#4E8F3E', bench: '#6E5A48', white: '#F1F1EE', louver: '#D3D5D6',
+  glass: '#3A4654', frame: '#9AA0A6', orange: '#D9824F', orangeD: '#B9663A', dark: '#4A3B38', sign: '#2E62B0', signW: '#F4F6F8', steel: '#B8BEC4', lamp: '#F4F1E6', curb: '#D9D6CF', grass: '#6FB45A',
+};
+function buildStop() {
+  const P = makeProps(STOP_COLORS), S = P.at([515, 120], 3), { bx, rod, A } = { ...S, A: P.A }, y = (v: number) => S.baseY + v;
+  // 門廳：白牆、東面直條百葉與玻璃門；上面橘色磁磚框、深色四坡頂
+  const hall: [number, number, number, number] = [-4.5, 4.5, -4, 4], H = 0.56;
+  bx('floor', [-5, 7.4, -4.4, 4.4], -0.3, 0.03);
+  bx('white', [-4.2, 4.2, -3.7, 3.7], -0.3, H);
+  for (let t = 0.3; t < 7.2; t += 0.42) if (Math.abs(t - 3.7) > 1.7) bx('louver', [4.2, 4.32, -3.7 + t, -3.56 + t], 0.06, H - 0.05);
+  bx('glass', [4.2, 4.26, -1.5, 1.5], 0.03, 0.42); bx('frame', [4.2, 4.3, -1.65, 1.65], 0.42, 0.47); bx('frame', [4.2, 4.3, -0.04, 0.04], 0.03, 0.42);
+  for (const a of [-4.3, 4.3]) for (const b of [-3.8, 3.8]) bx('orange', [a - 0.35, a + 0.35, b - 0.35, b + 0.35], -0.3, H);
+  bx('orange', hall, H, H + 0.1); bx('orangeD', [-4.6, 4.6, -4.1, 4.1], H + 0.1, H + 0.125);
+  S.hip([-3.3, 3.3, -3, 3], y(H + 0.125), 0.2, 0.2, 'dark' as never);
+  // 門口的白色雨庇
+  bx('white', [4.6, 7.2, -2.9, 3.2], 0.44, 0.475); for (const b of [-2.6, 2.9]) rod('pillar', [6.9, b, 0], [6.9, b, 0.45], 0.012, 6);
+  // 長廊：橘色地磚平台、深色格柵後牆、細柱、浪板屋頂
+  const y0 = 4, y1 = 19;
+  bx('orange', [-5, 5.8, y0, y1], -0.3, 0.035); bx('orangeD', [-5, -4.7, y0, y1], 0.035, 0.12);
+  bx('lattice', [-0.9, -0.7, y0, y1], 0.03, 0.44); for (let b = y0 + 0.6; b < y1; b += 1.2) bx('line', [-0.7, -0.62, b, b + 0.08], 0.05, 0.43); for (const h of [0.15, 0.29]) bx('line', [-0.7, -0.62, y0, y1], h, h + 0.012);
+  for (let b = y0 + 0.4; b <= y1; b += 2.9) rod('pillar', [5.6, b, 0], [5.6, b, 0.45], 0.013, 8);
+  const roof = (k: 'sheet' | 'white', b0: number, b1: number) => plate(A(k), [S.at(-1.2, b0, y(0.52)), S.at(6.4, b0, y(0.46)), S.at(6.4, b1, y(0.46)), S.at(-1.2, b1, y(0.52))], 0.015);
+  roof('sheet', y0 + 0.2, 15); roof('white', 15.1, y1 + 0.5);
+  for (let b = y0 + 0.5, k = 0; b < 15; b += 0.8, k++) { rod(k % 3 ? 'sheet' : 'rust', [-1.2, b, 0.527], [6.4, b, 0.467], 0.007, 4); if (k % 2) bx('rust', [0.4 + (k % 5), 1.6 + (k % 5), b + 0.1, b + 0.5], 0.47, 0.513 - (k % 5) * 0.008); }
+  bx('fascia', [6.38, 6.5, y0 + 0.2, y1 + 0.5], 0.43, 0.475);
+  for (const b of [7, 11.5, 16]) { bx('bench', [0, 0.55, b - 1.6, b + 1.6], 0.085, 0.105); for (const t of [-1.3, 1.3]) bx('frame', [0.15, 0.4, b + t - 0.05, b + t + 0.05], 0.03, 0.085); rod('frame', [3, b, 0.03], [3, b, 0.12], 0.008, 6); bx('bench', [2.6, 3.4, b - 0.4, b + 0.4], 0.12, 0.132); }
+  for (let b = y0 + 1; b < y1; b += 1.15) if (Math.abs(b - 9) > 0.8) { const h = S.gr(7, b); bx('hedge', [6.7, 7.4, b, b + 1], h - 0.1, h + 0.11); }
+  // 站牌：長廊前、迴車道外緣
+  { const T = P.at([522.3, 126.6], 0); T.rod('steel', [0, 0, -0.1], [0, 0, 0.46], 0.009, 6); T.bx('sign', [-0.35, 0.35, -0.06, 0.06], 0.32, 0.47); T.bx('signW', [-0.28, 0.28, -0.08, 0.08], 0.34, 0.41); }
+  // 半月形草地島的路緣、雙燈頭高燈柱
+  const isle: P2[] = [[534.5, 131.2], [531.5, 129.8], [529.8, 125], [530.2, 119.5], [532.5, 116], [535.5, 114.8], [539.6, 116.2]];
+  for (let i = 1; i < isle.length; i++) {
+    const [p, q] = [isle[i - 1], isle[i]], n = Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 1.2);
+    for (let k = 0; k < n; k++) { const c = (t: number): V3 => { const x = p[0] + (q[0] - p[0]) * t, z = p[1] + (q[1] - p[1]) * t; return [x * M, P.gy(x, z) + 0.09, z * M]; }; tube(A('curb'), c(k / n), c((k + 1) / n), 0.018, 0.018, 5); }
+  }
+  { const T = P.at([536.4, 122.5], 6); T.rod('steel', [0, 0, -0.1], [0, 0, 1.15], 0.016, 8); T.rod('steel', [-1.5, 0, 1.1], [1.5, 0, 1.1], 0.009, 6); for (const a of [-1.6, 1.6]) T.bx('lamp', [a - 0.45, a + 0.45, -0.2, 0.2], 1.085, 1.12); }
+  return P.parts();
 }
+export function BusStop() { return <PropMeshes build={buildStop} />; }
 
 /** 污水處理廠前的閘門：兩根方柱＋一道橫跨道路的灰色鐵柵門（直條） */
 export function SewageGate() {
