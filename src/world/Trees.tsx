@@ -1,55 +1,51 @@
-// 照參考圖的樹：闊葉樹、櫻花＝一叢圓鼓鼓的團塊樹冠＋紅棕色分叉樹幹；松樹＝四層往下垂的波浪裙擺。
-//  - 每一種樹三級精細度（近看／中距離／遠景，見 lod.ts），每級一個 InstancedMesh ＝ 最多 9 個 draw call
-//  - 位置用固定種子亂數，「哪裡比較會有哪種樹」照真實地表；總數超過上限時全島平均抽掉，不會只剩北半部
+// 校園的樹：每一棵的位置、樹冠大小、深淺都照國土測繪中心 2023 正射影像（data/treeSpots.ts），樹種照 trees/planting.ts 的規則。
+//  - 二十幾種樹，每一種五級精細度（貼近／近看／中距離／遠景／更遠，見 lod.ts；手機四級）；最遠那一級每棵只有 20 個三角形
+//  - 停車場裡面的綠色一律當成雜草，不種樹（2026-12-23 使用者）
 //  - 位置清單事先打散：畫質降級時只畫前面一部分，全島平均變疏，不會缺一塊
-//  - 換季：樹冠那幾段頂點登記到 season.ts（顏色 × 每個頂點的明暗），只改這份幾何的頂點顏色
-
+//  - 換季：葉子的頂點登記到 season.ts（色號 × 明暗），只改這份幾何的頂點顏色
 import { GATE_CLEAR } from './CampusGate';
-import { COFFEE_POLY, HIDDEN_FOREST, LIB_BACK_FOREST, LIB_FRONT, LIB_SIDE_PLAZAS, LIB_TREES, SAC_WOODS, SOUTH_FOREST, NO_TREE_POLYS, SHED_POLYS, stadium, TRACK } from './spotsHidden';
-import { CAR_ROAD_OUT } from './spotsGate21';
+import { HIDDEN_FOREST, LIB_BACK_FOREST, LIB_FRONT, LIB_SIDE_PLAZAS, LIB_TREES, NO_TREE_POLYS, SAC_WOODS, SHED_POLYS, SOUTH_FOREST, stadium, TRACK } from './spotsHidden';
 import { pointInPoly, type P2 } from '../lib/geo';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { campus } from '../data/types';
-import { CELL_M, CLAY, LITE, M, MAX_TREES, TREE_EXAG } from '../lib/config';
-import { mulberry32, valueNoise } from '../lib/rng';
+import { canopyAt, treeSpots } from '../data/treeSpots';
+import { CELL_M, CLAY, LITE, M, MAX_TREES } from '../lib/config';
+import { mulberry32 } from '../lib/rng';
 import { useStore } from '../state/store';
 import { C, CAFE_ROAD, cellOf, getGrid, groundY } from './grid';
 import { giantTreeSpot, ncnuSpot } from './NcnuLetters';
 import { SLOPE_ART_CLEAR } from './SlopeArt';
 import { DORM_LANE_CLEAR } from './parking';
 import { GYM_CLEAR, GYM_NO_TREE } from './gym';
-import { COURT_RECT, courtyardCherries, EDU_NORTH_PINE, HUM_EAST_TREES, HUM_TREES, noTreePolys } from './campusExtras';
-import { CANOPY, registerTreeGeometry } from './season';
+import { courtyardCherries, EDU_NORTH_PINE, HUM_EAST_TREES, HUM_TREES, noTreePolys } from './campusExtras';
+import { registerTreeGeometry } from './season';
 import { LIB_CARPORT } from './SolarCarport';
 import { CARPORTS, LOTS, parkingRows, rowQuad } from './parking';
 import { LodInstances } from './lod';
-import { broadTree, cherryTree, pineTree, type TreeLod } from './treeGeometry';
-
-export type Species = 'cherry' | 'pine' | 'broad';
+import { polyDist } from './roadNet';
+import { buildTree, leafy, plainTree, TREE_DEPTH, type TreeLod } from './trees/build';
+import { PATH_GROVE, POINTS, roadDist, speciesAt } from './trees/planting';
+import { SPECIES, type SpeciesId } from './trees/species';
 
 /** 畫質等級 → 畫幾成的樹 */
 const TREE_FRACTION = [1, 1, 0.8, 0.6];
 
-/** 每一級用到多遠（場景單位；1 單位＝10 公尺）：近看、中距離、遠景 */
-const TREE_FAR = [LITE ? 12 : 17, LITE ? 32 : 50, Infinity];
+/** 哪一級精細度用到多遠（場景單位；1 單位＝10 公尺）：貼近（電腦才有）、近看、中距離、遠景、更遠 */
+const LEVELS: Array<[TreeLod, number]> = LITE ? [[0, 7], [1, 18], [2, 45], [4, Infinity]] : [[3, 3.6], [0, 10], [1, 28], [2, 72], [4, Infinity]];
 
-function speciesGeometry(s: Species, lod: TreeLod): THREE.BufferGeometry {
-  if (s === 'pine') return pineTree(lod);
-  const t = s === 'cherry' ? cherryTree(CANOPY.cherry, lod) : broadTree(CANOPY.broad, lod);
-  registerTreeGeometry(t.geo, t.canopy);
-  return t.geo;
-}
+/** 樹的比例：建築高度是「公尺 × 0.16」，樹高也跟著拉高一點；樹冠寬照實際再加一成多，樹林才會連成一片 */
+const TREE_W = M * 1.18, TREE_H = M * 1.42;
 
-export interface Placement { x: number; y: number; z: number; s: number; r: number; tint: number; row: boolean }
+export interface Placement { x: number; y: number; z: number; sw: number; sh: number; r: number; tint: number }
+interface Cand { sp: SpeciesId; x: number; z: number; d: number; tint: number; row: boolean }
 
-function placeTrees(): Record<Species, Placement[]> {
+function placeTrees(): Map<SpeciesId, Placement[]> {
   const g = getGrid();
   const rnd = mulberry32(20261207);
-  const cand: Array<{ sp: Species; p: Placement }> = [];
+  const cand: Cand[] = [];
   const cherryLawn = campus.areas.findIndex((a) => a.name === '櫻花步道大草皮');
-  const sizeOf: Record<Species, number> = { cherry: 1.3, pine: 1.35, broad: 1.4 };
 
   // 打卡點「I ♥ NCNU」前後留空（字排在南北向 ±16 公尺，前面是拍照的人站的地方）
   /** 正門前留空：[x, z, 半徑]（公尺，OSM 座標；圖資大樓東側內凹處、對面的玻璃圓頂、行政大樓東側長邊中央往外、管理學院正門廣場、兩座新校碑與校名牆） */
@@ -60,12 +56,16 @@ function placeTrees(): Record<Species, Placement[]> {
   // 字旁邊的大樹（CampusArt.tsx）樹冠底下不再種別的樹
   const big = giantTreeSpot();
   const extraClear = [...noTreePolys(), ...GYM_CLEAR, ...GYM_NO_TREE, SLOPE_ART_CLEAR, DORM_LANE_CLEAR];
-  const rowCells = new Set<string>(); // 已經種了行道樹的 5 公尺格（全校行道樹不重複種）
-  let trackRows = true; // 只記指定的樹列；全校行道樹自己不記（不然路對面那一棵會被當成重複）
-  const rowNear = (xm: number, zm: number) => {
-    const i = Math.round(xm / 5), k = Math.round(zm / 5);
-    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (rowCells.has(`${i + a},${k + b}`)) return true;
-    return false;
+  // 已經種下的樹（12 公尺一格的空間索引），查附近有沒有樹
+  const bins = new Map<string, Cand[]>();
+  const nearest = (x: number, z: number, max: number, ok: (c: Cand) => boolean = () => true) => {
+    let best: Cand | null = null, bd = max;
+    const i = Math.floor(x / 12), k = Math.floor(z / 12);
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const c of bins.get(`${i + a},${k + b}`) ?? []) {
+      const d = Math.hypot(c.x - x, c.z - z);
+      if (d < bd && ok(c)) { bd = d; best = c; }
+    }
+    return best;
   };
   // 管理學院北側那一排、停車場西邊那塊草地：都是櫻花（2026-12-08 使用者）
   const CHERRY_ZONES: Array<Array<[number, number]>> = [
@@ -85,144 +85,114 @@ function placeTrees(): Record<Species, Placement[]> {
     { hit: nearBld('人文學院', 22), left: 5 },
     { hit: nearBld('行政大樓', 22), left: 5 },
   ];
-  const cherryOk = (xm: number, zm: number, keep: boolean) => {
-    if (keep || CHERRY_ZONES.some((z) => pointInPoly(xm, zm, z))) return true;
+  const inCherry = (xm: number, zm: number) => {
+    if (CHERRY_ZONES.some((z) => pointInPoly(xm, zm, z))) return true;
     const id = cellOf(g, xm, zm);
-    if (id >= 0 && g.area[id] === cherryLawn) return true;
-    return false;
+    return id >= 0 && g.area[id] === cherryLawn;
   };
   const trackNoTree = stadium(TRACK.r + TRACK.lanes * TRACK.lw + 2.5, 16); // 田徑場（跑道＋內場）不長樹
-  // 太陽能停車棚底下不種樹（2026-12-22：圖書館南邊那座有樹從板子中間穿出來）；樹冠會往外伸，多留 4 公尺
-  const underCarport = (x: number, z: number) => [LIB_CARPORT].some(([x0, z0, x1, z1]) => x > x0 - 4 && x < x1 + 4 && z > z0 - 4 && z < z1 + 4)
-    || CARPORTS.some(({ q }) => [[0, 0], [4, 0], [-4, 0], [0, 4], [0, -4]].some(([dx, dz]) => pointInPoly(x + dx, z + dz, q)));
+  // 太陽能停車棚底下不種樹，旁邊的樹冠也不伸到板子上面；靠建築的樹冠收小一點，不會插進牆裡
+  const [lx0, lz0, lx1, lz1] = LIB_CARPORT;
+  const roofDist = polyDist([[[lx0, lz0], [lx1, lz0], [lx1, lz1], [lx0, lz1]], ...CARPORTS.map((c) => c.q as P2[])], 9);
+  const wallDist = polyDist(campus.buildings.map((q) => q.poly as P2[]), 9);
   // 停車場、路邊停車格裡面不長樹
   const parkPolys: P2[][] = [...LOTS.map((l) => l.poly), ...parkingRows().filter((r) => r.pad).map(rowQuad)];
-  const put = (sp0: Species, xm: number, zm: number, row = false, keep = false) => {
-    if (pointInPoly(xm, zm, trackNoTree) || underCarport(xm, zm) || parkPolys.some((p) => pointInPoly(xm, zm, p))) return;
-    const sp1: Species = CHERRY_ZONES.some((z) => pointInPoly(xm, zm, z)) ? 'cherry' : sp0;
-    let sp: Species = sp1 === 'cherry' && !cherryOk(xm, zm, keep) ? 'broad' : sp1;
-    if ((xm - sx) ** 2 + (zm - sz) ** 2 < 36 * 36) return;
-    if (big && (xm - big.x) ** 2 + (zm - big.z) ** 2 < 22 * 22) return;
+  /** 這一點是不是已經在某一棵樹的樹冠底下 */
+  const covered = (x: number, z: number) => {
+    const i = Math.floor(x / 12), k = Math.floor(z / 12);
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const c of bins.get(`${i + a},${k + b}`) ?? []) if (Math.hypot(c.x - x, c.z - z) < c.d * 0.54) return true;
+    return false;
+  };
+  /** 這裡能不能種：null＝可以、'move'＝壓到路或建築邊（可以往旁邊挪一點）、'no'＝不種 */
+  const blocked = (xm: number, zm: number, row: boolean): 'move' | 'no' | null => {
+    if (pointInPoly(xm, zm, trackNoTree) || roofDist(xm, zm) < 2.6 || parkPolys.some((p) => pointInPoly(xm, zm, p))) return 'no';
+    if ((xm - sx) ** 2 + (zm - sz) ** 2 < 36 * 36) return 'no';
+    if (big && (xm - big.x) ** 2 + (zm - big.z) ** 2 < 22 * 22) return 'no';
     // 圖資大樓、行政大樓正門前不種樹（照片上正門前是開闊的廣場、草坪，樹會擋住雨庇與門廊）
-    for (const [ex, ez, er] of ENTRANCE_CLEAR) if ((xm - ex) ** 2 + (zm - ez) ** 2 < er * er) return;
+    for (const [ex, ez, er] of ENTRANCE_CLEAR) if ((xm - ex) ** 2 + (zm - ez) ** 2 < er * er) return 'no';
     // 棒球場、農場、咖啡園、狗舍裡面不種（樹列照種，櫻花在路邊）
-    if (!row && NO_TREE_POLYS.some((p) => pointInPoly(xm, zm, p))) return;
-    if (LIB_SIDE_PLAZAS.some((p) => pointInPoly(xm, zm, p))) return; // 圖書館兩側白色廣場：連行道樹也不種
-    if (SHED_POLYS.some((p) => pointInPoly(xm, zm, p))) return;
+    if (!row && NO_TREE_POLYS.some((p) => pointInPoly(xm, zm, p))) return 'no';
+    if (LIB_SIDE_PLAZAS.some((p) => pointInPoly(xm, zm, p))) return 'no'; // 圖書館兩側白色廣場：連行道樹也不種
+    if (SHED_POLYS.some((p) => pointInPoly(xm, zm, p))) return 'no';
     const fixed = [...HUM_EAST_TREES, EDU_NORTH_PINE, ...LIB_TREES].some((q) => q[0] === xm && q[1] === zm); // 種在鋪面上的樹
-    if (!fixed && extraClear.some((p) => pointInPoly(xm, zm, p))) return;
-    if (!fixed && pointInPoly(xm, zm, LIB_FRONT)) return;
+    if (!fixed && extraClear.some((p) => pointInPoly(xm, zm, p))) return 'no';
+    if (!fixed && pointInPoly(xm, zm, LIB_FRONT)) return 'no';
     const id = cellOf(g, xm, zm);
-    if (id < 0 || !g.inside[id]) return;
+    if (id < 0 || !g.inside[id] || g.sdf[id] < 8) return 'no'; // 島緣圓角上不種
     const cv = g.cover[id];
-    if (cv === C.Water || cv === C.Building || cv === C.Main || cv === C.Service || cv === C.Track || cv === C.Court || cv === C.Parking || cv === C.Plaza) return;
-    if (g.sdf[id] < 8) return; // 島緣圓角上不種
-    // 人文學院、行政大樓旁：最先種到的幾棵闊葉樹改成櫻花（只有幾株）
-    const f = sp !== 'pine' ? FEW.find((q) => q.hit(xm, zm) && q.left > 0) : undefined;
-    if (f) { f.left--; sp = 'cherry'; row = true; } // 當成樹列：總數超過上限抽樹時不會被抽掉
-    if (row && trackRows) rowCells.add(`${Math.round(xm / 5)},${Math.round(zm / 5)}`);
-    cand.push({ sp, p: { x: xm * M, y: groundY(g, xm, zm) ?? g.h[id], z: zm * M, s: M * TREE_EXAG * sizeOf[sp] * (0.8 + rnd() * 0.45), r: rnd() * Math.PI * 2, tint: 0.9 + rnd() * 0.18, row } });
+    if (cv === C.Water || cv === C.Track || cv === C.Court || cv === C.Parking || cv === C.Paved) return 'no'; // 停車場裡的綠色是雜草
+    if (!fixed && roadDist(xm, zm, 4, true) < 1.3) return 'move'; // 樹幹不站在路面上
+    if (cv === C.Building || cv === C.Main || cv === C.Service || cv === C.Plaza) return 'move';
+    return null;
   };
-  const pick = (wc: number, wp: number): Species => {
-    const u = rnd() * (wc + wp + Math.max(0, 1 - wc - wp));
-    return u < wc ? 'cherry' : u < wc + wp ? 'pine' : 'broad';
+  /** 樹冠可以伸到馬路上方幾公尺：高的闊葉樹 2.2（街景最茂密的林蔭道，路中間還是看得到天空）；枝葉低的不伸出去 */
+  const LOW = new Set<SpeciesId>(['cherry', 'calocedrus', 'taiwania', 'baldcypress', 'sweetgum', 'bamboo', 'shrub', 'palm', 'barringtonia']);
+  const put = (sp: SpeciesId, xm: number, zm: number, o: { d?: number; tint?: number; row?: boolean } = {}) => {
+    if (blocked(xm, zm, !!o.row)) return null;
+    const w = SPECIES[sp].w, want = Math.max(w * (sp === 'cherry' ? 0.8 : 0.55), o.d ?? w * (0.86 + rnd() * 0.28));
+    const c: Cand = { sp, x: xm, z: zm, d: Math.min(want, roofDist(xm, zm) * 1.84, (Math.max(0.6, wallDist(xm, zm)) + 1.2) * 1.84, (Math.max(1, roadDist(xm, zm, 12, true)) + (LOW.has(sp) ? 0.2 : 2.2)) * 1.7), tint: o.tint ?? 0.94 + rnd() * 0.12, row: !!o.row };
+    cand.push(c);
+    const key = `${Math.floor(xm / 12)},${Math.floor(zm / 12)}`, l = bins.get(key);
+    if (l) l.push(c); else bins.set(key, [c]);
+    return c;
   };
+  const isForest = (x: number, z: number) => { const id = cellOf(g, x, z); return id >= 0 && (g.cover[id] === C.Forest || g.cover[id] === C.Outside); };
+  /** 這裡的樹種：櫻花只在櫻花區（2026-12-09 使用者），其他照種植規則 */
+  // 櫻花林靠主要道路的那一排：街景（r37、r52）是常綠樹和欒樹，櫻花退到後面
+  const kind = (x: number, z: number): SpeciesId => (inCherry(x, z) && !(z < -240 && roadDist(x, z, 12, true) < 9) ? 'cherry' : speciesAt(x, z, rnd(), isForest(x, z)));
 
-  // 離主環道的距離（公尺）
-  const mainSegs: number[][] = [];
-  for (const r of campus.roads) if (r.kind === 'main') for (let q = 1; q < r.pts.length; q++) mainSegs.push([r.pts[q - 1][0], r.pts[q - 1][1], r.pts[q][0], r.pts[q][1]]);
-  const mainDist = (x: number, z: number) => {
-    let d = Infinity;
-    for (const [ax, az, bx, bz] of mainSegs) {
-      if (Math.abs(x - ax) > 80 && Math.abs(x - bx) > 80 && Math.sign(x - ax) === Math.sign(x - bx)) continue;
-      const ex = bx - ax, ez = bz - az, L2 = ex * ex + ez * ez || 1;
-      const t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / L2));
-      d = Math.min(d, Math.hypot(x - ax - ex * t, z - az - ez * t));
-    }
-    return d;
-  };
-  // 汽車專用道（校門到台21線）
-  const carSegs: number[][] = [];
-  for (let q = 1; q < CAR_ROAD_OUT.length; q++) carSegs.push([CAR_ROAD_OUT[q - 1][0], CAR_ROAD_OUT[q - 1][1], CAR_ROAD_OUT[q][0], CAR_ROAD_OUT[q][1]]);
-  const carDist = (x: number, z: number) => {
-    let d = Infinity;
-    for (const [ax, az, bx, bz] of carSegs) {
-      const ex = bx - ax, ez = bz - az, L2 = ex * ex + ez * ez || 1;
-      const t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / L2));
-      d = Math.min(d, Math.hypot(x - ax - ex * t, z - az - ez * t));
-    }
-    return d;
-  };
-  for (let k = 0; k < g.nz; k++) for (let i = 0; i < g.nx; i++) {
-    const id = k * g.nx + i;
-    if (!g.inside[id]) continue;
-    const cv = g.cover[id];
-    const xm = g.x0 + (i + 0.5) * CELL_M, zm = g.z0 + (k + 0.5) * CELL_M;
-    const jx = (rnd() - 0.5) * CELL_M * 0.7, jz = (rnd() - 0.5) * CELL_M * 0.7;
-    const nb = [id - 1, id + 1, id - g.nx, id + g.nx];
-    // 大學路兩側：櫻花（暨大著名的環校櫻花）；路旁的林地留一點空，路才看得到
-    const nearMain = nb.some((n) => g.cover[n] === C.Main);
-    const nearRoad = nearMain || nb.some((n) => g.cover[n] === C.Service);
-    let p = 0, wc = 0, wp = 0;
-    // 林地照低頻雜訊分成「密林」與「林間空地」（參考圖那種一叢一叢的樹），總數一樣、看起來比較茂密
-    const grove = valueNoise(xm / 70, zm / 70, 7) * 0.65 + valueNoise(xm / 28, zm / 28, 11) * 0.35;
-    const dense = 0.15 + 1.9 * Math.min(1, Math.max(0, (grove - 0.38) / 0.3));
-    if (cv === C.Forest) { p = (nearRoad ? 0.06 : 0.3) * dense; wc = 0.05; wp = 0.32; }
-    else if (cv === C.Green) { p = nearMain ? 0.3 : 0.1; wc = nearMain ? 0.85 : 0.3; wp = 0.2; }
-    else if (cv === C.Lawn) {
-      if (g.area[id] === cherryLawn) { p = 0.4; wc = 0.96; wp = 0.02; } // 櫻花區：櫻花超多（2026-12-08 使用者）
-      else { p = nearMain ? 0.22 : 0.018; wc = nearMain ? 0.8 : 0.3; wp = 0.1; }
-    }
-    else if (cv === C.Park) { p = 0.12; wc = 0.35; wp = 0.15; }
-    else if (cv === C.Residential) { p = 0.06; wc = 0.3; wp = 0.2; }
-    else if (cv === C.Field) { p = 0.003; wc = 0.2; wp = 0.2; }
-    // 科院後方的咖啡園、狗舍一帶是森林（2026-12-08 使用者：樹木茂密點）；咖啡園裡面樹稀一點，跟咖啡樹穿插
-    const wild = cv === C.Forest || cv === C.Green || cv === C.Outside;
-    if ((wild || cv === C.Lawn || cv === C.Park) && pointInPoly(xm, zm, HIDDEN_FOREST)) {
-      if (pointInPoly(xm, zm, COFFEE_POLY)) { p = 0.16; wc = 0; wp = 0.25; }
-      else { p = 0.6; wc = 0.03; wp = 0.35; }
-    } else if ((wild || cv === C.Park || cv === C.Lawn) && !nearRoad && g.area[id] !== cherryLawn && (pointInPoly(xm, zm, LIB_BACK_FOREST) || pointInPoly(xm, zm, SOUTH_FOREST) || carDist(xm, zm) < 70)) {
-      // 圖書館後方到農場一帶、汽車專用道兩側：茂密森林（2026-12-08 使用者：樹木超多）
-      p = 0.7; wc = 0.04; wp = 0.35;
-    } else if (wild && !nearRoad && (xm < -430 || mainDist(xm, zm) < 55)) {
-      // 西半邊（農場、福安宮、宿舍區、研究生宿舍）、主環道兩側：後面都是森林（2026-12-08 使用者）
-      p = Math.max(p, 0.5); wc = Math.min(wc, 0.06); wp = Math.max(wp, 0.3);
-    }
-    // 學生活動中心四周的草皮都是樹林（2026-12-09 使用者）；道路、廣場、建築本來就不種
-    if ((cv === C.Lawn || cv === C.Green || cv === C.Park) && pointInPoly(xm, zm, SAC_WOODS)) { p = nearRoad ? 0.35 : 0.65; wc = 0; wp = 0.12; }
-    if (pointInPoly(xm, zm, COURT_RECT)) p = 0; // 管理學院中庭另外種櫻花
-    if ((cv === C.Lawn || cv === C.Green || cv === C.Forest || cv === C.Park) && CHERRY_ZONES.some((z) => pointInPoly(xm, zm, z))) { p = 0.5; wc = 1; wp = 0; }
-    if (p && rnd() < p) put(pick(wc, wp), xm + jx, zm + jz);
-  }
+  // 1. 位置固定的樹：管理學院中庭的櫻花、人文學院中庭與東側、圖書館旁、教育學院北邊那棵松樹
+  for (const [x, z] of courtyardCherries()) put('cherry', x, z, { row: true });
+  for (const [x, z] of [...HUM_TREES, ...HUM_EAST_TREES, ...LIB_TREES]) put('camphor', x, z, { row: true });
+  put('pine5', EDU_NORTH_PINE[0], EDU_NORTH_PINE[1], { row: true });
 
-  // 管理學院中庭：步道兩旁的草地都是櫻花
-  for (const [x, z] of courtyardCherries()) put('cherry', x, z, true, true);
-  // 人文學院中庭：兩三棵大樹
-  for (const [x, z] of [...HUM_TREES, ...HUM_EAST_TREES, ...LIB_TREES]) put('broad', x, z, true);
-  put('pine', EDU_NORTH_PINE[0], EDU_NORTH_PINE[1], true);
-
-  // OSM 的「暨大櫻花樹」樹列：每 10 公尺一棵，兩側各一排
-  for (const row of campus.treeRows) {
+  // 2. 指定樹種的樹列：櫻花（櫻花步道、往福安宮）、勵學坡兩側的台灣肖楠
+  type Row = (typeof campus.treeRows)[number];
+  const along = (row: Row, f: (x: number, z: number) => void) => {
     for (let s = 1; s < row.pts.length; s++) {
       const [ax, az] = row.pts[s - 1], [bx, bz] = row.pts[s];
-      const L = Math.hypot(bx - ax, bz - az);
-      const nx = -(bz - az) / L, nz = (bx - ax) / L;
-      const off = row.off ?? 4, step = row.step ?? 10;
-      for (let d = 0; d < L; d += step) {
-        const t = d / L;
-        for (const side of [-off, off]) put(row.species === 'cherry' ? 'cherry' : row.species === 'cypress' ? 'pine' : 'broad', ax + (bx - ax) * t + nx * side, az + (bz - az) * t + nz * side, true, row.name === '往福安宮的櫻花');
-      }
+      const L = Math.hypot(bx - ax, bz - az), nx = -(bz - az) / L, nz = (bx - ax) / L, off = row.off ?? 4;
+      for (let d = 0; d < L; d += row.step ?? 10) for (const side of [-off, off]) f(ax + (bx - ax) * d / L + nx * side, az + (bz - az) * d / L + nz * side);
     }
+  };
+  for (const row of campus.treeRows) {
+    if (row.species === 'cherry') along(row, (x, z) => put('cherry', x, z, { row: true }));
+    else if (row.species === 'cypress') along(row, (x, z) => put('calocedrus', x, z, { row: true }));
   }
 
-  // 全校道路兩側的行道樹（2026-12-08 使用者：除了圖書館前，其他道路兩側都是樹木）：
-  // 汽車道、服務道路每 15 公尺一棵、離路邊約 3 公尺；上面已經有樹列的地方不重複種；大學路上三成是櫻花
-  trackRows = false;
+  // 3. 正射影像上量到的每一棵樹：壓到路或建築邊的往旁邊挪（地圖跟影像差一兩公尺），已經有樹列的地方不重複種
+  const spots = treeSpots();
+  let lumSum = 0;
+  for (const s of spots) lumSum += s.lum;
+  const lumAvg = lumSum / spots.length;
+  for (const s of spots) {
+    let { x, z } = s;
+    const b = blocked(x, z, false);
+    if (b === 'no') continue;
+    if (b === 'move') {
+      let ok = false;
+      for (const r of [2.5, 5, 7.5]) {
+        for (let a = 0; a < 8 && !ok; a++) { const nx = s.x + Math.cos(a * 0.785) * r, nz = s.z + Math.sin(a * 0.785) * r; if (!blocked(nx, nz, false)) { x = nx; z = nz; ok = true; } }
+        if (ok) break;
+      }
+      if (!ok) continue;
+    }
+    if (nearest(x, z, Math.min(4.5, 1.6 + s.d * 0.22))) continue;
+    put(kind(x, z), x, z, { d: s.d, tint: Math.min(1.16, Math.max(0.84, 1 + (s.lum / lumAvg - 1) * 0.55)) });
+  }
+
+  // 4. 有座標紀錄的樹：把最近的那一棵換成正確樹種，附近沒有樹就補一棵
+  for (const [sp, x, z, d] of POINTS) {
+    const c = nearest(x, z, 11, (q) => q.sp !== 'cherry' && !q.row);
+    if (c) { c.sp = sp; c.row = true; if (d) { c.x = x; c.z = z; c.d = d; } } else put(sp, x, z, { row: true, d });
+  }
+
+  // 5. 照片、街景核對過的樹列與全校道路兩側（2026-12-08 使用者：除了圖書館前，道路兩側都是樹木）：影像上漏掉的地方補滿
+  for (const row of campus.treeRows) if (row.species !== 'cherry' && row.species !== 'cypress') along(row, (x, z) => { if (!nearest(x, z, 5)) put(kind(x, z), x, z, { row: true }); });
   for (const r of campus.roads) {
     if (r.kind !== 'main' && r.kind !== 'service') continue;
-    // 學生餐廳北邊那條路（街景）：南側落葉地上一排大樹（離路邊 3 公尺）、北側在擋土牆後的草坡上；樹比較密
-    const cafe = r.name === CAFE_ROAD.name;
-    const off = r.w / 2 + 3, step = cafe ? 11 : 15;
+    // 學生餐廳北邊那條路（街景）：南側落葉地上一排大樹（離路邊 3 公尺）、北側在擋土牆後的草坡上
+    const cafe = r.name === CAFE_ROAD.name, off = r.w / 2 + 3, step = 9;
     let carry = rnd() * step;
     for (let s = 1; s < r.pts.length; s++) {
       const [ax, az] = r.pts[s - 1], [bx, bz] = r.pts[s];
@@ -230,51 +200,95 @@ function placeTrees(): Record<Species, Placement[]> {
       if (L < 1e-6) continue;
       const nx = -(bz - az) / L, nz = (bx - ax) / L;
       let d = carry;
-      for (; d < L; d += step) {
-        const t = d / L;
-        for (const side of cafe ? [-(r.w / 2 + CAFE_ROAD.walk + 3), off] : [-off, off]) {
-          const x = ax + (bx - ax) * t + nx * side, z = az + (bz - az) * t + nz * side;
-          if (rowNear(x, z) || NO_TREE_POLYS.some((p) => pointInPoly(x, z, p))) continue;
-          put(r.kind === 'main' && rnd() < 0.3 ? 'cherry' : 'broad', x, z, true);
-        }
+      for (; d < L; d += step) for (const side of cafe ? [-(r.w / 2 + CAFE_ROAD.walk + 3), off] : [-off, off]) {
+        const x = ax + (bx - ax) * d / L + nx * side, z = az + (bz - az) * d / L + nz * side;
+        if (nearest(x, z, 6.5) || NO_TREE_POLYS.some((p) => pointInPoly(x, z, p))) continue;
+        put(kind(x, z), x, z, { row: true });
       }
       carry = d - L;
     }
   }
 
-  // 超過上限：樹列全留，其他全島平均抽掉
-  const rows = cand.filter((c) => c.p.row).length;
-  const keep = Math.min(1, (MAX_TREES - rows) / Math.max(1, cand.length - rows));
-  const out: Record<Species, Placement[]> = { cherry: [], pine: [], broad: [] };
-  for (const c of cand) if (c.p.row || rnd() < keep) out[c.sp].push(c.p);
-  // 打散（固定種子）：畫質降級時只畫前面幾成，全島平均變疏
-  for (const sp of ['cherry', 'pine', 'broad'] as Species[]) {
-    const a = out[sp];
-    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  // 6. 樹林補滿（2026-12-23 使用者：以最茂密的為基準）：正射影像上有樹冠、或指定要茂密的樹林，還露出地面的地方補一棵
+  const woods = [HIDDEN_FOREST, LIB_BACK_FOREST, SOUTH_FOREST, SAC_WOODS];
+  for (let z0 = g.z0; z0 < g.z0 + g.nz * CELL_M; z0 += 5.5) for (let x0 = g.x0; x0 < g.x0 + g.nx * CELL_M; x0 += 5.5) {
+    const x = x0 + (rnd() - 0.5) * 3, z = z0 + (rnd() - 0.5) * 3;
+    const grove = x > PATH_GROVE[0] && x < PATH_GROVE[2] && z > PATH_GROVE[1] && z < PATH_GROVE[3];
+    if (covered(x, z) || !(grove || canopyAt(x, z) || (isForest(x, z) && woods.some((p) => pointInPoly(x, z, p))))) continue;
+    const sp = kind(x, z);
+    put(sp, x, z, { d: SPECIES[sp].w * (isForest(x, z) ? 1.05 + rnd() * 0.3 : 0.8 + rnd() * 0.3) });
   }
+
+  // 林緣的灌叢：車道穿過樹林的地方，路邊 3～9 公尺（街景 r17、r60、r63、r70：樹林邊緣是一整面綠）
+  //    往校外的機車道、汽車道、桃米路整段都是；校園裡的大學路只有真的樹林才有（街景 r32、r37：樹下是乾淨的草地）
+  for (const r of campus.roads) {
+    if (r.kind !== 'main' && r.kind !== 'service') continue;
+    const wild = /機車道|汽車道|汽車專用|桃米/.test(r.name ?? '');
+    for (let s = 1; s < r.pts.length; s++) {
+      const [ax, az] = r.pts[s - 1], [bx, bz] = r.pts[s], L = Math.hypot(bx - ax, bz - az), nx = -(bz - az) / L, nz = (bx - ax) / L;
+      for (let d = 0; d < L; d += 4.2) for (const side of [-1, 1]) for (const off of [r.w / 2 + 4.6 + rnd() * 1.4, r.w / 2 + 8.6 + rnd() * 1.6]) {
+        const j = rnd() * 2, x = ax + (bx - ax) * (d + j) / L + nx * side * off, z = az + (bz - az) * (d + j) / L + nz * side * off;
+        if (!(isForest(x, z) || (wild && (canopyAt(x, z) || canopyAt(x + nx * side * 6, z + nz * side * 6)))) || roadDist(x, z, 12, true) < 3.2 || wallDist(x, z) < 4 || nearest(x, z, 3.2, (c) => c.sp === 'shrub')) continue;
+        put('shrub', x, z, { d: 4.6 + rnd() * 2.2 });
+      }
+    }
+  }
+
+  // 7. 人文學院、行政大樓旁各幾株櫻花（2026-12-09 使用者）
+  for (const f of FEW) for (const c of cand) if (f.left > 0 && c.sp !== 'pine5' && c.sp !== 'taiwania' && c.sp !== 'flame' && c.sp !== 'shrub' && c.d < 8 && f.hit(c.x, c.z)) { f.left--; c.sp = 'cherry'; c.row = true; }
+
+  // 超過上限：樹列全留，其他全島平均抽掉（正常不會超過）
+  if (import.meta.env.DEV) console.info(`樹：${cand.length} 棵（上限 ${MAX_TREES}，其中灌叢 ${cand.filter((c) => c.sp === 'shrub').length}）`);
+  const rows = cand.filter((c) => c.row).length;
+  const keep = Math.min(1, (MAX_TREES - rows) / Math.max(1, cand.length - rows));
+  // 手機抽掉的部分，用留下來的樹長大一點補回來，樹林一樣連成一片
+  const wider = Math.min(1.34, Math.sqrt(1 / keep));
+  const out = new Map<SpeciesId, Placement[]>();
+  for (const c of cand) {
+    if (!c.row && rnd() >= keep) continue;
+    const def = SPECIES[c.sp], big = Math.min(1.4, Math.max(0.42, c.d / def.w)); // 樹冠是標準寬度的幾倍
+    const id = cellOf(g, c.x, c.z);
+    const p: Placement = { x: c.x * M, y: groundY(g, c.x, c.z) ?? g.h[id], z: c.z * M, sw: big * TREE_W * (c.row ? 1 : wider), sh: (0.5 + 0.5 * big) * (0.92 + rnd() * 0.16) * TREE_H, r: rnd() * Math.PI * 2, tint: c.tint };
+    const l = out.get(c.sp);
+    if (l) l.push(p); else out.set(c.sp, [p]);
+  }
+  // 打散（固定種子）：畫質降級時只畫前面幾成，全島平均變疏
+  for (const a of out.values()) for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
   return out;
 }
 
-let PLACED: Record<Species, Placement[]> | null = null;
+let PLACED: Map<SpeciesId, Placement[]> | null = null;
 export function getTreePlacements() {
   if (!PLACED) PLACED = placeTrees();
   return PLACED;
 }
 
-function SpeciesMesh({ sp, items }: { sp: Species; items: Placement[] }) {
+const MAT = plainTree(new THREE.MeshStandardMaterial({ vertexColors: true, ...CLAY }));
+// 近看的葉片紋理：手機省下來不畫
+const MAT_NEAR = LITE ? MAT : leafy(new THREE.MeshStandardMaterial({ vertexColors: true, ...CLAY }));
+
+/** 每種樹長幾個不同的版本（骨架完全重長）；棵數少的不用那麼多 */
+const variantsOf = (n: number) => (n < 12 ? 1 : n < 90 || LITE ? 2 : n < 500 ? 3 : 4);
+
+function SpeciesMesh({ sp, v, items }: { sp: SpeciesId; v: number; items: Placement[] }) {
   const lod = useMemo(() => {
-    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, ...CLAY });
     const matrices = new Float32Array(items.length * 16), colors = new Float32Array(items.length * 3);
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
     items.forEach((t, i) => {
-      m.compose(p.set(t.x, t.y, t.z), q.setFromAxisAngle(up, t.r), s.setScalar(t.s)).toArray(matrices, i * 16);
-      colors.fill(t.tint, i * 3, i * 3 + 3);
+      m.compose(p.set(t.x, t.y, t.z), q.setFromAxisAngle(up, t.r), s.set(t.sw, t.sh, t.sw)).toArray(matrices, i * 16);
+      // 深淺照影像；再加一點點偏黃、偏藍的差別
+      const warm = Math.sin(t.r * 5.3) * 0.055;
+      colors[i * 3] = t.tint * (1 + warm); colors[i * 3 + 1] = t.tint; colors[i * 3 + 2] = t.tint * (1 - warm);
     });
-    const levels = ([0, 1, 2] as TreeLod[]).map((k) => ({ geo: speciesGeometry(sp, k), mat, far: TREE_FAR[k] }));
-    return new LodInstances(levels, { count: items.length, matrices, colors, castShadow: true, receiveShadow: true });
-  }, [items, sp]);
+    // 灌叢在樹冠底下，遠了看不到就不畫
+    const levels = (sp === 'shrub' ? LEVELS.filter(([k]) => k !== 3 && k !== 4).map(([k, far]): [TreeLod, number] => [k, Math.min(far, 46)]) : LEVELS).map(([k, far]) => {
+      const geo = () => { const t = buildTree(sp, k, v); registerTreeGeometry(t); return t.geo; }; // 靠近才做
+      return { geo, mat: k === 0 || k === 3 ? MAT_NEAR : MAT, far };
+    });
+    return new LodInstances(levels, { count: items.length, matrices, colors, castShadow: true, receiveShadow: true, depth: TREE_DEPTH });
+  }, [items, sp, v]);
   useEffect(() => () => lod.dispose(), [lod]);
-  useFrame(({ camera }) => lod.update(camera));
+  useFrame(({ camera, gl: r }) => lod.update(camera, r.info.render.frame));
   // 畫質降級：少畫幾成（陰影是靜態的，數量變了要重畫一次陰影）
   const quality = useStore((st) => st.quality);
   const gl = useThree((st) => st.gl);
@@ -287,12 +301,14 @@ function SpeciesMesh({ sp, items }: { sp: Species; items: Placement[] }) {
 }
 
 export function Trees() {
-  const placed = useMemo(() => getTreePlacements(), []);
+  // 每種樹再依版本分組（清單已經打散，照順序輪流分就是隨機的）
+  const groups = useMemo(() => [...getTreePlacements()].flatMap(([sp, items]) => {
+    const n = variantsOf(items.length);
+    return Array.from({ length: n }, (_, v) => ({ sp, v, items: items.filter((_t, i) => i % n === v) }));
+  }), []);
   return (
     <group name="trees">
-      <SpeciesMesh sp="cherry" items={placed.cherry} />
-      <SpeciesMesh sp="pine" items={placed.pine} />
-      <SpeciesMesh sp="broad" items={placed.broad} />
+      {groups.map(({ sp, v, items }) => <SpeciesMesh key={`${sp}${v}`} sp={sp} v={v} items={items} />)}
     </group>
   );
 }

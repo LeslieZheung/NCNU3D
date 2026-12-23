@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CAP_CLAY, CAP_GREEN, CELL_M, M, RIM_M } from '../lib/config';
+import { canopyAt } from '../data/treeSpots';
 import { BASE_STYLE, EDGE_COLORS } from './baseStyle';
 import { C, type Grid } from './grid';
 import { LIB_CUT_BOX, LIB_CUTS } from './librarySunkenData';
@@ -37,6 +38,17 @@ export const TOP_COLOR: Record<number, THREE.Color> = {
 };
 const GRASSY = new Set<number>([C.Forest, C.Green, C.Lawn, C.Park, C.Residential, C.Field, C.Main, C.Service, C.Foot, C.Plaza, C.Parking, C.Paved, C.Court, C.Track, C.Building]);
 const TILED = new Set<number>();
+/** 樹蔭底下的地面：落葉、低矮的蕨類，比草坪暗、偏褐（街景 r32、r60）；照正射影像的樹冠覆蓋（10 公尺一格）漸變 */
+const FLOOR = col('#4A7436');
+const SHADED = new Set<number>([C.Forest, C.Green, C.Park, C.Residential]);
+const shade = new THREE.Color();
+function topColor(cv: number, x: number, z: number) {
+  const base = TOP_COLOR[cv] ?? TOP_COLOR[C.Green];
+  if (!SHADED.has(cv)) return base;
+  let n = 0;
+  for (const [dx, dz] of [[0, 0], [7, 0], [-7, 0], [0, 7], [0, -7]]) if (canopyAt(x + dx, z + dz)) n++;
+  return shade.copy(base).lerp(FLOOR, (n / 5) * 0.72);
+}
 
 const WALL_GREEN = col('#7CB855');
 const WALL_GREEN_LO = col('#5E9A40');
@@ -130,7 +142,7 @@ export function buildIslandGeometry(g: Grid): IslandGeometry {
     if (cTop[id] < 0) {
       const i = id % nx, k = (id / nx) | 0;
       const cv = cover[id];
-      cTop[id] = top.add(xs(i), h[id], zs(k), TOP_COLOR[cv] ?? TOP_COLOR[C.Green], GRASSY.has(cv) ? 1 : 0, TILED.has(cv) ? 1 : 0);
+      cTop[id] = top.add(xs(i), h[id], zs(k), topColor(cv, xs(i) / M, zs(k) / M), GRASSY.has(cv) ? 1 : 0, TILED.has(cv) ? 1 : 0);
       cUnder[id] = under.add(xs(i), hr[id] - CAP_TOTAL, zs(k), UNDER);
     }
     return id;
