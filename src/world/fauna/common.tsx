@@ -68,7 +68,7 @@ export function usePresence(key: AnimalKey, inner: RefObject<THREE.Object3D | nu
       f.updateWorldMatrix(true, false);
       f.getWorldPosition(live.animalPos[key]);
     }
-  });
+  }, -1);
   return pres;
 }
 

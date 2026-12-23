@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { campus } from '../data/types';
 import { M } from '../lib/config';
 import { centroid, type P2 } from '../lib/geo';
+import { FAUNA } from '../data/fauna';
 import type { AnimalKey, FlyKey } from '../state/store';
 import { getBuildings } from './buildingGeometry';
 import { getGrid, groundY } from './grid';
@@ -47,11 +48,16 @@ export function getSpots(): Record<FlyKey, Spot> {
   return SPOTS;
 }
 
-/** 跟隨動物時的鏡頭距離（鳥飛得高、看大一點） */
-export const FOLLOW_OFFSET: Record<AnimalKey, THREE.Vector3> = {
-  magpie: new THREE.Vector3(5, 3, 7),
-  eagle: new THREE.Vector3(9, 5, 12),
-  muntjac: new THREE.Vector3(3.2, 2.2, 4.2),
-  hare: new THREE.Vector3(2.8, 1.9, 3.6),
-  pangolin: new THREE.Vector3(2.6, 4.6, 3.2), // 牠常走林緣，鏡頭拉高一點往下看，才不會被樹冠擋住
+/**
+ * 跟隨動物時的鏡頭：距離＝幾個身長、仰角（0＝正上方）、方位。動物都是真實大小，鏡頭要靠得很近才看得到。
+ * 蛇從上面看花紋；停在枯木上的從旁邊平視；其他的稍微俯視。
+ */
+const VIEW: Partial<Record<AnimalKey, [number, number, number]>> = {
+  pangolin: [4.2, 0.85, 0.7], eagle: [2.6, 1.2, 0.7], magpie: [4.4, 1.05, 0.7], flyingSquirrel: [3, 0.7, 0.3], squirrel: [3.8, 1.3, 0.9],
+  scopsOwl: [4.4, 1.36, 0.6], grassOwl: [4.4, 1.25, 0.6], barbet: [4.6, 1.36, 0.6], fulvetta: [5.5, 1.25, 1.2], stejnegeri: [1.8, 1.05, 1.25],
+  keelback: [1.9, 0.75, 0.7], habu: [1.6, 0.75, 0.7], ratSnake: [1.4, 0.75, 0.7], partridge: [5.5, 1.1, 0.7], babbler: [6.5, 1.1, 0.7], butterfly: [5, 1.05, 0.7], muntjac: [3.6, 1.15, 0.7], hare: [3.8, 1.15, 0.7], mongoose: [3.4, 1.05, 0.7],
 };
+export function followView(k: AnimalKey) {
+  const [n, pol, az] = VIEW[k] ?? [4.6, 1.1, 0.7], size = FAUNA[k].size * M;
+  return { dist: size * n, min: size * 1.3, pol, az };
+}

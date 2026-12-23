@@ -1,23 +1,35 @@
-// 地上的三種 Q 版黏土動物（二頭身、豆豆眼）：穿山甲、山羌、台灣野兔
+// 穿山甲（真實大小）：夜裡沿著步道爬，等校車停下來才過大學路；其他動物在 Critters.tsx
 
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { campus } from '../../data/types';
-import { CELL_M, M } from '../../lib/config';
+import { M } from '../../lib/config';
 import { centroid, type P2 } from '../../lib/geo';
 import { live, store } from '../../state/store';
-import { C, getGrid, groundY } from '../grid';
 import { busRoute, pangolinCrossing } from '../vehicleRoutes';
-import { BALL, Blob, CAPSULE, CONE, Eyes, headingOf, matOf, Q, RING, usePresence } from './common';
+import { surfaceY } from './homes';
+import { BALL, Blob, CONE, Eyes, headingOf, matOf, Q, RING, usePresence } from './common';
 
-/** 微縮模型裡把地上的動物放大（玩具比例，不然在樹和建築旁邊小到看不見） */
-const ANIMAL_SCALE = 1.7;
-/** 穿山甲另外縮小（2026-12-08 使用者：「穿山甲也太大隻」；原本跟其他動物一樣 1.7，身長快跟接駁車一樣長） */
-const PANGOLIN_SCALE = 0.8;
+/** 真實大小：頭到尾巴約 80 公分（模型本身長 0.97；2026-12-23 使用者：動物要照真實比例，超小沒關係） */
+const PANGOLIN_SCALE = (0.8 * M) / 0.97;
 
-const g = () => getGrid();
-const groundAt = (x: number, z: number) => groundY(g(), x / M, z / M);
+const groundAt = (x: number, z: number) => surfaceY(x / M, z / M);
+/** 路面、步道比旁邊的地高一點（Roads.tsx）：走在上面要墊高，不然小小一隻會被路面蓋住 */
+const ROAD_UP = 0.079, WALK_UP = 0.059;
+/** 沿著路線每一小段要墊多高 */
+function pathLift(route: THREE.CatmullRomCurve3, len: number) {
+  const n = Math.max(2, Math.ceil(len / 0.05)), a = new Float32Array(n + 1), p = new THREE.Vector3();
+  for (let i = 0; i <= n; i++) {
+    route.getPointAt(i / n, p);
+    const x = p.x / M, z = p.z / M;
+    for (const r of campus.roads) for (let k = 1; k < r.pts.length; k++) {
+      const [ax, az] = r.pts[k - 1], [bx, bz] = r.pts[k], dx = bx - ax, dz = bz - az, u = THREE.MathUtils.clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+      if (Math.hypot(x - ax - dx * u, z - az - dz * u) < r.w / 2 + 0.5) a[i] = Math.max(a[i], r.kind === 'foot' || r.kind === 'plaza' ? WALK_UP : ROAD_UP);
+    }
+  }
+  return a;
+}
 
 /** 折線（公尺）→ 場景座標的平滑曲線 */
 function curveFrom(pts: P2[], closed: boolean) {
@@ -73,13 +85,14 @@ export function Pangolin() {
   const route = useMemo(pangolinPath, []);
   const len = useMemo(() => route.getLength(), [route]);
   const cross = useMemo(pangolinCrossing, []);
+  const ups = useMemo(() => pathLift(route, len), [route, len]);
   const crossLen = useMemo(() => cross.west.distanceTo(cross.east), [cross]);
   const busLen = useMemo(() => busRoute().length, []);
   const pres = usePresence('pangolin', inner, outer);
   const st = useRef({ mode: 'out' as PangoMode, d: 0, c: 0, wait: 0, roll: 0, rollUntil: -1, seenRoll: store.get().pangolinRoll });
   const p = useMemo(() => new THREE.Vector3(), []);
   const tng = useMemo(() => new THREE.Vector3(), []);
-  const SPEED = 0.2;
+  const SPEED = 0.08;
 
   useFrame(({ clock }, dtRaw) => {
     if (pres.current <= 0.005 || !outer.current) {
@@ -130,11 +143,12 @@ export function Pangolin() {
       tng.subVectors(cross.east, cross.west);
       if (s.mode === 'back' || (s.mode === 'rest' && s.wait > 1.5)) tng.negate();
       // 馬路中間那一段在路面上（路面比地面高一點）
-      lift = 0.09 * THREE.MathUtils.smoothstep(Math.min(s.c, 1 - s.c), 0.12, 0.2);
+      lift = ROAD_UP * THREE.MathUtils.smoothstep(Math.min(s.c, 1 - s.c), 0.12, 0.2);
     } else {
       const u = THREE.MathUtils.clamp(s.d / len, 0, 1);
       route.getPointAt(u, p);
       route.getTangentAt(u, tng);
+      lift = ups[Math.round(u * (ups.length - 1))];
       if (s.mode === 'home') tng.negate();
       if (s.mode === 'wait') tng.subVectors(cross.east, cross.west); // 在路邊望著對面
     }
@@ -151,7 +165,7 @@ export function Pangolin() {
       ball.current.scale.setScalar(s.roll * 0.62 + 1e-4);
       ball.current.rotation.x += dt * 1.5 * s.roll;
     }
-  });
+  }, -1);
 
   const onClick = (e: ThreeEvent<MouseEvent>) => {
     e.stopPropagation();
@@ -186,168 +200,6 @@ export function Pangolin() {
           <mesh geometry={BALL} material={matOf('#7A4C30')} scale={0.5} />
           {[-0.28, 0, 0.28].map((r, i) => (
             <mesh key={i} geometry={RING} material={matOf('#5E3A24')} rotation={[0, r, 0]} scale={[0.5, 0.5, 0.5]} />
-          ))}
-        </group>
-        </group>
-      </group>
-    </group>
-  );
-}
-
-// ======================= 山羌 =======================
-// 櫻花步道大草皮的林緣：草地格子旁邊就是樹林
-function muntjacSpot(): { pos: THREE.Vector3; dir: THREE.Vector3 } {
-  const gr = g();
-  const ai = campus.areas.findIndex((a) => a.name === '櫻花步道大草皮');
-  const cands: Array<[number, number, number]> = [];
-  for (let id = 0; id < gr.cover.length; id++) {
-    if (gr.area[id] !== ai || ai < 0) continue;
-    const nb = [[-1, 0], [1, 0], [0, -1], [0, 1]].find(([dx, dz]) => gr.cover[id + dx + dz * gr.nx] === C.Forest);
-    if (nb) cands.push([id, nb[0], nb[1]]);
-  }
-  const area = ai >= 0 ? campus.areas[ai] : null;
-  const ctr = area ? centroid(area.poly) : ([-26, -316] as P2);
-  cands.sort((a, b) => {
-    const ca = [gr.x0 + ((a[0] % gr.nx) + 0.5) * CELL_M, gr.z0 + (Math.floor(a[0] / gr.nx) + 0.5) * CELL_M];
-    const cb = [gr.x0 + ((b[0] % gr.nx) + 0.5) * CELL_M, gr.z0 + (Math.floor(b[0] / gr.nx) + 0.5) * CELL_M];
-    return Math.hypot(ca[0] - ctr[0] + 60, ca[1] - ctr[1]) - Math.hypot(cb[0] - ctr[0] + 60, cb[1] - ctr[1]);
-  });
-  const pick = cands[0];
-  if (!pick) return { pos: new THREE.Vector3(ctr[0] * M, (groundY(gr, ctr[0], ctr[1]) ?? 0), ctr[1] * M), dir: new THREE.Vector3(1, 0, 0) };
-  const [id, fx, fz] = pick;
-  const x = gr.x0 + ((id % gr.nx) + 0.5) * CELL_M, z = gr.z0 + (Math.floor(id / gr.nx) + 0.5) * CELL_M;
-  // 沿著林緣（垂直於樹林方向）走
-  return { pos: new THREE.Vector3(x * M, gr.h[id], z * M), dir: new THREE.Vector3(-fz, 0, fx).normalize() };
-}
-
-export function Muntjac() {
-  const outer = useRef<THREE.Group>(null);
-  const inner = useRef<THREE.Group>(null);
-  const neck = useRef<THREE.Group>(null);
-  const legs = useRef<Array<THREE.Object3D | null>>([]);
-  const spot = useMemo(muntjacSpot, []);
-  const pres = usePresence('muntjac', inner, outer);
-
-  useFrame(({ clock }) => {
-    if (pres.current <= 0.005 || !outer.current) return;
-    const t = clock.elapsedTime;
-    // 12 秒一輪：走 3 秒 → 吃草 3 秒 → 走回來 3 秒 → 吃草 3 秒
-    const c = t % 12;
-    const walking = c < 3 || (c >= 6 && c < 9);
-    const along = c < 3 ? c / 3 : c < 6 ? 1 : c < 9 ? 1 - (c - 6) / 3 : 0;
-    const x = spot.pos.x + spot.dir.x * (along - 0.5) * 1.6;
-    const z = spot.pos.z + spot.dir.z * (along - 0.5) * 1.6;
-    outer.current.position.set(x, groundAt(x, z) ?? spot.pos.y, z);
-    const back = c >= 6 && c < 12;
-    outer.current.rotation.y = headingOf(spot.dir.x * (back ? -1 : 1), spot.dir.z * (back ? -1 : 1)) + (walking ? 0 : 0.5);
-    // 吃草：低頭、頭上下點動；走路：抬頭、腳前後擺
-    if (neck.current) neck.current.rotation.x = walking ? -0.15 : 1.05 + Math.sin(t * 6.5) * 0.16;
-    legs.current.forEach((l, i) => { if (l) l.rotation.x = walking ? Math.sin(t * 9 + (i % 2) * Math.PI) * 0.45 : 0; });
-  });
-
-  return (
-    <group ref={outer}>
-      <group ref={inner}>
-        <group scale={ANIMAL_SCALE}>
-        <Blob size={0.7} />
-        <Q p={[0, 0.38, -0.02]} s={[0.16, 0.15, 0.24]} c="#B0683C" />
-        <Q p={[0, 0.33, 0]} s={[0.12, 0.1, 0.19]} c="#D8A070" />
-        <Q p={[0, 0.43, -0.25]} s={[0.05, 0.06, 0.04]} c="#FFF6EA" />
-        {[[-0.08, 0.13], [0.08, 0.13], [-0.08, -0.13], [0.08, -0.13]].map(([x, z], i) => (
-          <group key={i} position={[x, 0.3, z]} ref={(o) => { legs.current[i] = o; }}>
-            <Q geo={CAPSULE} p={[0, -0.13, 0]} s={[0.07, 0.12, 0.07]} c="#7A4526" />
-          </group>
-        ))}
-        {/* 脖子＋大頭（以肩膀為轉軸，低頭吃草） */}
-        <group ref={neck} position={[0, 0.44, 0.16]}>
-          <Q geo={CAPSULE} p={[0, 0.07, 0.03]} s={[0.1, 0.08, 0.1]} c="#B0683C" />
-          <Q p={[0, 0.2, 0.1]} s={[0.14, 0.13, 0.15]} c="#B8703F" />
-          <Q p={[0, 0.16, 0.23]} s={[0.07, 0.06, 0.07]} c="#E3B88E" />
-          <Q p={[0, 0.175, 0.3]} s={0.022} c="#2B1E18" />
-          <Eyes x={0.07} y={0.23} z={0.21} size={0.03} tilt={0.45} />
-          <Q p={[-0.12, 0.3, 0.05]} s={[0.07, 0.04, 0.035]} r={[0, 0, 0.5]} c="#9A5A32" />
-          <Q p={[0.12, 0.3, 0.05]} s={[0.07, 0.04, 0.035]} r={[0, 0, -0.5]} c="#9A5A32" />
-          {/* 兩根迷你短角 */}
-          <Q geo={CAPSULE} p={[-0.04, 0.35, 0.08]} s={[0.025, 0.05, 0.025]} r={[-0.2, 0, 0.25]} c="#4A3426" />
-          <Q geo={CAPSULE} p={[0.04, 0.35, 0.08]} s={[0.025, 0.05, 0.025]} r={[-0.2, 0, -0.25]} c="#4A3426" />
-        </group>
-        </group>
-      </group>
-    </group>
-  );
-}
-
-// ======================= 台灣野兔 =======================
-// 大草原上繞橢圓一跳一跳：|sin(5t)| 就是一個接一個的拋物線小弧；跳 6 下休息一下
-const HOP_TIME = (6 * Math.PI) / 5; // 6 個 |sin(5t)| 半週期
-const REST = 1.4;
-
-function hopPoint(center: THREE.Vector3, rx: number, rz: number, phase: number, t: number, out: THREE.Vector3) {
-  const cyc = HOP_TIME + REST;
-  const n = Math.floor(t / cyc), c = t - n * cyc;
-  const inHop = c < HOP_TIME;
-  const prog = n + (inHop ? c / HOP_TIME : 1);
-  const a = phase + prog * 0.42;
-  out.set(center.x + Math.cos(a) * rx, 0, center.z + Math.sin(a) * rz);
-  const hop = inHop ? Math.abs(Math.sin(c * 5)) : 0; // 用週期內的時間：起跳、落地都是 0，不會瞬移（獨立審查）
-  return { a, hop, inHop };
-}
-
-/** follow＝這一隻是鏡頭跟隨的那隻（第二隻不寫座標） */
-export function Hare({ phase = 0, rx = 4.2, rz = 3, follow = true }: { phase?: number; rx?: number; rz?: number; follow?: boolean }) {
-  const outer = useRef<THREE.Group>(null);
-  const inner = useRef<THREE.Group>(null);
-  const bodyRef = useRef<THREE.Group>(null);
-  const ears = useRef<THREE.Group>(null);
-  const center = useMemo(() => {
-    const a = campus.areas.find((x) => x.name === '大草原');
-    const c = a ? centroid(a.poly) : ([-155, 19] as P2);
-    return new THREE.Vector3(c[0] * M, 0, c[1] * M);
-  }, []);
-  const noFocus = useRef<THREE.Object3D>(null);
-  const pres = usePresence('hare', inner, follow ? outer : noFocus);
-  const p = useMemo(() => new THREE.Vector3(), []);
-
-  useFrame(({ clock }) => {
-    if (pres.current <= 0.005 || !outer.current) return;
-    const t = clock.elapsedTime + phase * 3;
-    const { a, hop, inHop } = hopPoint(center, rx, rz, phase, t, p);
-    const y = groundAt(p.x, p.z) ?? 0;
-    outer.current.position.set(p.x, y + hop * 0.34 * ANIMAL_SCALE, p.z);
-    outer.current.rotation.y = headingOf(-Math.sin(a) * rx, Math.cos(a) * rz);
-    if (bodyRef.current) {
-      // 著地瞬間壓扁一點、空中拉長一點
-      const squash = inHop ? 1 + (hop - 0.5) * 0.18 : 1;
-      bodyRef.current.scale.set(1 / Math.sqrt(squash), squash, 1);
-      bodyRef.current.rotation.x = inHop ? -Math.cos(t * 5) * Math.sign(Math.sin(t * 5)) * 0.25 : 0;
-    }
-    if (ears.current) ears.current.rotation.x = inHop ? -0.35 - hop * 0.35 : -0.08 + Math.sin(t * 2) * 0.05;
-  });
-
-  return (
-    <group ref={outer}>
-      <group ref={inner}>
-        <group scale={ANIMAL_SCALE}>
-        <Blob size={0.42} />
-        <group ref={bodyRef}>
-          <Q p={[0, 0.13, -0.03]} s={[0.12, 0.11, 0.15]} c="#A08A70" />
-          <Q p={[0, 0.1, 0]} s={[0.09, 0.07, 0.11]} c="#E8DCC8" />
-          <Q p={[0, 0.25, 0.11]} s={[0.12, 0.11, 0.11]} c="#A8927A" />
-          <Q p={[0, 0.21, 0.2]} s={[0.055, 0.04, 0.04]} c="#F2E6D6" />
-          <Q p={[0, 0.23, 0.225]} s={0.015} c="#E89AA0" />
-          <Eyes x={0.06} y={0.27} z={0.19} size={0.024} tilt={0.4} />
-          {/* 兩片長耳朵（粉紅內耳） */}
-          <group ref={ears} position={[0, 0.33, 0.08]}>
-            {[-1, 1].map((sd) => (
-              <group key={sd} rotation={[0, 0, -sd * 0.12]}>
-                <Q p={[sd * 0.045, 0.12, 0]} s={[0.035, 0.13, 0.022]} c="#98826A" />
-                <Q p={[sd * 0.045, 0.12, 0.012]} s={[0.02, 0.1, 0.012]} c="#EBB2B0" />
-              </group>
-            ))}
-          </group>
-          <Q p={[0, 0.16, -0.18]} s={0.045} c="#FBF8F2" />
-          {[[-0.06, 0.07], [0.06, 0.07], [-0.07, -0.08], [0.07, -0.08]].map(([x, z], i) => (
-            <Q key={i} p={[x, 0.03, z]} s={[0.035, 0.025, i > 1 ? 0.07 : 0.05]} c="#8C7660" />
           ))}
         </group>
         </group>

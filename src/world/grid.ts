@@ -18,7 +18,7 @@ import { applyParking } from './parking';
 import { HUM_COURT, HUM_O, HUM_U } from './campusExtras';
 import { FAC_APTS, FAC_HOUSES, FAC_LANE, GUEST_SHIFT, facHousePoly } from './facultyData';
 import { LIB_OUTLINE, LIB_SITE, libSiteY, libTerrain } from './librarySunkenData';
-import { BALL_CLEARING, BALLFIELD, LIB_SIDE_PLAZAS, LIB_CAR_LOT, LIB_MOTO_LOT, OUTDOOR, RESERVE_POLY, SEISMIC_POLY, STAR_PLAZA, stadium, TEMPLE_YARD, TRACK, TRI_POLY } from './spotsHidden';
+import { BALL_CLEARING, BALLFIELD, LIB_SIDE_PLAZAS, LIB_CAR_LOT, LIB_MOTO_LOT, GARAGE_DROP, GARAGE_LANE, MGMT_HILL, OUTDOOR, RESERVE_POLY, SEISMIC_POLY, STAR_PLAZA, stadium, TEMPLE_YARD, TRACK, TRI_POLY } from './spotsHidden';
 
 /** 人院戶外劇場：南北長約 36、東西寬約 21 公尺的腰果形鋪面 */
 export const THEATER = { x: -52, z: 13, rx: 10.5, rz: 18 };
@@ -251,13 +251,13 @@ export const CAFE_ROAD = { name: '汽車專用道路', w: 7, walk: 2.8, walkName
     { species: 'broadleaf', name: '球場東側坡上的樹（北段）', off: 1.8, step: 6, pts: [[-226, 336], [-225, 356]] },
     { species: 'broadleaf', name: '球場東側坡上的樹（南段）', off: 1.8, step: 6, pts: [[-224.5, 369], [-224, 393]] },
   );
-  // 中區戶外探索教育中心（OutdoorCenter.tsx）：OSM 的範圍換成照衛星量的黃土地，整平；北邊那塊沒名字的停車場切到基地北緣
+  // 中區戶外探索教育中心（OutdoorCenter.tsx）：OSM 的範圍換成照正射影像量的上層（草地、低空區），整平；南邊低一層的繩索場另外整平；北邊那塊沒名字的停車場切到基地北緣
   {
     const oc = campus.areas.find((a) => a.name === '中區戶外探索教育中心');
     if (oc) { oc.poly = OUTDOOR.site; oc.kind = 'lawn'; oc.flat = true; }
     const pk = campus.areas.find((a) => a.kind === 'parking' && !a.name && a.poly.some((p) => Math.abs(p[0] + 196) < 1 && Math.abs(p[1] - 327) < 1));
     if (pk) pk.poly = [[-188, 250], [-183, 214], [-154, 217], [-158, 257], [-147, 260], [-151, 286], [-192, 286]];
-    campus.areas.push({ kind: 'lawn', name: '低空挑戰區', poly: OUTDOOR.low });
+    campus.areas.push({ kind: 'lawn', name: '中高空繩索場', flat: true, poly: OUTDOOR.field });
   }
   // 勵學坡東端：收在行政大樓西側圓弧廣場的邊緣（廣場鋪面在 campusExtras），不壓過噴水池
   for (const r of campus.roads) if (r.name === '勵學坡') { const e = r.pts[r.pts.length - 1]; if (Math.abs(e[0] - 130) < 2 && Math.abs(e[1] + 38) < 2) r.pts = [r.pts[0], [-55, -63.2], [-22, -60.3], [0, -58.2], [24.5, -54], [40, -52.6], [71.5, -45.8]]; }
@@ -266,7 +266,7 @@ export const CAFE_ROAD = { name: '汽車專用道路', w: 7, walk: 2.8, walkName
     const m = campus.roads.find((r) => r.kind === 'main' && r.pts.some((p) => Math.abs(p[0] + 155.3) < 1 && Math.abs(p[1] + 186) < 1));
     if (m) {
       m.pts = [...m.pts.filter((p) => p[0] > -40), [-52, -171.5], [-62, -178]];
-      campus.roads.push({ kind: 'foot', name: '大學路小徑', w: 3.4, pts: [[-62, -178], [-74, -184.5], [-88, -189], [-100, -190.8], [-111, -191.4], [-124, -189], [-135, -186.4], [-143, -184.6], [-152, -182], [-158.5, -178.5]] });
+      campus.roads.push({ kind: 'service', name: '管理學院地下停車場車道', w: 5, pts: GARAGE_LANE }); // 2026-12-23 使用者：「管理學院有地下室停車場」（2026/10 環景：車道一路開進院子底下）
     }
   }
   // 行政大樓正門：大學路支線、門前那條紅磚鋪面都照正射影像的實際位置（2026-12-22；大樓改回 1:1 之後階梯不會再碰到馬路）
@@ -482,6 +482,10 @@ function cafeRoad() {
   campus.roads.push({ kind: 'foot', name: CAFE_ROAD.walkName, w: CAFE_ROAD.walk, pave: 'brick', pts: offsetLine(r.pts, -(CAFE_ROAD.w / 2 + CAFE_ROAD.walk / 2 + 0.1), 6) });
 }
 
+/** 圖書館、管理學院到科技學院那一整塊平地的範圍（公尺），和它的高度（＝圖書館北側大學路的路面） */
+const FLAT_AREA: P2[] = [[-392, -150], [-392, -440], [-205, -440], [-196, -402], [-207, -382], [-222, -360], [-228, -296], [-219, -290], [-166, -266], [-171, -205], [-249, -205], [-249, -150]];
+const FLAT_Y = 35.7;
+
 let GRID: Grid | null = null;
 export function getGrid(): Grid {
   if (!GRID) GRID = buildGrid();
@@ -567,6 +571,28 @@ function buildGrid(): Grid {
         if (r.kind === 'foot' && (cover[id] === C.Water || cover[id] === C.Track)) continue;
         if (distToSeg(cx(i), cz(k), ax, az, bx, bz) <= half) cover[id] = kind;
       }
+    }
+  }
+
+  // 3-平. 圖書館、管理學院到科技學院這一整塊幾乎是平的（2026-12-23 使用者：「管理學院前面馬路到科技學院一路都平的，沒有高度落差」
+  //       「包含管院靠馬路那側停車場高度一致」「除了月池有明顯四周變高，其他都是正常平的」；2024/12、2026/12 空中環景也看得到馬路、
+  //       停車場、草地、科技學院齊平）。以前只有圖書館前面墊高，過了管院馬路突然掉 6 公尺。
+  //       整塊拉到門前大學路的高度，外圍慢慢接回原來的山坡；中間的池子另外低一截，四周的岸比水面高。
+  {
+    const S = (t: number) => { const u = Math.max(0, Math.min(1, t)); return u * u * (3 - 2 * u); };
+    const away = (x: number, z: number, P: P2[]) => { if (pointInPoly(x, z, P)) return 0; let d = Infinity; for (let e = 0; e < P.length; e++) { const a = P[e], b = P[(e + 1) % P.length]; d = Math.min(d, distToSeg(x, z, a[0], a[1], b[0], b[1])); } return d; };
+    const keep = campus.buildings.filter((b) => b.name === '管理學院' || b.name === '圖書資訊大樓').map((b) => b.poly);
+    const pond = campus.areas.find((a) => a.kind === 'water' && a.poly.length && Math.hypot(centroid(a.poly)[0] + 302, centroid(a.poly)[1] + 272) < 30)?.poly;
+    for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) {
+      const id = k * nx + i, x = cx(i), z = cz(k);
+      if (!inside[id] || x < -470 || x > -60 || z < -520 || z > -120 || keep.some((q) => pointInPoly(x, z, q))) continue;
+      const d = away(x, z, FLAT_AREA);
+      // 往外多遠接回去：東邊草坡 34 公尺，東北那段大學路順著往下 114 公尺，西邊 60，南邊貼著管院、圖書館 12
+      const east = S((x + 190) / 25), FE = 34 + 80 * S((-270 - z) / 90), side = x < -390 ? 60 : z < -440 ? 50 + (FE - 50) * S((z + 480) / 40) : FE;
+      const w = S(1 - d / (z > -207 && x > -390 ? 12 + (side - 12) * east : side));
+      if (!w) continue;
+      const ty = FLAT_Y - (pond ? 2.6 * S(1 - away(x, z, pond) / 14) : 0);
+      hm[id] += (ty - hm[id]) * w;
     }
   }
 
@@ -738,6 +764,36 @@ function buildGrid(): Grid {
     }
   }
 
+  // 7a-2. 戶外探索教育中心：平滑之後再定一次高度——上層低空區、下層繩索場各自全平，中間階梯看台那一塊是一面平順的斜坡（看台才不會被土埋掉一半）；
+  //        外圍 7 公尺慢慢接回原地面，馬路不動
+  {
+    const lvl = (P: P2[]) => { const c = cellsIn(P); return c.length ? c.reduce((s2, id) => s2 + h[id], 0) / c.length : 0; };
+    const yT = lvl(OUTDOOR.low), yF = lvl(OUTDOOR.field), S = OUTDOOR.seats;
+    const edge = (x: number, z: number, P: P2[]) => { if (pointInPoly(x, z, P)) return 0; let d = Infinity; for (let e = 0; e < P.length; e++) { const a = P[e], b = P[(e + 1) % P.length]; d = Math.min(d, distToSeg(x, z, a[0], a[1], b[0], b[1])); } return d; };
+    for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) {
+      const id = k * nx + i, x = cx(i), z = cz(k);
+      if (!inside[id] || x < -215 || x > -125 || z < 315 || z > 415) continue;
+      const dT = Math.min(edge(x, z, OUTDOOR.low), edge(x, z, OUTDOOR.deck)), dF = edge(x, z, OUTDOOR.field), dS = edge(x, z, S), d = Math.min(dT, dF, dS);
+      if (d > 7) continue;
+      const v = Math.max(0, Math.min(1, (z - 347) / 12)), y = dS === d && dS < dT && dS < dF ? yT + (yF - yT) * v - (dS === 0 ? 0.05 : 0.02) : dT < dF ? yT : yF;
+      const w = d === 0 ? 1 : 1 - d / 7, dy = (y - h[id]) * w * w * (3 - 2 * w) * (1 - roadAmt[id]);
+      h[id] += dy; hr[id] += dy;
+    }
+  }
+
+  // 7a-3. 體育館東側：東北角的地面低（地下室入口、石磚廣場），往南的草坡升高半層多，接到一樓那排大玻璃窗的窗台（2026-12-23 使用者附早年街景）
+  {
+    const [ox, oz] = [-297.1, 262.6], q = (6.9 * Math.PI) / 180, c = Math.cos(q), sn = Math.sin(q), RISE = 0.5 * FLOOR_M * BUILDING_EXAG * M;
+    const y0 = h[Math.min(nz - 1, Math.max(0, Math.round((270 - cz(0)) / (cz(1) - cz(0))))) * nx + Math.round((-238 - cx(0)) / (cx(1) - cx(0)))];
+    const S = (t: number) => { const u = Math.max(0, Math.min(1, t)); return u * u * (3 - 2 * u); };
+    for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) {
+      const id = k * nx + i, x = cx(i) - ox, z = cz(k) - oz, a = x * c + z * sn, b = -x * sn + z * c;
+      if (!inside[id] || a < 52 || a > 86 || b < 3 || b > 54) continue;
+      const w = S((b - 4) / 11) * S((54 - b) / 10) * S((86 - a) / 20), dy = (y0 + RISE - h[id]) * w * (1 - roadAmt[id]);
+      if (dy > 0) { h[id] += dy; hr[id] += dy; }
+    }
+  }
+
   // 7b. 人文學院西側（大草原那一側）地面高一層樓（2026-12-08 使用者：人文學院其中一層從大草原會被蓋住，要從另外一側才看得到）：
   //     平滑之後才墊（一格 6 公尺，先墊再平滑會被削掉一半）。貼牆一層樓高、往外 8 公尺持平、再 8 公尺降回原地面；
   //     樓底下靠西牆那一排格子也墊（藏在牆裡看不到，牆腳那一段地面才會剛好一層高）。北端大門前的通道口不墊
@@ -785,6 +841,34 @@ function buildGrid(): Grid {
         const y = base + RISE * t * t * (3 - 2 * t);
         if (y > h[id]) { const dy = (y - h[id]) * (1 - roadAmt[id]); h[id] += dy; hr[id] += dy; }
       }
+    }
+  }
+
+  // 7c-2. 管理學院（2026-12-23 使用者：地下室停車場；2026/10 環景＋遊客照片）：
+  //       往車庫的車道是挖下去的一條凹槽，到水泥門洞前比院子低一層；院子東半邊下沉一層（櫻花種在下面）；北邊的水泥地跟停車場、馬路同高（3-平）
+  {
+    const at = (x: number, z: number) => h[Math.max(0, Math.min(nz - 1, Math.round((z - cz(0)) / CELL_M))) * nx + Math.max(0, Math.min(nx - 1, Math.round((x - cx(0)) / CELL_M)))];
+    const q = (7 * Math.PI) / 180, co = Math.cos(q), si = Math.sin(q), S = (t: number) => { const u = Math.max(0, Math.min(1, t)); return u * u * (3 - 2 * u); };
+    const base = at(-165.8, -158.3), yP = at(-168, -172) - GARAGE_DROP, y0 = at(-92, -189.6), yN = at(-196, -205), L = GARAGE_LANE;
+    for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) {
+      const id = k * nx + i, x = cx(i), z = cz(k);
+      if (!inside[id] || x < -215 || x > -84 || z < -222 || z > -124) continue;
+      const dx = x + 221.7, dz = z + 195.4, a = dx * co + dz * si, b = -dx * si + dz * co;
+      // 車道
+      let d = Infinity;
+      for (let e = 1; e < L.length; e++) if (L[e][0] < -80) d = Math.min(d, distToSeg(x, z, L[e - 1][0], L[e - 1][1], L[e][0], L[e][1]));
+      if (a > 56 && x < -86) {
+        const fall = a < 66 ? 5 : 5 + 7 * S((a - 66) / 18), w = d <= 3.2 ? 1 : S(1 - (d - 3.2) / fall), ty = y0 + (yP - y0) * S((-90 - x) / 56), dy = (ty - h[id]) * w * S((-86 - x) / 8);
+        if (dy < 0) { h[id] += dy; hr[id] += dy; }
+      }
+      if (cover[id] === C.Building) continue;
+      // 中庭（使用者附照片＋正射影像）：西北角是草坡、往東南降到平地；東半邊 a 70～89 下沉一層；再往東又是平地
+      if (a > 13 && a < 104.5 && b > 0 && b < 58) {
+        const sunk = a > 74 && a < 87 && b > 27 && b < 52, hill = MGMT_HILL(a, b), ty = base + (sunk ? -0.42 : hill), w = b > 22 ? 1 : a < 48 ? S(b / 16) : S((b - 4) / 5);
+        const dy = (ty - h[id]) * w; h[id] += dy; hr[id] += dy;
+      }
+      // 大鼓北邊的水泥地是平的
+      const w2 = S(1 - Math.hypot(Math.max(0, -206 - x, x + 181), Math.max(0, -207 - z, z + 194)) / 9), dy2 = (yN - h[id]) * w2; h[id] += dy2; hr[id] += dy2;
     }
   }
 

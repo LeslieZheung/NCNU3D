@@ -47,7 +47,7 @@ function build() {
 
   // ── 西側入口（地面高一層樓） ──
   const y1 = FH + 0.01;
-  signs.push(signPlane(k, -1.02, 29.4, FH * 1.62, 'W', 0.62, 0.182));
+  signs.push(signPlane(k, -1.47, 29.8, FH * 1.84, 'W', 0.6, 0.176));
   k.bx('ramp', [-3.6, 0.2, 17.2, 25.8], g(-3, 21) - 0.2, Math.max(y1, g(-3, 21) + 0.03));
   for (const b of [26.2, 28]) rail([-7.6, b, g(-7.6, b)], [-0.9, b, Math.max(y1, g(-1, b))], 4);
   { const a = -6.6, b = 25.2, y = g(a, b); k.rod('pole', [a, b, y], [a, b, y + 0.5], 0.014, 8); k.rod('pole', [a, b, y + 0.5], [a, b, y + 0.56], 0.05, 12); k.rod('lamp', [a, b, y + 0.56], [a, b, y + 0.585], 0.075, 14); }

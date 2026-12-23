@@ -1,17 +1,19 @@
-// 中區戶外探索教育中心（2026-12-08 使用者；2022 年體育署補助興建、低中高空探索設施共 42 項，報導提到索道）。
-// 位置照 Google 地圖標記（23.9478347, 120.9278065）＋衛星：大學路東側、體育館停車場南邊、田徑場西邊。
-//  - 北邊一大片黃土地上是高空繩索場：一格一格的高木柱、柱頂平台、柱間鋼索與網
-//  - 中間兩棟相連的太陽能板屋頂建築、西邊一棟 L 形白色小屋、北邊一間白色小屋
-//  - 東南角（田徑場西南角旁）是低空挑戰區：矮木樁、橫木、輪胎
-//  - 一條索道：北邊木塔往東南拉到地錨
-// 資料（OSM 公尺）在 spotsHidden.ts 的 OUTDOOR。
+// 中區戶外探索教育中心（2026-12-23 使用者：「在幫我找一下網路上圖片再作細部修正 目前看起來那個戶外中心超像半吊子的建模」→ 整個重畫）。
+// 依據：暨大 2025/5「中區戶外探索教育基地 OT 案政策公告」的全區示意圖、低空區與中高空區現場照片；國土測繪 2023 正射影像、Google 2026 衛星圖與環景。
+//  - 中高空繩索場：碎石地上 8 座門形原木柱（兩排各 4 座，16 根，約 10.5 公尺高），兩層平台、木樁、斜板、浪橋、白桶、繩網，
+//    東南端是之字形木梯，還有一張白色大繩網從七公尺高斜拉到地面；柱頂的鋼索拉到四周地上
+//  - 階梯看台（水泥四階）＋西側樓梯，把上層的低空區和下層的繩索場接起來
+//  - 低空探索區：碎石地、深色木牆、平衡木、矮木箱、帶輪胎的木柱、大搖板、伸縮門、綠色網圍籬
+//  - 2026 年加蓋的兩片太陽能鋼架棚（只有白色鋼柱、沒有牆）；西北角 L 形的白色貨櫃屋（辦公室、器材、置物櫃）和水泥平台
+// 舊版的索道、一整排封閉的白色房子、輪胎陣都是錯的，已拿掉。田徑場西側看台棚、往田徑場的土路照舊。
+// 位置（OSM 公尺）在 spotsHidden.ts 的 OUTDOOR。
 
 import { useMemo } from 'react';
 import * as THREE from 'three';
 import { CLAY, M } from '../lib/config';
 import { type P2 } from '../lib/geo';
 import { drapePad } from './AreaPads';
-import { Acc, block, quad, rectAt, tube, type V3 } from './buildingGeometry';
+import { Acc, block, quad, tube, type V3 } from './buildingGeometry';
 import { getGrid, groundY } from './grid';
 import { DIRT_PATH, OUTDOOR, STAND, trackAt } from './spotsHidden';
 
@@ -20,144 +22,237 @@ const K = M * 1.6;
 function build() {
   const g = getGrid();
   const gy = (x: number, z: number) => groundY(g, x, z) ?? 0;
-  const keys = ['dirt', 'grassPad', 'wood', 'woodDark', 'steel', 'cable', 'net', 'white', 'roofGrey', 'solar', 'glass', 'tyre', 'orange', 'seat', 'path'] as const;
-  const A = Object.fromEntries(keys.map((k) => [k, new Acc()])) as Record<(typeof keys)[number], Acc>;
+  const keys = ['gravel', 'conc', 'concDark', 'log', 'logDark', 'timber', 'plank', 'steel', 'cable', 'rope', 'barrel', 'tunnel', 'white', 'rib', 'glass', 'solar', 'frame', 'mint', 'fence', 'mesh', 'red', 'yellow', 'seat', 'path'] as const;
+  type Key = (typeof keys)[number];
+  const A = Object.fromEntries(keys.map((k) => [k, new Acc()])) as Record<Key, Acc>;
   for (const a of Object.values(A)) a.b = -1;
   const toScene = (poly: P2[]): P2[] => poly.map(([x, z]) => [x * M, z * M]);
-  const U: P2 = [1, 0], N: P2 = [0, 1];
-  const rect = (x0: number, z0: number, x1: number, z1: number): P2[] => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
-  const yS = gy(OUTDOOR.site[0][0] * 0.5 + OUTDOOR.site[2][0] * 0.5, OUTDOOR.site[0][1] * 0.5 + OUTDOOR.site[2][1] * 0.5);
-  const top = (x: number, z: number, h: number): V3 => [x * M, gy(x, z) + h * K, z * M];
-
-  // 黃土地（整個基地）、低空挑戰區的草地
-  drapePad(A.dirt, toScene(OUTDOOR.site), 0.04, yS);
-  drapePad(A.dirt, toScene(OUTDOOR.low), 0.045, yS);
-
-  // ---------- 高空繩索場 ----------
-  {
-    const { xs, zs, h } = OUTDOOR.ropes;
-    for (const x of xs) for (const z of zs) {
-      tube(A.wood, top(x, z, -0.3), top(x, z, h + 0.6), 0.16 * K, 0.13 * K, 8);
-      // 柱頂平台（有的柱子才有）
-      {
-        const yb = gy(x, z) + h * K;
-        block(A.woodDark, toScene(rectAt(x, z, U, N, 1.2, 1.2)), yb - 0.04, yb, 0.01);
-        // 平台護欄
-        for (const [dx, dz] of [[1.2, 1.2], [-1.2, 1.2], [-1.2, -1.2], [1.2, -1.2]]) tube(A.steel, top(x + dx, z + dz, h), top(x + dx, z + dz, h + 0.9), 0.03 * K, 0.03 * K, 5);
+  const lerp = (p: P2, q: P2, t: number): P2 => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
+  const mean = (poly: P2[]) => poly.reduce((s, [x, z]) => s + gy(x, z), 0) / poly.length;
+  /** 以 c 為中心、長邊朝 u 的長方形（公尺）→ 場景座標 */
+  const rot = (c: P2, u: P2, l: number, w: number): P2[] => {
+    const n: P2 = [-u[1], u[0]], q = (a: number, b: number): P2 => [(c[0] + u[0] * a + n[0] * b) * M, (c[1] + u[1] * a + n[1] * b) * M];
+    return [q(-l / 2, -w / 2), q(l / 2, -w / 2), q(l / 2, w / 2), q(-l / 2, w / 2)];
+  };
+  const dir = (p: P2, q: P2): P2 => { const l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1; return [(q[0] - p[0]) / l, (q[1] - p[1]) / l]; };
+  /** 沿著折線鋪一條貼地的路 */
+  const strip = (k: Key, pts: P2[], w: number, lift = 0.035) => {
+    for (let i = 1; i < pts.length; i++) {
+      const u = dir(pts[i - 1], pts[i]), L = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]), n = Math.max(1, Math.ceil(L / 1.5)), h = w / 2;
+      for (let j = 0; j < n; j++) {
+        const P = (t: number, sg: number): V3 => { const q = lerp(pts[i - 1], pts[i], t), x = q[0] - u[1] * h * sg, z = q[1] + u[0] * h * sg; return [x * M, gy(x, z) + lift, z * M]; };
+        quad(A[k], [P(j / n, -1), P((j + 1) / n, -1), P((j + 1) / n, 1), P(j / n, 1)], [0, 1, 0]);
       }
     }
-    // 柱與柱之間：上面一條走的鋼索＋扶手鋼索；有幾段掛成網、幾段是吊木
-    let k = 0;
-    const link = (x0: number, z0: number, x1: number, z1: number) => {
-      k++;
-      tube(A.cable, top(x0, z0, h), top(x1, z1, h), 0.025 * K, 0.025 * K, 5);
-      tube(A.cable, top(x0, z0, h + 1.5), top(x1, z1, h + 1.5), 0.02 * K, 0.02 * K, 5);
-      if (k % 4 === 0) {
-        // 網：一片半透明的四邊形（繩網，淺麻色，只掛少數幾段）
-        const a = top(x0, z0, h - 0.1), b = top(x1, z1, h - 0.1), c = top(x1, z1, h + 1.4), d = top(x0, z0, h + 1.4);
-        const nx = -(b[2] - a[2]), nz = b[0] - a[0], l = Math.hypot(nx, nz) || 1;
-        quad(A.net, [a, b, c, d], [nx / l, 0, nz / l]);
-        quad(A.net, [a, d, c, b], [-nx / l, 0, -nz / l]);
-      } else if (k % 2 === 1) {
-        // 吊木：一段段垂下來的木板
-        for (let t = 0.15; t < 0.9; t += 0.15) {
-          const px = x0 + (x1 - x0) * t, pz = z0 + (z1 - z0) * t;
-          block(A.woodDark, toScene(rectAt(px, pz, [(x1 - x0) / Math.hypot(x1 - x0, z1 - z0), (z1 - z0) / Math.hypot(x1 - x0, z1 - z0)], [-(z1 - z0) / Math.hypot(x1 - x0, z1 - z0), (x1 - x0) / Math.hypot(x1 - x0, z1 - z0)], 0.35, 0.5)), gy(px, pz) + (h - 0.15) * K, gy(px, pz) + h * K, 0.005);
+  };
+
+  // ── 地面 ──
+  const yT = mean(OUTDOOR.low), yF = gy(-155, 380); // 上層平台、下層繩索場
+  drapePad(A.gravel, toScene(OUTDOOR.low), 0.032, yT);
+  drapePad(A.gravel, toScene(OUTDOOR.field), 0.032, yF);
+  drapePad(A.conc, toScene(OUTDOOR.deck), 0.04, yT);
+  strip('red', [[-184.2, 328.6], [-188.5, 337]], 0.22, 0.046);
+  strip('conc', [[-188.4, 337.6], [-184.4, 342.6], [-172, 341.2], [-157, 342.4]], 1.5);
+  strip('red', [[-184.2, 341.7], [-172, 340.3], [-157.2, 341.5]], 0.2, 0.044);
+  strip('conc', [[-184.6, 342.8], [-183.2, 348]], 2.2);
+  strip('conc', [[-184, 358.6], [-172, 360.8], [-158, 363.6], [-145, 366.6]], 1.3);
+  strip('path', [[-197.5, 291], [-196.5, 306], [-191, 318], [-190.5, 328]], 2.6, 0.03);
+
+  // ── 中高空繩索場 ──
+  {
+    const { o, step, gap, pair, n } = OUTDOOR.ropes, C = Math.SQRT1_2;
+    const XZ = (s: number, t: number): P2 => [o[0] + (s - t) * C, o[1] + (s + t) * C];
+    const P = (s: number, t: number, h: number): V3 => { const q = XZ(s, t); return [q[0] * M, yF + h * K, q[1] * M]; };
+    const G = (s: number, t: number): V3 => { const q = XZ(s, t); return [q[0] * M, gy(q[0], q[1]) + 0.02, q[1] * M]; };
+    const rod = (k: Key, a: V3, b: V3, r: number, seg = 5) => tube(A[k], a, b, r, r, seg);
+    const wire = (a: V3, b: V3, r = 0.0032, k: Key = 'cable') => tube(A[k], a, b, r, r, 3);
+    const plate = (k: Key, s0: number, s1: number, t0: number, t1: number, h0: number, h1: number) => block(A[k], [P(s0, t0, 0), P(s1, t0, 0), P(s1, t1, 0), P(s0, t1, 0)].map((v) => [v[0], v[2]] as P2), yF + h0 * K, yF + h1 * K, 0.002);
+    const L1 = 4.5, L2 = 7.7, LOW = 1.25, rows = [0, gap];
+
+    rows.forEach((t0, r) => {
+      const ta = t0 - pair / 2, tb = t0 + pair / 2;
+      for (let i = 0; i < n; i++) {
+        const s = i * step, H = 10.5 + (i === n - 1 ? 0.7 : 0) + ((i * 3 + r) % 3) * 0.12;
+        for (const t of [ta, tb]) { tube(A.log, P(s, t, -0.6), P(s, t, H), 0.024, 0.019, 9); rod('steel', P(s, t, H), P(s, t, H + 0.12), 0.016, 8); }
+        // 柱頂前後兩道橫樑、中間斜撐；兩層平台；低處一道橫木
+        for (const [h, w] of [[H - 0.35, 0.42], [H - 1.15, 0.42]]) for (const d of [-w / 2, w / 2]) rod('steel', P(s + d, ta - 0.35, h), P(s + d, tb + 0.35, h), 0.0085);
+        for (let q = 0; q < 4; q++) { const u = (a: number) => ta + ((tb - ta) * a) / 4; rod('steel', P(s - 0.2, u(q), H - (q % 2 ? 0.35 : 1.15)), P(s - 0.2, u(q + 1), H - (q % 2 ? 1.15 : 0.35)), 0.004, 4); }
+        for (const h of [L1, L2]) {
+          plate('plank', s - 0.62, s + 0.62, ta - 0.62, ta + 0.5, h - 0.09, h); plate('plank', s - 0.62, s + 0.62, tb - 0.5, tb + 0.62, h - 0.09, h);
+          for (const d of [-0.24, 0.24]) rod('timber', P(s + d, ta - 0.6, h - 0.2), P(s + d, tb + 0.6, h - 0.2), 0.012, 4);
+          wire(P(s, ta, h + 1.15), P(s, tb, h + 1.15));
         }
+        plate('timber', s - 0.14, s + 0.14, ta, tb, LOW - 0.16, LOW);
       }
+      // 兩座之間的項目
+      const span = (i: number, h: number, kind: string) => {
+        const s0 = i * step + 0.65, s1 = (i + 1) * step - 0.65, L = s1 - s0, at = (u: number) => s0 + L * u, sag = (u: number) => 0.22 * 4 * u * (1 - u);
+        if (h > 2) for (const d of [-0.55, 0.55]) { wire(P(s0 - 0.6, t0 + d, h + 1.15), P(s1 + 0.6, t0 + d, h + 1.15)); }
+        wire(P(s0 - 0.6, t0, h + 2.45), P(s1 + 0.6, t0, h + 2.45), 0.004);
+        if (kind === 'stakes') for (let q = 0; q < 10; q++) { // 一根根直立的吊木樁
+          const u = (q + 0.5) / 10, d = q % 2 ? 0.28 : -0.28; tube(A.logDark, P(at(u), t0 + d, h - 0.55), P(at(u), t0 + d, h + 1.25), 0.0135, 0.0135, 7); wire(P(at(u), t0 + d, h + 1.25), P(at(u), t0, h + 2.45), 0.002);
+        } else if (kind === 'steps') for (let q = 0; q < 9; q++) { // 橫的短木，像浪橋
+          const u = (q + 0.5) / 9, y = h - 0.05 - sag(u); rod('logDark', P(at(u), t0 - 0.6, y), P(at(u), t0 + 0.6, y), 0.013, 7); for (const d of [-0.55, 0.55]) wire(P(at(u), t0 + d, y), P(at(u), t0 + d, h + 1.15), 0.002);
+        } else if (kind === 'planks') for (let q = 0; q < 5; q++) { // 一片高一片低的斜板
+          const u = (q + 0.5) / 5, y = h - 0.05, k = q % 2 ? 0.5 : -0.5, a = at(u) - 0.62, b = at(u) + 0.62, nn: V3 = [0, 1, 0];
+          for (const [dy, m] of [[0, nn], [-0.09, [0, -1, 0] as V3]] as Array<[number, V3]>) quad(A.logDark, [P(a, t0 - 0.36, y - k + dy), P(b, t0 - 0.36, y + k + dy), P(b, t0 + 0.36, y + k + dy), P(a, t0 + 0.36, y - k + dy)], m);
+          for (const d of [-0.3, 0.3]) { wire(P(a, t0 + d, y - k), P(a, t0, h + 2.45), 0.002); wire(P(b, t0 + d, y + k), P(b, t0, h + 2.45), 0.002); }
+        } else if (kind === 'barrels') for (let q = 0; q < 5; q++) { // 吊著的白色塑膠桶
+          const u = (q + 0.5) / 5, d = q % 2 ? 0.2 : -0.2; tube(A.barrel, P(at(u), t0 + d, h - 0.75), P(at(u), t0 + d, h + 0.1), 0.028, 0.028, 10); wire(P(at(u), t0 + d, h + 0.1), P(at(u), t0, h + 2.45), 0.0022);
+        } else if (kind === 'net') { // 直立的繩網
+          for (let q = 0; q <= 13; q++) wire(P(at(q / 13), t0, h - 1.5), P(at(q / 13), t0, h + 1.15), 0.0027, 'rope');
+          for (let q = 0; q <= 6; q++) wire(P(s0, t0, h - 1.5 + (q * 2.65) / 6), P(s1, t0, h - 1.5 + (q * 2.65) / 6), 0.0027, 'rope');
+        } else if (kind === 'tunnel') for (let q = 0; q < 5; q++) { // 一截一截的黑色大桶，用爬的
+          tube(A.tunnel, P(at(q / 5 + 0.012), t0, h + 0.12), P(at((q + 1) / 5 - 0.012), t0, h + 0.12), 0.062, 0.062, 12);
+        } else if (kind === 'beam') { rod('log', P(s0 - 0.6, t0, h), P(s1 + 0.6, t0, h), 0.017, 8);
+        } else if (kind === 'ropes') for (const d of [-0.4, 0, 0.4]) wire(P(s0 - 0.6, t0 + d, h - (d ? 0 : 0.12)), P(s1 + 0.6, t0 + d, h - (d ? 0 : 0.12)), 0.005, 'rope');
+      };
+      const plan = r ? [['steps', 'planks', 'stakes'], ['stakes', 'net', 'barrels'], ['beam', 'ropes', 'steps']] : [['stakes', 'planks', 'stakes'], ['steps', 'barrels', 'net'], ['tunnel', 'beam', 'ropes']];
+      [L2, L1, LOW].forEach((h, l) => plan[l].forEach((kind, i) => span(i, h, kind)));
+      // 柱頂沿著一排的鋼索、拉到地上的斜索（底下套黃色護管）
+      for (const t of [ta, tb]) for (const h of [10.1, 9.3]) wire(P(0, t, h), P((n - 1) * step, t, h), 0.0035);
+      const guy = (s: number, t: number, sg: number, tg: number) => { const a = P(s, t, 10.3), b = G(sg, tg), m = (k: number): V3 => [b[0] + (a[0] - b[0]) * k, b[1] + (a[1] - b[1]) * k, b[2] + (a[2] - b[2]) * k]; wire(a, b, 0.0035); tube(A.yellow, b, m(0.2), 0.006, 0.006, 5); block(A.concDark, rot([b[0] / M, b[2] / M], [C, C], 0.7, 0.7), b[1] - 0.05, b[1] + 0.02, 0.002); };
+      for (let i = 0; i < n; i++) guy(i * step, r ? tb : ta, i * step, r ? tb + 5.2 : ta - 4.6);
+      for (const t of [ta, tb]) { guy(0, t, -5.6, t); guy((n - 1) * step, t, (n - 1) * step + 5.8, t + (r ? 0.8 : -0.8)); }
+    });
+
+    // 兩排之間：每座中間一道橋；東南端是之字形的木梯，從地面上到第二層平台
+    const c0 = pair / 2, c1 = gap - pair / 2;
+    for (let i = 0; i < n - 1; i++) for (const h of i % 2 ? [L1] : [L1, L2]) {
+      for (const d of [-0.5, 0.5]) { wire(P(i * step + d, c0, h + 1.1), P(i * step + d, c1, h + 1.1)); wire(P(i * step + d, c0, h - 0.05), P(i * step + d, c1, h - 0.05), 0.004); }
+      for (let q = 0; q < 6; q++) { const t = c0 + 0.55 + ((c1 - c0 - 1.1) * (q + 0.5)) / 6; rod('logDark', P(i * step - 0.6, t, h - 0.06), P(i * step + 0.6, t, h - 0.06), 0.012, 6); }
+    }
+    const sE = (n - 1) * step, runs = 5, dh = L2 / runs;
+    for (let q = 0; q < runs; q++) {
+      const s0 = sE + (q % 2 ? 0.75 : -0.75), a = q % 2 ? c1 : c0, b = q % 2 ? c0 : c1, h0 = q * dh, h1 = h0 + dh;
+      for (const d of [-0.55, 0.55]) { rod('timber', P(s0 + d, a, h0), P(s0 + d, b, h1), 0.0155, 4); wire(P(s0 + d, a, h0 + 1), P(s0 + d, b, h1 + 1), 0.004); }
+      for (let m = 0; m < 6; m++) { const u = (m + 0.5) / 6, t = a + (b - a) * u; plate('timber', s0 - 0.52, s0 + 0.52, t - 0.17, t + 0.17, h0 + dh * u - 0.05, h0 + dh * u + 0.03); }
+      plate('plank', sE - 1.3, sE + 1.3, b - 0.45 * Math.sign(b - a) - 0.4, b - 0.45 * Math.sign(b - a) + 0.4, h1 - 0.09, h1);
+    }
+    for (const d of [-1.35, 1.35]) for (const t of [c0, c1]) rod('timber', P(sE + d, t, -0.4), P(sE + d, t, L2 + 0.9), 0.0145, 4);
+
+    // 斜拉到地上的白色大繩網：兩邊翻高，像一條溜槽
+    {
+      const U = 30, W = 9, t0 = gap + pair / 2, t1 = t0 + 11.6, sw = pair * 0.92;
+      const N = (u: number, w: number): V3 => {
+        const v = (w / W) * 2 - 1, half = (sw / 2) * (1 - 0.14 * u), h = 7.1 * (1 - u) + 0.15 - 1.5 * u * (1 - u), lip = 0.85 * v * v * (0.45 + 0.55 * (1 - u));
+        return P(sE + v * half, t0 + (t1 - t0) * u, h + lip);
+      };
+      for (let w = 0; w <= W; w++) for (let u = 0; u < U; u++) wire(N(u / U, w), N((u + 1) / U, w), w === 0 || w === W ? 0.0065 : 0.0034, 'rope');
+      for (let u = 0; u <= U; u++) for (let w = 0; w < W; w++) wire(N(u / U, w), N(u / U, w + 1), u === 0 || u === U ? 0.0065 : 0.0034, 'rope');
+      for (const v of [-1, 1]) { rod('timber', P(sE + (v * sw) / 2 - 0.2 * v, t1 + 0.2, -0.3), P(sE + (v * sw) / 2 - 0.2 * v, t1 + 0.2, 1.1), 0.017, 6); wire(P(sE + (v * sw) / 2, t0 - 0.2, 7.9), P(sE + (v * sw) / 2, t1, 1), 0.003); }
+    }
+    // 東南端地上一根根深咖啡色的方木樁；繩圍籬：木樁＋兩道繩子
+    for (const [s, t] of [[25.6, 2.2], [26.4, 3.1], [25.7, 4.2], [26.6, 5.1], [25.6, 6], [22.4, 3.2], [21.6, 4.3], [26.9, 7.2], [27.1, 1.3]]) { const q = XZ(s, t); block(A.timber, rot(q, [C, C], 0.34, 0.26), yF - 0.1, yF + (1.05 + ((s * 7 + t * 5) % 3) * 0.2) * K, 0.002); }
+    const fence: P2[] = [[-183.6, 361.6], [-171, 364], [-158.5, 366.4], [-147, 368.6], [-142.8, 379], [-139.8, 388], [-145.4, 398.4]];
+    for (let i = 1; i < fence.length; i++) {
+      const L = Math.hypot(fence[i][0] - fence[i - 1][0], fence[i][1] - fence[i - 1][1]), m = Math.max(1, Math.round(L / 3)), V = (t: number, h: number): V3 => { const q = lerp(fence[i - 1], fence[i], t); return [q[0] * M, gy(q[0], q[1]) + h * K, q[1] * M]; };
+      for (let j = 0; j < m; j++) { rod('timber', V(j / m, -0.2), V(j / m, 1.05), 0.011, 5); for (const h of [0.45, 0.85]) wire(V(j / m, h), V((j + 1) / m, h), 0.004, 'rope'); }
+    }
+  }
+
+  // ── 階梯看台（四階，中間微微轉折）＋西側樓梯 ──
+  {
+    const top: P2[] = [[-179.4, 347.6], [-171, 347.9], [-162.4, 349]], bot: P2[] = [[-182.6, 357.8], [-171.6, 358.8], [-164.4, 360]], T = 4;
+    const S = (e: number, k: number) => lerp(top[e], bot[e], k), yb = Math.min(gy(-171, 361), yF + 0.06), foot = yb - 0.35;
+    const yt = (k: number) => yT + 0.03 + (yb - yT) * (k / (T + 0.4));
+    for (let k = 0; k < T; k++) for (let e = 0; e < 2; e++) {
+      const a = S(e, k / T), b = S(e + 1, k / T), c = S(e + 1, (k + 1) / T), d = S(e, (k + 1) / T), y = yt(k);
+      block(A.conc, toScene([a, b, c, d]), foot, y, 0.002);
+      block(A.plank, toScene([S(e, (k + 0.74) / T), S(e + 1, (k + 0.74) / T), S(e + 1, (k + 0.96) / T), S(e, (k + 0.96) / T)]), y, y + 0.014, 0.002); // 階緣的木條座
+    }
+    // 樓梯：兩側矮牆、扶手
+    const sa: P2[] = [[-183.4, 347.4], [-180, 347.5]], sb: P2[] = [[-186.6, 357.4], [-183.2, 357.7]], N = 13;
+    for (let i = 0; i < N; i++) block(A.conc, toScene([lerp(sa[0], sb[0], i / N), lerp(sa[1], sb[1], i / N), lerp(sa[1], sb[1], (i + 1) / N), lerp(sa[0], sb[0], (i + 1) / N)]), foot, yT + 0.03 + (yb - yT) * ((i + 0.5) / N), 0.001);
+    for (const e of [0, 1]) for (const h of [0.5, 0.95]) tube(A.steel, [sa[e][0] * M, yT + h * K, sa[e][1] * M], [sb[e][0] * M, yb + h * K, sb[e][1] * M], 0.0065, 0.0065, 5);
+    for (const e of [0, 1]) for (let i = 0; i <= 5; i++) { const q = lerp(sa[e], sb[e], i / 5), y = yT + (yb - yT) * (i / 5); tube(A.steel, [q[0] * M, y - 0.05, q[1] * M], [q[0] * M, y + 0.95 * K, q[1] * M], 0.006, 0.006, 5); }
+  }
+
+  // ── 兩片太陽能鋼架棚：高水泥墩、白色鋼柱、桁架，沒有牆 ──
+  const canopy = (R: P2[], hN: number, hS: number, nx: number, nz: number, na: number, nc: number) => {
+    const Q = (u: number, v: number): P2 => lerp(lerp(R[0], R[1], u), lerp(R[3], R[2], u), v), Y = (v: number) => hN + (hS - hN) * v;
+    const V = (u: number, v: number, d = 0): V3 => { const q = Q(u, v); return [q[0] * M, Y(v) + d, q[1] * M]; };
+    const rod = (a: V3, b: V3, r: number, seg = 5) => tube(A.frame, a, b, r, r, seg);
+    const U = (i: number) => 0.04 + (0.92 * i) / nx, W = (j: number) => 0.07 + (0.86 * j) / nz, D = 0.075;
+    for (let i = 0; i <= nx; i++) for (let j = 0; j <= nz; j++) {
+      const q = Q(U(i), W(j)), y0 = gy(q[0], q[1]), pier = y0 + 1.05 * K;
+      block(A.concDark, rot(q, dir(R[0], R[1]), 0.75, 0.75), y0 - 0.12, pier, 0.003);
+      rod([q[0] * M, pier - 0.01, q[1] * M], V(U(i), W(j), -D), 0.0155, 8);
+      for (const s of [-1, 1]) rod([q[0] * M, Y(W(j)) - D - 0.17, q[1] * M], V(Math.min(1, Math.max(0, U(i) + s * 0.045)), W(j), -D), 0.0075);
+    }
+    const truss = (a: [number, number], b: [number, number], m: number) => {
+      const at = (t: number, d: number) => V(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, d);
+      rod(at(0, -0.018), at(1, -0.018), 0.0085); rod(at(0, -D), at(1, -D), 0.0085);
+      for (let i = 0; i < m; i++) rod(at(i / m, i % 2 ? -D : -0.018), at((i + 1) / m, i % 2 ? -0.018 : -D), 0.0048, 4);
     };
-    for (const z of zs) for (let i = 1; i < xs.length; i++) link(xs[i - 1], z, xs[i], z);
-    for (const x of xs) for (let i = 1; i < zs.length; i++) link(x, zs[i - 1], x, zs[i]);
-    // 攀爬網：北側中間一格從地面斜拉到平台（只有一格，不整面）
-    const xa = xs[1], xb = xs[2], z0 = zs[0];
-    quad(A.net, [top(xa, z0 - 3, 0), top(xb, z0 - 3, 0), top(xb, z0, h), top(xa, z0, h)], [0, 0.5, -1]);
-    quad(A.net, [top(xa, z0 - 3, 0), top(xa, z0, h), top(xb, z0, h), top(xb, z0 - 3, 0)], [0, -0.5, 1]);
-  }
+    for (let j = 0; j <= nz; j++) truss([0, W(j)], [1, W(j)], na);
+    for (let i = 0; i <= nx; i++) truss([U(i), 0], [U(i), 1], Math.round(na / 2));
+    for (let j = 1; j < nc; j++) rod(V(0, j / nc, -0.012), V(1, j / nc, -0.012), 0.005, 4);
+    // 板子：一片一片，中間留縫
+    const gu = 0.05 / na, gv = 0.05 / nc;
+    for (let i = 0; i < na; i++) for (let j = 0; j < nc; j++) {
+      const u0 = i / na + gu, u1 = (i + 1) / na - gu, v0 = j / nc + gv, v1 = (j + 1) / nc - gv;
+      quad(A.solar, [V(u0, v0, 0.008), V(u0, v1, 0.008), V(u1, v1, 0.008), V(u1, v0, 0.008)], [0, 1, 0]);
+      quad(A.frame, [V(u0, v0, 0), V(u0, v1, 0), V(u1, v1, 0), V(u1, v0, 0)], [0, -1, 0]);
+    }
+    for (const [a, b] of [[[0, 0], [1, 0]], [[1, 0], [1, 1]], [[1, 1], [0, 1]], [[0, 1], [0, 0]]] as Array<[[number, number], [number, number]]>) rod(V(a[0], a[1], 0), V(b[0], b[1], 0), 0.0095, 4);
+  };
+  canopy(OUTDOOR.roofN, yT + 5.3 * K, yT + 5 * K, 4, 1, 22, 9);
+  canopy(OUTDOOR.roofS, yT + 4.9 * K, yT + 3 * K, 3, 1, 17, 10);
 
-  // ---------- 索道：北邊木塔 → 東南地錨 ----------
+  // ── 低空探索區 ──
   {
-    const [tx, tz] = OUTDOOR.zipFrom, [ax, az] = OUTDOOR.zipTo;
-    const th = OUTDOOR.zipH;
-    for (const [dx, dz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) tube(A.wood, top(tx + dx * 1.3, tz + dz * 1.3, -0.3), top(tx + dx * 0.9, tz + dz * 0.9, th), 0.13 * K, 0.11 * K, 6);
-    const yb = gy(tx, tz) + th * K;
-    block(A.woodDark, toScene(rectAt(tx, tz, U, N, 1.6, 1.6)), yb - 0.05, yb, 0.01);
-    block(A.orange, toScene(rectAt(tx, tz, U, N, 1.7, 1.7)), yb + 1.6 * K, yb + 1.75 * K, 0.01);
-    for (const [dx, dz] of [[-1.5, -1.5], [1.5, -1.5], [1.5, 1.5], [-1.5, 1.5]]) tube(A.wood, top(tx + dx, tz + dz, th), top(tx + dx, tz + dz, th + 1.6), 0.06 * K, 0.06 * K, 5);
-    // 爬梯
-    for (let y = 0.5; y < th; y += 0.7) tube(A.woodDark, top(tx - 1.2, tz + 1.4, y), top(tx + 1.2, tz + 1.4, y), 0.04 * K, 0.04 * K, 5);
-    // 鋼索：微微下垂
-    const S = 12;
-    let prev: V3 = top(tx, tz, th + 1.2);
-    for (let i = 1; i <= S; i++) {
-      const t = i / S;
-      const x = tx + (ax - tx) * t, z = tz + (az - tz) * t;
-      const h = (th + 1.2) * (1 - t) + 1.4 * t - Math.sin(Math.PI * t) * 1.0;
-      const p: V3 = [x * M, gy(tx, tz) * (1 - t) + gy(ax, az) * t + h * K, z * M];
-      tube(A.cable, prev, p, 0.025 * K, 0.025 * K, 5);
-      prev = p;
-    }
-    tube(A.steel, top(ax, az, -0.2), top(ax, az, 1.6), 0.09 * K, 0.09 * K, 6);
-    tube(A.orange, top(ax, az, 0.2), top(ax, az, 0.6), 0.25 * K, 0.25 * K, 10); // 煞車緩衝
+    const at = (x: number, z: number, h: number): V3 => [x * M, yT + 0.032 + h * K, z * M];
+    const rod = (k: Key, a: V3, b: V3, r: number, seg = 6) => tube(A[k], a, b, r, r, seg);
+    const bx = (k: Key, c: P2, u: P2, l: number, w: number, h0: number, h1: number) => block(A[k], rot(c, u, l, w), yT + 0.032 + h0 * K, yT + 0.032 + h1 * K, 0.002);
+    // 深色木牆：直條木板＋背後兩根斜撐
+    { const c: P2 = [-160.6, 336], u: P2 = [0.03, 1], w = 4.6; for (let i = 0; i < 18; i++) { const d = -w / 2 + (w * (i + 0.5)) / 18; bx('logDark', [c[0] + u[0] * d + (i % 2 ? 0.02 : 0), c[1] + d], u, w / 18 - 0.03, 0.16, 0, 3.7); } bx('timber', [c[0] + 0.16, c[1]], u, w + 0.1, 0.14, 1.1, 1.3); bx('timber', [c[0] + 0.16, c[1]], u, w + 0.1, 0.14, 2.9, 3.1); for (const d of [-1.7, 1.7]) { rod('timber', at(c[0] + 0.2, c[1] + d, 3), at(c[0] + 2, c[1] + d, 0), 0.012); } }
+    // 平衡木、三個矮木箱、帶輪胎的木柱
+    rod('log', at(-171.4, 336.3, 0.42), at(-165, 335, 0.42), 0.026, 10);
+    for (const t of [0.18, 0.82]) { const x = -171.4 + 6.4 * t, z = 336.3 - 1.3 * t; bx('logDark', [x, z], [0.2, 0.98], 2, 0.3, 0, 0.25); }
+    for (const [x, z, l] of [[-163.6, 338.6, 1.1], [-166, 339, 1.7], [-168.5, 339.1, 1]]) { bx('logDark', [x, z], [1, -0.05], l, 0.8, 0.3, 0.46); for (const d of [-0.36, 0.36]) bx('logDark', [x + d * l, z], [1, -0.05], 0.2, 0.7, 0, 0.3); }
+    tube(A.logDark, at(-175.6, 338.6, -0.4), at(-175.6, 338.6, 4.5), 0.021, 0.018, 9);
+    for (const h of [0.14, 0.38]) for (let i = 0; i < 14; i++) { const a = (i / 14) * Math.PI * 2, b = ((i + 1) / 14) * Math.PI * 2, r = 0.52; rod('tunnel', at(-175.9 + Math.cos(a) * r, 338.7 + Math.sin(a) * r, h), at(-175.9 + Math.cos(b) * r, 338.7 + Math.sin(b) * r, h), 0.017, 6); }
+    // 大搖板：一整片木板平台架在中間一根橫木上，往東南傾
+    { const c: P2 = [-181, 334.6], u: P2 = [0.86, 0.5], n: P2 = [-0.5, 0.86], q = (a: number, b: number, h: number): V3 => at(c[0] + u[0] * a + n[0] * b, c[1] + u[1] * a + n[1] * b, h), hy = (a: number) => 0.62 - a * 0.13;
+      for (let i = 0; i < 9; i++) { const b0 = -1.9 + (i * 3.8) / 9, b1 = b0 + 3.8 / 9 - 0.035; quad(A.plank, [q(-2.5, b0, hy(-2.5)), q(2.5, b0, hy(2.5)), q(2.5, b1, hy(2.5)), q(-2.5, b1, hy(-2.5))], [0, 1, 0]); }
+      for (const b of [-1.9, 1.9]) quad(A.logDark, [q(-2.5, b, hy(-2.5)), q(2.5, b, hy(2.5)), q(2.5, b, hy(2.5) - 0.24), q(-2.5, b, hy(-2.5) - 0.24)], [n[0] * Math.sign(b), 0, n[1] * Math.sign(b)]);
+      for (const a of [-2.5, 2.5]) quad(A.logDark, [q(a, -1.9, hy(a)), q(a, 1.9, hy(a)), q(a, 1.9, hy(a) - 0.24), q(a, -1.9, hy(a) - 0.24)], [u[0] * Math.sign(a), 0, u[1] * Math.sign(a)]);
+      rod('timber', q(0, -2, 0.2), q(0, 2, 0.2), 0.03, 8); }
+    // 收起來的不鏽鋼伸縮門
+    for (let i = 0; i < 9; i++) { const x = -184.4 + i * 0.42, z = 329.4 + i * 0.07, hh = 1.35; for (const d of [-0.32, 0.32]) rod('steel', at(x, z + d, 0), at(x, z + d, hh), 0.0055, 5); rod('steel', at(x, z - 0.32, hh), at(x, z, hh + 0.32), 0.0055, 5); rod('steel', at(x, z, hh + 0.32), at(x, z + 0.32, hh), 0.0055, 5); for (const h of [0.35, 0.95]) rod('steel', at(x, z - 0.32, h), at(x, z + 0.32, h), 0.004, 4); }
+    // 白色小棚（淺綠屋頂）
+    { const c: P2 = [-163.8, 321.4], u: P2 = [0.99, 0.13]; const Y0 = gy(c[0], c[1]); for (const a of [-6.6, 0, 6.6]) for (const b of [-3.4, 3.4]) { const q: P2 = [c[0] + u[0] * a - u[1] * b, c[1] + u[1] * a + u[0] * b]; tube(A.frame, [q[0] * M, gy(q[0], q[1]) - 0.03, q[1] * M], [q[0] * M, Y0 + 3 * K, q[1] * M], 0.013, 0.013, 6); }
+      block(A.frame, rot(c, u, 14.6, 8.4), Y0 + 2.9 * K, Y0 + 3.02 * K, 0.002); block(A.mint, rot(c, u, 15, 8.8), Y0 + 3.02 * K, Y0 + 3.14 * K, 0.002); }
+    // 木電線桿
+    { const x = -152.6, z = 338.4, y = gy(x, z); tube(A.logDark, [x * M, y - 0.05, z * M], [x * M, y + 8.6 * K, z * M], 0.018, 0.013, 8); tube(A.timber, [(x - 0.9) * M, y + 8 * K, z * M], [(x + 0.9) * M, y + 8 * K, z * M], 0.008, 0.008, 5); }
   }
 
-  // ---------- 建築 ----------
-  for (const b of OUTDOOR.buildings) {
-    const [x0, z0, x1, z1] = b.r;
-    const poly = rect(x0, z0, x1, z1);
-    const yb = Math.min(...poly.map((p) => gy(p[0], p[1])));
-    const yw = yb + b.h * K;
-    block(A.white, toScene(poly), yb - 0.4, yw, 0.01);
-    // 窗、門（南北兩面一排）
-    for (const zz of [z0 - 0.05, z1 + 0.05]) {
-      for (let x = x0 + 2; x < x1 - 1.5; x += 3.2) block(A.glass, toScene(rectAt(x, zz, U, N, 0.8, 0.06)), yb + 1.0 * K, yb + Math.min(b.h - 0.6, 2.4) * K, 0.003);
-    }
-    if (b.solar) {
-      // 單斜的太陽能板屋頂：往南傾斜，板子一格一格
-      const rise = 0.6 * K;
-      const pN: V3[] = [[x0 * M - 0.05, yw + rise, z0 * M - 0.05], [x1 * M + 0.05, yw + rise, z0 * M - 0.05]];
-      const pS: V3[] = [[x1 * M + 0.05, yw, z1 * M + 0.05], [x0 * M - 0.05, yw, z1 * M + 0.05]];
-      quad(A.roofGrey, [pN[0], pN[1], pS[0], pS[1]], [0, 1, 0.2]);
-      quad(A.white, [[x0 * M, yw, z0 * M], [x1 * M, yw, z0 * M], [x1 * M, yw + rise, z0 * M], [x0 * M, yw + rise, z0 * M]], [0, 0, -1]);
-      for (const xx of [x0, x1]) quad(A.white, [[xx * M, yw, z0 * M], [xx * M, yw, z1 * M], [xx * M, yw + rise, z0 * M], [xx * M, yw + rise, z0 * M]], [xx === x0 ? -1 : 1, 0, 0]);
-      const cols = Math.max(2, Math.round((x1 - x0) / 2.6)), rows = Math.max(2, Math.round((z1 - z0) / 2.2));
-      for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
-        const u0 = (i + 0.06) / cols, u1 = (i + 0.94) / cols, v0 = (j + 0.08) / rows, v1 = (j + 0.92) / rows;
-        const P = (u: number, v: number): V3 => [(x0 + (x1 - x0) * u) * M, yw + rise * (1 - v) + 0.02, (z0 + (z1 - z0) * v) * M];
-        quad(A.solar, [P(u0, v0), P(u1, v0), P(u1, v1), P(u0, v1)], [0, 1, 0.2]);
+  // ── 綠色網圍籬 ──
+  for (const line of [[[-183.8, 327.4], [-170, 329.4], [-156.6, 331.4], [-156.6, 341.2]], [[-156.6, 342.8], [-150.6, 351.5], [-145.2, 360.4]], [[-198.4, 344.6], [-191, 345], [-184.8, 343.6]]] as P2[][])
+    for (let i = 1; i < line.length; i++) {
+      const L = Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]), m = Math.max(1, Math.round(L / 2.6)), V = (t: number, h: number): V3 => { const q = lerp(line[i - 1], line[i], t); return [q[0] * M, gy(q[0], q[1]) + h * K, q[1] * M]; }, u = dir(line[i - 1], line[i]);
+      for (let j = 0; j < m; j++) {
+        tube(A.fence, V(j / m, -0.2), V(j / m, 1.85), 0.0085, 0.0085, 5);
+        for (const h of [0.12, 1.8]) tube(A.fence, V(j / m, h), V((j + 1) / m, h), 0.0045, 0.0045, 4);
+        quad(A.mesh, [V(j / m, 0.12), V((j + 1) / m, 0.12), V((j + 1) / m, 1.8), V(j / m, 1.8)], [-u[1], 0, u[0]]);
       }
-    } else {
-      block(A.roofGrey, toScene(rect(x0 - 0.4, z0 - 0.4, x1 + 0.4, z1 + 0.4)), yw, yw + 0.12 * K, 0.01);
+      tube(A.fence, V(1, -0.2), V(1, 1.85), 0.0085, 0.0085, 5);
     }
-  }
 
-  // ---------- 低空挑戰區：矮木樁、橫木、輪胎 ----------
-  const tyres: Array<{ pos: V3; flat: boolean }> = [];
+  // ── 白色貨櫃屋：L 形，三座；浪板直紋、門窗、屋頂邊框 ──
   {
-    const [lx0, lz0, lx1, lz1] = OUTDOOR.lowBox;
-    let n = 0;
-    for (let x = lx0 + 2; x < lx1 - 1; x += 5) for (let z = lz0 + 2; z < lz1 - 1; z += 5) {
-      n++;
-      const kind = n % 4;
-      if (kind === 0) {
-        // 平衡木：兩根短樁＋一根橫木
-        tube(A.wood, top(x, z, -0.2), top(x, z, 0.8), 0.12 * K, 0.12 * K, 6);
-        tube(A.wood, top(x + 3, z, -0.2), top(x + 3, z, 0.8), 0.12 * K, 0.12 * K, 6);
-        tube(A.woodDark, top(x, z, 0.8), top(x + 3, z, 0.8), 0.1 * K, 0.1 * K, 6);
-      } else if (kind === 1) {
-        // 一排高低木樁
-        for (let i = 0; i < 4; i++) tube(A.wood, top(x + i * 0.9, z, -0.2), top(x + i * 0.9, z, 0.4 + (i % 2) * 0.4), 0.18 * K, 0.18 * K, 8);
-      } else if (kind === 2) {
-        // 擺盪輪胎：門形架掛一個輪胎
-        tube(A.wood, top(x, z, -0.2), top(x, z, 2.4), 0.1 * K, 0.1 * K, 6);
-        tube(A.wood, top(x + 2.6, z, -0.2), top(x + 2.6, z, 2.4), 0.1 * K, 0.1 * K, 6);
-        tube(A.woodDark, top(x, z, 2.4), top(x + 2.6, z, 2.4), 0.09 * K, 0.09 * K, 6);
-        tube(A.cable, top(x + 1.3, z, 2.4), top(x + 1.3, z, 0.9), 0.02 * K, 0.02 * K, 4);
-        tyres.push({ pos: top(x + 1.3, z, 0.7), flat: true });
-      } else {
-        // 地上一串輪胎
-        for (let i = 0; i < 3; i++) tyres.push({ pos: top(x + i * 1.1, z + (i % 2) * 0.8, 0.12), flat: true });
-      }
-    }
+    const box = (c: P2, u: P2, l: number, w: number, face: 1 | -1, open: Array<[number, number, 'door' | 'win']>) => {
+      const y0 = Math.max(gy(c[0], c[1]), yT) + 0.05, h = 2.75 * K, n: P2 = [-u[1], u[0]];
+      block(A.concDark, rot(c, u, l - 0.4, w - 0.4), y0 - 0.2, y0, 0.002); block(A.white, rot(c, u, l, w), y0, y0 + h, 0.004); block(A.rib, rot(c, u, l + 0.12, w + 0.12), y0 + h - 0.028, y0 + h + 0.006, 0.002);
+      const R = Math.round(l / 0.45);
+      for (const sg of [-1, 1]) for (let i = 1; i < R; i++) { const a = -l / 2 + (l * i) / R; if (sg === face && open.some((o) => Math.abs(a - o[0]) < o[1] / 2 + 0.25)) continue; block(A.rib, rot([c[0] + u[0] * a + n[0] * sg * (w / 2 + 0.02), c[1] + u[1] * a + n[1] * sg * (w / 2 + 0.02)], u, 0.1, 0.07), y0 + 0.02, y0 + h - 0.03, 0.001); }
+      for (const [a, ww, k] of open) { const q: P2 = [c[0] + u[0] * a + n[0] * face * (w / 2 + 0.03), c[1] + u[1] * a + n[1] * face * (w / 2 + 0.03)], b = k === 'door' ? 0.01 : 0.95 * K; block(A.rib, rot(q, u, ww + 0.2, 0.1), y0 + b - (k === 'door' ? 0 : 0.012), y0 + 2.12 * K + 0.012, 0.001); block(A.glass, rot([q[0] + n[0] * face * 0.04, q[1] + n[1] * face * 0.04], u, ww, 0.08), y0 + b, y0 + 2.12 * K, 0.001); }
+    };
+    const u: P2 = [0.99, 0.13], v: P2 = [-0.13, 0.99];
+    box([-191.6, 328.2], u, 9, 2.6, 1, [[-2.6, 1, 'door'], [-0.6, 1.5, 'win'], [2.2, 1.5, 'win']]);
+    box([-197.4, 330.2], v, 6, 2.6, -1, [[0.9, 1, 'door'], [-1.2, 1.4, 'win']]);
+    box([-198.2, 336.4], v, 6, 2.6, -1, [[-1.6, 1, 'door'], [0.8, 1.6, 'win']]);
   }
 
   // ---------- 田徑場西側看台棚 ----------
@@ -221,24 +316,22 @@ function build() {
     }
   }
 
-  const colors: Record<(typeof keys)[number], string> = {
-    dirt: '#D9B98A', grassPad: '#8DBF63', wood: '#A7764A', woodDark: '#7E5634', steel: '#9AA2A8', cable: '#4A4F55', net: '#CDB98C',
-    white: '#F1EFEA', roofGrey: '#A9AEB2', solar: '#2E4A78', glass: '#5C7C99', tyre: '#2B2B2E', orange: '#E8833A', seat: '#3E6FA8', path: '#B8925E',
+  const colors: Record<Key, string> = {
+    gravel: '#B7B4AE', conc: '#D9D3C6', concDark: '#B9B5AC', log: '#B98B5A', logDark: '#54392B', timber: '#7A4A30', plank: '#8A5B45', steel: '#A9B0B5', cable: '#5A5F64', rope: '#F0EBDD', barrel: '#F3F2EC', tunnel: '#2F3033',
+    white: '#F4F3EE', rib: '#D5D8D8', glass: '#5C7C99', solar: '#2E4A78', frame: '#EEF0EF', mint: '#BFD8C6', fence: '#2F7A4D', mesh: '#5FA67C', red: '#B4553F', yellow: '#F0C22E', seat: '#3E6FA8', path: '#B8925E',
   };
-  return { parts: keys.map((k) => ({ geo: A[k].geometry(), color: colors[k], k })), tyres };
+  return { parts: keys.map((k) => ({ geo: A[k].geometry(), color: colors[k], k })) };
 }
 
+const FLAT = new Set(['gravel', 'conc', 'path', 'mesh', 'cable', 'red']);
 export function OutdoorCenter() {
   const built = useMemo(build, []);
-  const mats = useMemo(() => built.parts.map((p) => p.k === 'net'
-    ? new THREE.MeshStandardMaterial({ color: p.color, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide })
-    : new THREE.MeshStandardMaterial({ color: p.color, ...CLAY, ...(p.k === 'solar' ? { metalness: 0.25, roughness: 0.4 } : {}) })), [built]);
-  const tyreGeo = useMemo(() => new THREE.TorusGeometry(0.42 * K, 0.17 * K, 8, 16), []);
-  const tyreMat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#2B2B2E', ...CLAY }), []);
+  const mats = useMemo(() => built.parts.map((p) => p.k === 'mesh'
+    ? new THREE.MeshStandardMaterial({ color: p.color, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide })
+    : new THREE.MeshStandardMaterial({ color: p.color, ...CLAY, ...(p.k === 'solar' ? { metalness: 0.25, roughness: 0.4 } : {}), ...(p.k === 'logDark' || p.k === 'frame' ? { side: THREE.DoubleSide } : {}) })), [built]);
   return (
     <group>
-      {built.parts.map((p, i) => <mesh key={i} geometry={p.geo} material={mats[i]} frustumCulled={false} receiveShadow castShadow={p.k !== 'dirt' && p.k !== 'grassPad' && p.k !== 'net' && p.k !== 'path'} />)}
-      {built.tyres.map((t, i) => <mesh key={i} geometry={tyreGeo} material={tyreMat} position={t.pos} rotation={[t.flat ? Math.PI / 2 : 0, 0, 0]} castShadow />)}
+      {built.parts.map((p, i) => <mesh key={i} geometry={p.geo} material={mats[i]} receiveShadow castShadow={!FLAT.has(p.k)} />)}
     </group>
   );
 }

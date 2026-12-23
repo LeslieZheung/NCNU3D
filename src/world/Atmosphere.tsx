@@ -321,7 +321,7 @@ export function FloatingIsland({ children }: { children: ReactNode }) {
     g.rotation.z = Math.sin(t * 0.23) * 0.006 * k;
     g.rotation.x = Math.sin(t * 0.31 + 1) * 0.005 * k;
     live.floatY = g.position.y;
-  });
+  }, -2); // 最先算：動物的位置（-1）、鏡頭（0）才跟得上這一格的島
   return <group ref={ref}>{children}</group>;
 }
 
