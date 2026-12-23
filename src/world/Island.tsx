@@ -1,7 +1,8 @@
 import { useFrame } from '@react-three/fiber';
 import { useMemo } from 'react';
 import * as THREE from 'three';
-import { CLAY } from '../lib/config';
+import { CLAY, M } from '../lib/config';
+import { CAFE_COURT } from './campusExtras';
 import { getGrid } from './grid';
 import { buildIslandGeometry } from './islandGeometry';
 import { withGrassSeason } from './season';
@@ -105,6 +106,26 @@ float gNoise(vec2 p) {
   return mat;
 }
 
+/**
+ * 學生餐廳的下沉廣場：地形格子 6 公尺一格，坡面會從圓形擋土牆裡面穿出來，把白色地磚切成一格一格的鋸齒
+ * → 擋土牆圍起來的圓裡面不畫草地（地磚、牆、樓梯自己是完整的；2026-12-23）
+ */
+function withCourtHole(mat: THREE.MeshStandardMaterial) {
+  const prev = mat.onBeforeCompile, [x, z] = CAFE_COURT.c, r = CAFE_COURT.r + 0.12;
+  mat.onBeforeCompile = (shader, renderer) => {
+    prev.call(mat, shader, renderer);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vHoleP;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvHoleP = position.xz - vec2(${(x * M).toFixed(3)}, ${(z * M).toFixed(3)});`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vHoleP;')
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\nif (dot(vHoleP, vHoleP) < ${((r * M) ** 2).toFixed(4)}) discard;`);
+  };
+  const key = mat.customProgramCacheKey.bind(mat);
+  mat.customProgramCacheKey = () => key() + '-hole';
+  return mat;
+}
+
 /** 池塘、溪流：會動的水（water.ts） */
 function pondMaterial() {
   const m = moving(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.22, metalness: 0.05, transparent: true, opacity: 0.94 }));
@@ -119,7 +140,7 @@ export function Island() {
     return {
       ...geo,
       // 草地的四季換色、石板縫都在著色器裡，換季不重建 mesh
-      landMat: withPaving(withGrassPatches(withGrassSeason(new THREE.MeshStandardMaterial({ vertexColors: true, ...CLAY })))),
+      landMat: withCourtHole(withPaving(withGrassPatches(withGrassSeason(new THREE.MeshStandardMaterial({ vertexColors: true, ...CLAY }))))),
       waterMat: pondMaterial(),
     };
   }, []);

@@ -17,7 +17,7 @@ export function SolarCarport() {
   const meshes = useMemo(() => {
     const g = getGrid();
     const K = M * 1.6;
-    const parts: Record<string, THREE.BufferGeometry[]> = { post: [], frame: [], pv: [], slab: [], panel: [] };
+    const parts: Record<string, THREE.BufferGeometry[]> = { post: [], frame: [], pv: [], slab: [], slabG: [], panel: [] };
     for (const [x0, z0, x1, z1] of [LIB_CARPORT]) {
     // 地形是斜的：棚頂照平均地面高度（照最高點算，低的那一側會浮太高）
     let top = 0, hi = -Infinity;
@@ -38,7 +38,7 @@ export function SolarCarport() {
       parts.pv.push(geo.translate((x + PW / 2) * M, top + 0.05, (z + PD / 2) * M));
     }
     }
-    for (const { q, strips } of CARPORTS) {
+    for (const { q, strips, green } of CARPORTS) {
       const P = (s: number, t: number): P2 => [0, 1].map((k) => (q[0][k] * (1 - s) + q[1][k] * s) * (1 - t) + (q[3][k] * (1 - s) + q[2][k] * s) * t) as P2;
       const W = Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]), D = Math.hypot(q[3][0] - q[0][0], q[3][1] - q[0][1]);
       let top = -Infinity;
@@ -56,7 +56,7 @@ export function SolarCarport() {
         const g0 = strips > 1 ? 0.8 / W : 0, s0 = k / strips + (k ? g0 : 0), s1 = (k + 1) / strips - (k < strips - 1 ? g0 : 0), sm = (s0 + s1) / 2;
         const Y = (s: number) => top + 0.09 * (1 - Math.abs(s - sm) / (sm - s0)); // 中間高、兩邊低（街景）
         for (const [a, b] of [[s0, sm], [sm, s1]]) {
-          for (const [dn, off] of [[false, 0], [true, -0.035]] as const) face(parts.slab, [P(a, 0), P(b, 0), P(b, 1), P(a, 1)], [Y(a) + off, Y(b) + off, Y(b) + off, Y(a) + off], dn);
+          for (const [dn, off] of [[false, 0], [true, -0.035]] as const) face(green ? parts.slabG : parts.slab, [P(a, 0), P(b, 0), P(b, 1), P(a, 1)], [Y(a) + off, Y(b) + off, Y(b) + off, Y(a) + off], dn);
           const na = Math.max(1, Math.round(((b - a) * W) / 4)), nb = Math.round(D / 2.6);
           for (let i = 0; i < na; i++) for (let j = 0; j < nb; j++) {
             const e = 0.05, u0 = a + ((b - a) * (i + e)) / na, u1 = a + ((b - a) * (i + 1 - e)) / na, v0 = (j + 0.07) / nb, v1 = (j + 0.93) / nb;
@@ -71,7 +71,7 @@ export function SolarCarport() {
         }
       }
     }
-    const color: Record<string, string> = { post: '#9EA4AB', frame: '#E8E8E4', pv: '#2E4A78', slab: '#B9BEC3', panel: '#2E4A78' };
+    const color: Record<string, string> = { post: '#9EA4AB', frame: '#E8E8E4', pv: '#2E4A78', slab: '#B9BEC3', slabG: '#C9DDBC', panel: '#2E4A78' };
     return Object.entries(parts).map(([k, gs]) => ({
       geo: mergeGeometries(gs)!,
       mat: new THREE.MeshStandardMaterial({ color: color[k], ...CLAY, ...(k === 'pv' || k === 'panel' ? { roughness: 0.3, metalness: 0.35 } : {}) }),

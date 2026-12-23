@@ -28,6 +28,7 @@ import { GATE_CLEAR } from './CampusGate';
 import { MOTO_RAMP_POLY, SEISMIC_POLY, stadium, STAR_PLAZA_POLY, TRACK, TRI_POLY } from './spotsHidden';
 import { NIGHT_LIT } from './buildingGeometry';
 import { GYM_CLEAR } from './gym';
+import { HUT_NO_LAMP } from './coffeeHutData';
 import { SLOPE_ART_CLEAR } from './SlopeArt';
 import { CARPORTS, DORM_LANE_CLEAR, LOTS, parkingRows, rowQuad } from './parking';
 import { carEdge, polyDist, roadWidth } from './roadNet';
@@ -128,7 +129,7 @@ export function placeLampsZoned(): Lamp[] {
   let curZone: LampZone = 'general';
   // 2026-12-22 使用者：「部分路燈在建築物內」→ 建築外牆 2 公尺、停車棚與球場頂棚 2 公尺、停車格裡、車道路面上都不放
   const [lx0, lz0, lx1, lz1] = LIB_CARPORT;
-  const solid = polyDist([...campus.buildings.map((b) => b.poly as P2[]), ...GYM_CLEAR, SEISMIC_POLY, SLOPE_ART_CLEAR, DORM_LANE_CLEAR, ...CARPORTS.map((c) => c.q as P2[]), [[lx0, lz0], [lx1, lz0], [lx1, lz1], [lx0, lz1]], ...campus.areas.filter((a) => a.kind === 'court').map((a) => a.poly as P2[])], 4);
+  const solid = polyDist([...campus.buildings.map((b) => b.poly as P2[]), ...GYM_CLEAR, SEISMIC_POLY, SLOPE_ART_CLEAR, ...HUT_NO_LAMP, DORM_LANE_CLEAR, ...CARPORTS.map((c) => c.q as P2[]), [[lx0, lz0], [lx1, lz0], [lx1, lz1], [lx0, lz1]], ...campus.areas.filter((a) => a.kind === 'court').map((a) => a.poly as P2[])], 4);
   const stalls = polyDist([...LOTS.map((l) => l.poly), ...parkingRows().filter((r) => r.pad).map(rowQuad)], 2);
   const free = (x: number, z: number, mid = false) => solid(x, z) > 2 && stalls(x, z) > 0.3 && (mid || carEdge(x, z) > 0.8);
   const dome = domeSpot();

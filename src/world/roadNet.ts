@@ -20,6 +20,29 @@ interface Seg { r: number; ax: number; az: number; dx: number; dz: number; L: nu
 /** 某一點對某一條路：離路緣多遠（路面內為負）、從中線指過來的方向、沿路距離 u、離中線多遠 s（有左右） */
 export interface Hit { r: number; d: number; gx: number; gz: number; u: number; s: number; tx: number; tz: number }
 
+/**
+ * 步道的彎道改成圓弧（2026-12-23 使用者：「步道有鋸齒狀」）：地圖上的彎是幾段直線折出來的，畫寬了就看得到一個個角。
+ * 每個 8–78 度的轉折換成一小段曲線；更急的（廣場的方角、丁字路口）本來就是直角，不動。偏離原線最多約 1.5 公尺
+ */
+export function roundBends(pts: P2[], cut = 6): P2[] {
+  const out: P2[] = [pts[0]];
+  for (let i = 1; i < pts.length - 1; i++) {
+    const a = pts[i - 1], b = pts[i], c = pts[i + 1];
+    const u: P2 = [b[0] - a[0], b[1] - a[1]], v: P2 = [c[0] - b[0], c[1] - b[1]], lu = Math.hypot(...u), lv = Math.hypot(...v);
+    if (lu < 0.05) continue;
+    const t = lv < 0.05 ? 0 : (Math.acos(Math.max(-1, Math.min(1, (u[0] * v[0] + u[1] * v[1]) / lu / lv))) * 180) / Math.PI;
+    if (t < 8 || t > 78) { out.push(b); continue; }
+    const q = Math.min(cut, lu * 0.48, lv * 0.48), n = Math.max(2, Math.ceil(t / 9));
+    const p0: P2 = [b[0] - (u[0] / lu) * q, b[1] - (u[1] / lu) * q], p1: P2 = [b[0] + (v[0] / lv) * q, b[1] + (v[1] / lv) * q];
+    for (let k = 0; k <= n; k++) {
+      const w = k / n, w0 = (1 - w) * (1 - w), w1 = 2 * w * (1 - w), w2 = w * w;
+      out.push([p0[0] * w0 + b[0] * w1 + p1[0] * w2, p0[1] * w0 + b[1] * w1 + p1[1] * w2]);
+    }
+  }
+  if (pts.length > 1) out.push(pts[pts.length - 1]);
+  return out;
+}
+
 const CELL = 10;
 export interface Net { roads: Road[]; at: (x: number, z: number) => Hit[] }
 

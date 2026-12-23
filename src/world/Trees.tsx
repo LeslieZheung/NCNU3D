@@ -4,7 +4,7 @@
 //  - 位置清單事先打散：畫質降級時只畫前面一部分，全島平均變疏，不會缺一塊
 //  - 換季：葉子的頂點登記到 season.ts（色號 × 明暗），只改這份幾何的頂點顏色
 import { GATE_CLEAR } from './CampusGate';
-import { HIDDEN_FOREST, LIB_BACK_FOREST, LIB_FRONT, LIB_SIDE_PLAZAS, LIB_TREES, NO_TREE_POLYS, SAC_WOODS, SHED_POLYS, SOUTH_FOREST, stadium, TRACK } from './spotsHidden';
+import { HIDDEN_FOREST, LIB_BACK_FOREST, LIB_FRONT, LIB_NORTH_CYPRESS, LIB_SIDE_PLAZAS, LIB_TREES, NO_TREE_POLYS, SAC_WOODS, SHED_POLYS, SOUTH_FOREST, stadium, TRACK } from './spotsHidden';
 import { pointInPoly, type P2 } from '../lib/geo';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo } from 'react';
@@ -155,6 +155,7 @@ function placeTrees(): Map<SpeciesId, Placement[]> {
   for (const [x, z] of HUM_CHERRIES) put('cherry', x, z, { row: true, free: true });
   for (const [x, z] of HUM_TREES) put('camphor', x, z, { row: true, free: true, d: 8.5 });
   for (const [x, z] of [...HUM_EAST_TREES, ...LIB_TREES]) put('camphor', x, z, { row: true });
+  for (const [x, z] of LIB_NORTH_CYPRESS) put('calocedrus', x, z, { row: true, free: true, d: 3.9 });
   put('pine5', EDU_NORTH_PINE[0], EDU_NORTH_PINE[1], { row: true });
 
   // 2. 指定樹種的樹列：櫻花（櫻花步道、往福安宮）、勵學坡兩側的台灣肖楠

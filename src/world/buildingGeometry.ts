@@ -426,7 +426,9 @@ const REAL_FLOORS: Record<string, number> = {
 export const NIGHT_LIT = new Set(['男生宿舍', '女生宿舍', '男研究生宿舍', '女研究生宿舍', '學生活動中心', '體育健康中心', '學生餐廳', '圖書資訊大樓']);
 
 /** 照空拍整棟另外畫的大樓：名稱 → 蓋法（回傳屋頂最高點） */
-const CUSTOM: Record<string, (ctx: KitCtx, b: Building) => number> = { 人文學院: buildHumanities, 教育學院: buildEducation, 綜合教學大樓: buildGeneral, 行政大樓: buildAdmin, 管理學院: buildManagement, 圖書資訊大樓: buildLibrary, 學生活動中心: buildSac, 體育健康中心: buildGym, 學生餐廳: buildCafe, 學人會館: buildGuest, 教職員公寓: buildApt, 教職員宿舍: buildHouse, 校長宿舍: buildHouse, 副校長宿舍A: buildHouse, 副校長宿舍B: buildHouse, 男生宿舍: (c) => buildDorm('男生宿舍', c), 女生宿舍: (c) => buildDorm('女生宿舍', c), 男研究生宿舍: (c) => buildGrad('男研究生宿舍', c), 女研究生宿舍: (c) => buildGrad('女研究生宿舍', c),
+const CUSTOM: Record<string, (ctx: KitCtx, b: Building) => number> = {
+  咖啡塾: (c) => c.baseY + 0.8, // 整棟畫在 CoffeeHut.tsx（2026-12-23），這裡只回報高度
+  人文學院: buildHumanities, 教育學院: buildEducation, 綜合教學大樓: buildGeneral, 行政大樓: buildAdmin, 管理學院: buildManagement, 圖書資訊大樓: buildLibrary, 學生活動中心: buildSac, 體育健康中心: buildGym, 學生餐廳: buildCafe, 學人會館: buildGuest, 教職員公寓: buildApt, 教職員宿舍: buildHouse, 校長宿舍: buildHouse, 副校長宿舍A: buildHouse, 副校長宿舍B: buildHouse, 男生宿舍: (c) => buildDorm('男生宿舍', c), 女生宿舍: (c) => buildDorm('女生宿舍', c), 男研究生宿舍: (c) => buildGrad('男研究生宿舍', c), 女研究生宿舍: (c) => buildGrad('女研究生宿舍', c),
   ...Object.fromEntries(['科技一館', '科技二館', '科技三館', '科技四館'].map((n) => [n, (c: KitCtx) => buildTech(n, c)])) };
 
 export function getBuildings(): BuildingBuild {
@@ -536,10 +538,10 @@ function buildBuildings(): BuildingBuild {
     // 行政大樓兩翼：街景（2026 年 10 月）是跟其他學院一樣的紅磚、頂樓一圈灰白；學生活動中心：上層白色、一樓紅磚
     // 學人會館（2026-12-09 使用者附照片）：淺灰牆、每層一道灰色橫帶、灰色雙坡屋頂
     const isGuest = name === '學人會館';
-    const wall: MatKey = isGuest ? 'wall:greystone' : isLib ? 'wall:stone' : isGrad ? 'wall:tan' : isSAC || isEduGroup || isUgDorm ? 'wall:white' : isAdmin || name === '咖啡塾' ? 'wall:coral' : WALL[b.style]; // 咖啡塾：紅磚小屋（2025/3 照片）
+    const wall: MatKey = isGuest ? 'wall:greystone' : isLib ? 'wall:stone' : isGrad ? 'wall:tan' : isSAC || isEduGroup || isUgDorm ? 'wall:white' : isAdmin ? 'wall:coral' : WALL[b.style]; // 咖啡塾：紅磚小屋（2025/3 照片）
     const isDorm = b.style === 'band' || isGrad || isUgDorm;
     const lineKey: MatKey = isGrad || isLib || isGuest ? 'band:grey' : isDorm ? 'band:coral' : 'trim';
-    const roofTone = isAdmin || name === '咖啡塾' || isUgDorm || isGrad || isGuest ? 2 : 0; // 研究生宿舍走平屋頂（衛星圖：平頂＋灰色機房）
+    const roofTone = isAdmin || isUgDorm || isGrad || isGuest ? 2 : 0; // 研究生宿舍走平屋頂（衛星圖：平頂＋灰色機房）
 
     // 圖資大樓正面兩翼：OSM 兩翼長度不一樣（北翼約 25.6、南翼約 19.6 公尺），各自照長度切開間會變成左三右二
     // （2026-12-08 使用者：「圖書館窗戶不對稱 左三右二 修改成一樣數量」）→ 門廊兩側朝外的牆，開間數一律取兩翼平均

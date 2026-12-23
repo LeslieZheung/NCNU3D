@@ -3,6 +3,7 @@
 // 石台前角一塊黑色石碑，靠馬路那一側一排方形石樁。
 // 跟街景比放大約 1.6 倍（Q 版：不放大的話鳥瞰時只有一個小點）。
 
+import type { P2 } from '../lib/geo';
 import { useFrame } from '@react-three/fiber';
 import { useMemo } from 'react';
 import * as THREE from 'three';
@@ -22,6 +23,11 @@ export function domeSpot() {
 }
 
 const S = 1.6; // Q 版放大
+/** 石台範圍（公尺，往內收 0.4）：步道停在邊上，不從石台面穿出來 */
+export function DOME_PLAT(): P2[] {
+  const { x, z, ux, uz } = domeSpot(), w = (0.6 * S) / M - 0.4, d = (0.45 * S) / M - 0.4;
+  return ([[-w, -d], [w, -d], [w, d], [-w, d]] as P2[]).map(([a, b]) => [x + ux * a + uz * b, z + uz * a - ux * b]);
+}
 
 function buildDome() {
   const g = getGrid();

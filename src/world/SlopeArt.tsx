@@ -12,7 +12,7 @@ const COLORS = { steel: '#C9D0D6', inner: '#59626C', edge: '#E8EDF1', stone: '#D
 function build() {
   const P = makeProps(COLORS, ['steel', 'edge']), { A } = P, K = P.at(SLOPE_ART.at, SLOPE_ART.deg);
   const pad = (c: 'base' | 'border', r: number, lift: number) => drapePad(A(c), ([[-r, 0], [0, -r], [r, 0], [0, r]] as P2[]).map(([a, b]) => K.xz(a, b)), lift, K.baseY);
-  pad('border', 5.4, 0.05); pad('base', 4.8, 0.058);
+  pad('border', 5.4, 0.05); pad('base', 4.8, 0.068);
   const W = 2.3, H = 0.78, N = 20;
   for (const s of [-1, 1]) {
     const B = (a: number) => s * (2.0 + 0.35 * (1 - (a / W) ** 2)); // 板子微微往外彎
@@ -34,6 +34,8 @@ function build() {
   for (const s of [-1, 1]) for (let i = 0; i < 6; i++) { const a = -1.3 + i * 0.5; K.rod('steel', [a, s * 1.5, 0.065], [a + 0.5, s * 0.75, 0.13], 0.011, 5); }
   return P.parts();
 }
+/** 菱形台座（步道停在邊上） */
+export const SLOPE_ART_BASE: P2[] = ([[-5.3, 0], [0, -5.3], [5.3, 0], [0, 5.3]] as P2[]).map(([a, b]) => { const t = (SLOPE_ART.deg * Math.PI) / 180, c = Math.cos(t), s = Math.sin(t); return [SLOPE_ART.at[0] + c * a - s * b, SLOPE_ART.at[1] + s * a + c * b]; });
 /** 樹、路燈讓開 */
 export const SLOPE_ART_CLEAR: P2[] = [[62, -56], [80, -56], [80, -36], [62, -36]];
 export const SlopeArt = () => <PropMeshes build={build} />;
