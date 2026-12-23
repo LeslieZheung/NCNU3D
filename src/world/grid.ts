@@ -639,6 +639,83 @@ function buildGrid(): Grid {
     hw[id] = (hBase[id] - 0.9) * M;
   }
 
+  // 水邊的岸一定要比水面高一點：有斜坡的地方，低的那一側會低於水面，水面看起來像浮著、岸邊缺一塊
+  for (let id = nx + 1; id < N - nx - 1; id++) {
+    if (!inside[id] || cover[id] === C.Water) continue;
+    let n = 0, y = 0;
+    for (const o of [-1, 1, -nx, nx, -nx - 1, -nx + 1, nx - 1, nx + 1]) if (inside[id + o] && cover[id + o] === C.Water) { n++; y = Math.max(y, hw[id + o]); }
+    if (n && sdf[id] > 10 && h[id] < y + 0.03) { hr[id] += y + 0.03 - h[id]; h[id] = y + 0.03; }
+  }
+
+  // 7-路. 車道整平（2026-12-23 使用者：體育館前面的機車道在模型裡是斜的，實際路面是平的；2025/3 街景也是）：
+  //     地形是平滑過的山坡，路順著山坡會左右傾斜（體育館東側量到 35%）。真的馬路是挖填出來的：
+  //     每條車道先沿路算一條順的縱坡，路面到兩側 6 公尺拉成同一個高度，再用 9 公尺接回原來的山坡。
+  //     房子、廣場、球場、水面已經各自整平，不動；停車場靠路的那一邊跟路同高（車才開得進去）。
+  const roadAmt = new Float32Array(N); // 0～1：這一格有多靠近車道（後面墊高地面的步驟要讓開）
+  {
+    const at = (x: number, z: number) => {
+      const fx = (x - x0) / CELL_M - 0.5, fz = (z - z0) / CELL_M - 0.5, i = Math.floor(fx), k = Math.floor(fz), u = fx - i, v = fz - k;
+      let s = 0, w = 0;
+      for (const [a, b, ww] of [[i, k, (1 - u) * (1 - v)], [i + 1, k, u * (1 - v)], [i, k + 1, (1 - u) * v], [i + 1, k + 1, u * v]] as const) {
+        if (a < 0 || b < 0 || a >= nx || b >= nz || !inside[b * nx + a]) continue;
+        s += h[b * nx + a] * ww; w += ww;
+      }
+      return w > 0 ? s / w : null;
+    };
+    type Way = { half: number; main: boolean; x: number[]; z: number[]; y: number[] };
+    const STEP = 2, ways: Way[] = [];
+    for (const r of campus.roads) {
+      if (r.kind !== 'main' && r.kind !== 'service') continue;
+      const q: Way = { half: r.w / 2, main: r.kind === 'main', x: [], z: [], y: [] };
+      const flush = () => { if (q.x.length > 1) ways.push({ ...q, x: [...q.x], z: [...q.z], y: [...q.y] }); q.x.length = q.z.length = q.y.length = 0; };
+      for (let s = 1; s < r.pts.length; s++) {
+        const [ax, az] = r.pts[s - 1], [bx, bz] = r.pts[s], n = Math.max(1, Math.round(Math.hypot(bx - ax, bz - az) / STEP));
+        for (let t = s === 1 ? 0 : 1; t <= n; t++) {
+          const x = ax + ((bx - ax) * t) / n, z = az + ((bz - az) * t) / n, y = at(x, z);
+          if (y === null) flush(); else { q.x.push(x); q.z.push(z); q.y.push(y); }
+        }
+      }
+      flush();
+    }
+    // 縱坡：前後 16 公尺平均，頭尾不動（才接得上別條路）
+    for (const w of ways) {
+      const raw = w.y.slice(), n = raw.length, R = Math.round(16 / STEP);
+      for (let i = 0; i < n; i++) {
+        const q = Math.min(R, i, n - 1 - i);
+        let s = 0, sw = 0;
+        for (let j = -q; j <= q; j++) { const k = 1 - Math.abs(j) / (q + 1); s += raw[i + j] * k; sw += k; }
+        w.y[i] = s / sw;
+      }
+    }
+    // 岔路的頭尾接到另一條路算出來的高度，25 公尺內慢慢接回自己的縱坡
+    for (const w of ways) for (const end of [0, w.x.length - 1]) {
+      let best = 5, y = NaN;
+      for (const o of ways) if (o !== w) for (let i = 1; i < o.x.length - 1; i++) { const d = Math.hypot(o.x[i] - w.x[end], o.z[i] - w.z[end]); if (d < best) { best = d; y = o.y[i]; } }
+      if (Number.isNaN(y)) continue;
+      const dy = y - w.y[end], K = Math.round(25 / STEP);
+      for (let j = 0; j < Math.min(K, w.x.length); j++) w.y[Math.abs(end - j)] += dy * (1 - j / K);
+    }
+    // 每一格看附近所有的路，越近越聽誰的
+    const sum = new Float64Array(N), wgt = new Float64Array(N), amt = roadAmt, FLAT = 6, SIDE = 9;
+    for (const w of ways) for (let i = 0; i < w.x.length; i++) {
+      const R = w.half + FLAT + SIDE, i0 = Math.max(0, Math.floor((w.x[i] - R - x0) / CELL_M)), i1 = Math.min(nx - 1, Math.ceil((w.x[i] + R - x0) / CELL_M));
+      const k0 = Math.max(0, Math.floor((w.z[i] - R - z0) / CELL_M)), k1 = Math.min(nz - 1, Math.ceil((w.z[i] + R - z0) / CELL_M));
+      for (let k = k0; k <= k1; k++) for (let a = i0; a <= i1; a++) {
+        const id = k * nx + a, d = Math.hypot(cx(a) - w.x[i], cz(k) - w.z[i]), t = Math.max(0, Math.min(1, (R - d) / SIDE));
+        if (t <= 0 || !inside[id]) continue;
+        const k2 = 1 / (d * d + 2) ** 4;
+        sum[id] += w.y[i] * k2; wgt[id] += k2;
+        amt[id] = Math.max(amt[id], t * t * (3 - 2 * t));
+      }
+    }
+    const KEEP = new Set<number>([C.Water, C.Building, C.Paved, C.Plaza, C.Court, C.Track]);
+    for (let id = 0; id < N; id++) {
+      if (!amt[id] || KEEP.has(cover[id])) continue;
+      const dy = (sum[id] / wgt[id] - h[id]) * amt[id];
+      h[id] += dy; hr[id] += dy;
+    }
+  }
+
   // 7a. 田徑場：平滑會把西側陡坡的高度滲進跑道（跑道內高低差將近 4 公尺，跑道板比內場高、邊緣鋸齒；2026-12-09 使用者「操場破圖」）
   //     → 平滑之後跑道＋內場（外擴 1.5 公尺）壓成同一個高度，外面 8 公尺平順接回原地面
   {
@@ -706,7 +783,7 @@ function buildGrid(): Grid {
         if (x >= lx ? !inMg || d > CELL_M * 1.2 : d > W) continue;
         const t = x >= lx || d <= FULL ? 1 : 1 - (d - FULL) / (W - FULL);
         const y = base + RISE * t * t * (3 - 2 * t);
-        if (y > h[id]) { const dy = y - h[id]; h[id] += dy; hr[id] += dy; }
+        if (y > h[id]) { const dy = (y - h[id]) * (1 - roadAmt[id]); h[id] += dy; hr[id] += dy; }
       }
     }
   }
@@ -734,11 +811,15 @@ function buildGrid(): Grid {
         if (!inside[id] || cover[id] === C.Water || cover[id] === C.Building) continue;
         const x = cx(i), z = cz(k);
         if (x < X0 - FADE || x > X1 + 2 || z < Z0 - FADE || z > Z1 + FADE) continue;
-        const tx = Math.min(1, Math.max(0, (x - X0) / (X1 - X0)));
+        // 機車道自己是平的：路面左右都用路中線那裡的高度（2026-12-23 使用者）
+        const xr = -360 - (41 * (z + 328)) / 360, xs = x + (xr - x) * (Math.abs(x - xr) < 24 ? roadAmt[id] : 0);
+        const tx = Math.min(1, Math.max(0, (xs - X0) / (X1 - X0)));
         const target = hLow + (hLibFloor - hLow) * (tx * tx * (3 - 2 * tx));
         const ox = Math.max(0, X0 - x), oz = Math.max(0, Z0 - z, z - Z1);
         const w = Math.max(0, 1 - Math.hypot(ox, oz) / FADE);
-        const ww = w * w * (3 - 2 * w);
+        // 圖書館以南（z > -45）是往學生餐廳下去的坡：55 公尺內慢慢接回原地面（以前切在 z = 85，跟旁邊差了 10 公尺，車道和停車場中間有斷崖）
+        const s0 = Math.max(0, Math.min(1, (10 - z) / 55));
+        const ww = w * w * (3 - 2 * w) * s0 * s0 * (3 - 2 * s0);
         const dy = (target - h[id]) * ww;
         h[id] += dy; hr[id] += dy;
       }
@@ -800,7 +881,7 @@ function buildGrid(): Grid {
         if (d > W) continue;
         const t = d <= FULL ? 1 : 1 - (d - FULL) / (W - FULL);
         const y = base + RISE * t * t * (3 - 2 * t);
-        if (y > h[id]) { const dy = y - h[id]; h[id] += dy; hr[id] += dy; }
+        if (y > h[id]) { const dy = (y - h[id]) * (1 - roadAmt[id]); h[id] += dy; hr[id] += dy; } // 馬路不跟著墊高
       }
     }
   }
@@ -817,7 +898,7 @@ function buildGrid(): Grid {
         let d = PS.some((P) => pointInPoly(q, z, P)) ? 0 : Infinity;
         if (d) for (const P of PS) for (let e = 0; e < P.length; e++) { const a = P[e], b = P[(e + 1) % P.length]; d = Math.min(d, distToSeg(q, z, a[0], a[1], b[0], b[1])); }
         if (d > (cover[id] === C.Building ? 5 : 11)) continue; // 牆腳內側也墊高，鋪面才貼得平
-        const w = d < 4 ? 1 : 1 - (d - 4) / 7, dy = (y - h[id]) * w * w * (3 - 2 * w);
+        const w = d < 4 ? 1 : 1 - (d - 4) / 7, dy = (y - h[id]) * w * w * (3 - 2 * w) * (d > 0 ? 1 - roadAmt[id] : 1);
         if (dy > 0) { h[id] += dy; hr[id] += dy; }
       }
     }
@@ -836,8 +917,27 @@ function buildGrid(): Grid {
     if (n) for (const [id, d] of cs) {
       const q = cx(id % nx), z = cz(Math.floor(id / nx));
       const road = (pts: P2[], r0: number, r1: number) => { let m = Infinity; for (let e = 1; e < pts.length; e++) m = Math.min(m, distToSeg(q, z, pts[e - 1][0], pts[e - 1][1], pts[e][0], pts[e][1])); return Math.max(0, Math.min(1, (m - r0) / (r1 - r0))); };
-      const w = Math.min(d < 6 ? 1 : 1 - (d - 6) / 9, road(HWY21, 9, 15), road(CAR_ROAD_OUT, 5.5, 9.5)), dy = (sum / n - h[id]) * w * w * (3 - 2 * w); // 兩旁的路照原來的坡度
+      const w = Math.min(d < 6 ? 1 : 1 - (d - 6) / 9, road(HWY21, 9, 15), road(CAR_ROAD_OUT, 5.5, 9.5)), dy = (sum / n - h[id]) * w * w * (3 - 2 * w) * (d < 5 ? 1 : 1 - roadAmt[id]); // 兩旁的路照原來的坡度
       h[id] += dy; hr[id] += dy;
+    }
+  }
+
+  // 車道附近的格子不要扭曲：四個角不在同一個平面上時，草地的三角形會跟路面差到 0.8 公尺以上、從路面刺出來
+  {
+    const LIM = 1.4 * M, fix = new Set<number>([C.Water, C.Building, C.Paved, C.Plaza, C.Court, C.Track]);
+    for (let it = 0; it < 24; it++) {
+      let bad = 0;
+      for (let k = 0; k < nz - 1; k++) for (let i = 0; i < nx - 1; i++) {
+        const a = k * nx + i, q = [a, a + 1, a + nx, a + nx + 1];
+        if (Math.max(...q.map((id) => roadAmt[id])) < 0.95 || q.some((id) => !inside[id])) continue;
+        const t = h[q[0]] + h[q[3]] - h[q[1]] - h[q[2]], over = Math.abs(t) - LIM;
+        if (over <= 0) continue;
+        const free = [0, 1, 2, 3].filter((j) => !fix.has(cover[q[j]]));
+        if (!free.length) continue;
+        bad++;
+        for (const j of free) { const dy = ((j === 0 || j === 3 ? -1 : 1) * Math.sign(t) * over) / free.length; h[q[j]] += dy; hr[q[j]] += dy; }
+      }
+      if (!bad) break;
     }
   }
 

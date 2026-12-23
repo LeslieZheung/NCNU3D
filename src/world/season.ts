@@ -3,10 +3,10 @@
 //  - 樹冠：每一種樹共用一份幾何，直接改那份幾何的頂點顏色（幾百個頂點）→ 幾千棵樹一起變
 //
 // 指定色：
-//   春櫻   櫻花樹 #FFB7C5、草地 #7CB342
-//   夏綠   樹冠 #388E3C、草地 #558B2F
-//   秋冬落羽松 樹冠 #E65100、#FFB300（金橘雙色）、草地 #9E9D24
-// 松樹是常綠樹，四季都維持深綠（只有櫻花與闊葉樹換色）。
+//   春櫻   草地 #7CB342
+//   夏綠   草地 #558B2F
+//   秋冬落羽松 草地 #9E9D24
+// 樹的四季顏色跟著樹種走（trees/species.ts）：落羽松轉橘紅、台灣欒樹黃花紅果、櫻花春天粉紅；樟樹、茄苳、松柏四季常綠。
 
 import * as THREE from 'three';
 import type { Season } from '../state/store';
@@ -45,48 +45,25 @@ export function withGrassSeason(mat: THREE.MeshStandardMaterial) {
 }
 
 // ---- 樹冠 ----
+/** [春、夏、秋冬] 三色 */
 export type SeasonColors = [THREE.Color, THREE.Color, THREE.Color];
-/** 樹的每一塊樹冠：[春, 夏, 秋] 三色；null = 不換色（樹幹、松樹） */
-export const CANOPY: Record<'cherry' | 'broad', SeasonColors[]> = {
-  cherry: [
-    [c('#FFB5C5'), c('#388E3C'), c('#E65100')],
-    [c('#ffcad5'), c('#43a047'), c('#FFB300')],
-    [c('#f6a0b4'), c('#2f7d33'), c('#d84a00')],
-  ],
-  // 參考圖的樹：飽和的黃綠（亮面）配深綠（暗面由每個頂點的明暗處理）
-  broad: [
-    [c('#6CAF3F'), c('#3F9142'), c('#E65100')],
-    [c('#79BA47'), c('#4C9C45'), c('#FFB300')],
-    [c('#62A63B'), c('#378A3D'), c('#F08A00')],
-  ],
-};
-
-/** 一段樹冠頂點：start／count、四季三色、每個頂點的明暗（上亮下暗，乘在顏色上） */
-export interface Part { start: number; count: number; pal: SeasonColors; shade?: Float32Array }
-const TREE_GEOS: Array<{ geo: THREE.BufferGeometry; parts: Part[] }> = [];
-/** Trees 建好幾何後登記：哪幾段頂點是樹冠、各季什麼顏色 */
-export function registerTreeGeometry(geo: THREE.BufferGeometry, parts: Part[]) {
-  TREE_GEOS.push({ geo, parts });
-  applyTree(geo, parts);
+/** 一份樹的幾何：每個頂點用哪一組顏色（255＝木頭，不換色）、多亮；各樹種的顏色在 trees/species.ts */
+interface Foliage { geo: THREE.BufferGeometry; pal: SeasonColors[]; idx: Uint8Array; shade: Float32Array }
+const TREE_GEOS: Foliage[] = [];
+/** Trees 建好幾何後登記，換季時只改這些頂點的顏色 */
+export function registerTreeGeometry(t: Foliage) {
+  TREE_GEOS.push(t);
+  applyTree(t);
 }
 
-const tmp = new THREE.Color();
-function applyTree(geo: THREE.BufferGeometry, parts: Part[]) {
-  const attr = geo.getAttribute('color') as THREE.BufferAttribute;
-  const arr = attr.array as Float32Array;
+function applyTree({ geo, pal, idx, shade }: Foliage) {
+  const attr = geo.getAttribute('color') as THREE.BufferAttribute, arr = attr.array as Float32Array;
   const [a, b, d] = seasonNow.w;
-  for (const p of parts) {
-    tmp.setRGB(
-      p.pal[0].r * a + p.pal[1].r * b + p.pal[2].r * d,
-      p.pal[0].g * a + p.pal[1].g * b + p.pal[2].g * d,
-      p.pal[0].b * a + p.pal[1].b * b + p.pal[2].b * d,
-    );
-    for (let i = p.start; i < p.start + p.count; i++) {
-      const k = p.shade ? p.shade[i - p.start] : 1;
-      arr[i * 3] = tmp.r * k;
-      arr[i * 3 + 1] = tmp.g * k;
-      arr[i * 3 + 2] = tmp.b * k;
-    }
+  const now = pal.map((p) => [p[0].r * a + p[1].r * b + p[2].r * d, p[0].g * a + p[1].g * b + p[2].g * d, p[0].b * a + p[1].b * b + p[2].b * d]);
+  for (let i = 0; i < idx.length; i++) {
+    if (idx[i] === 255) continue;
+    const c = now[idx[i]], k = shade[i];
+    arr[i * 3] = c[0] * k; arr[i * 3 + 1] = c[1] * k; arr[i * 3 + 2] = c[2] * k;
   }
   attr.needsUpdate = true;
 }
@@ -110,7 +87,7 @@ export function stepSeason(season: Season, dt: number) {
   target.set(0, 0, 0);
   for (let i = 0; i < 3; i++) target.addScaledVector(GRASS_MUL[i], w[i]);
   grassUniform.value.copy(target);
-  for (const t of TREE_GEOS) applyTree(t.geo, t.parts);
+  for (const t of TREE_GEOS) applyTree(t);
 }
 
 /** 花瓣／落葉顏色：春天粉紅花瓣、夏天少量綠葉、秋冬金橘落葉 */

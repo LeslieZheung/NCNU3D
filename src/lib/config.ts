@@ -14,10 +14,9 @@ export const LAYER = LAYER_M * M;
 /** 高程 560 公尺（校園主台地）＝ y 0 */
 export const BASE_ELEV = 560;
 
-/** 地形高度照實（1 倍）；建築與樹放大一些，微縮模型才看得清楚 */
+/** 地形高度照實（1 倍）；建築放大一些，微縮模型才看得清楚（樹的比例在 world/Trees.tsx） */
 export const TERRAIN_EXAG = 1;
 export const BUILDING_EXAG = 1.8;
-export const TREE_EXAG = 1.5;
 
 /** 一層樓 3.6 公尺、一個開間（窗）4 公尺 */
 export const FLOOR_M = 3.6;
@@ -35,8 +34,8 @@ export const MAX_DPR = 2;
 /** 陰影貼圖：島嶼 ~150 單位寬，2048 約 0.75 公尺一個像素 */
 export const SHADOW_MAP = 2048;
 
-/** 樹的上限（黏土風的樹比較胖、頂點比較多，數量少一點也比較可愛） */
-export const MAX_TREES = 6500; // 2026-12-08 全校道路兩側都種樹（行道樹約 1,700 棵另算在這裡面）
+/** 樹的上限：以街景最茂密的樣子為準，全部照正射影像種（2026-12-23 使用者）；手機少一些 */
+export const MAX_TREES = LITE ? 16000 : 32000;
 
 // ---------- 黏土玩具風（Stylized Clay / Toy Diorama） ----------
 // 規格書的數字（圓角 0.15、草皮平台厚 0.6）是以「島寬約 18 單位」的小場景為準；

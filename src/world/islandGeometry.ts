@@ -8,6 +8,9 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CAP_CLAY, CAP_GREEN, CELL_M, M, RIM_M } from '../lib/config';
+import { canopyAt } from '../data/treeSpots';
+import { campus } from '../data/types';
+import { pointInPoly } from '../lib/geo';
 import { BASE_STYLE, EDGE_COLORS } from './baseStyle';
 import { C, type Grid } from './grid';
 import { LIB_CUT_BOX, LIB_CUTS } from './librarySunkenData';
@@ -32,11 +35,22 @@ export const TOP_COLOR: Record<number, THREE.Color> = {
   [C.Court]: col('#7CB855'),
   [C.Field]: col('#7FC45B'),
   [C.Track]: col('#7CB855'),
-  [C.Water]: col('#7FBFD0'),
+  [C.Water]: col('#6E9450'), // 池底、岸邊：帶點土色的草（水面另外畫，見下面）
   [C.Building]: col('#7CB855'),
 };
 const GRASSY = new Set<number>([C.Forest, C.Green, C.Lawn, C.Park, C.Residential, C.Field, C.Main, C.Service, C.Foot, C.Plaza, C.Parking, C.Paved, C.Court, C.Track, C.Building]);
 const TILED = new Set<number>();
+/** 樹蔭底下的地面：落葉、低矮的蕨類，比草坪暗、偏褐（街景 r32、r60）；照正射影像的樹冠覆蓋（10 公尺一格）漸變 */
+const FLOOR = col('#4A7436');
+const SHADED = new Set<number>([C.Outside, C.Forest, C.Green, C.Park, C.Residential]);
+const shade = new THREE.Color();
+function topColor(cv: number, x: number, z: number) {
+  const base = TOP_COLOR[cv] ?? TOP_COLOR[C.Green];
+  if (!SHADED.has(cv)) return base;
+  let n = 0;
+  for (const [dx, dz] of [[0, 0], [7, 0], [-7, 0], [0, 7], [0, -7]]) if (canopyAt(x + dx, z + dz) || !pointInPoly(x + dx, z + dz, campus.boundary as Array<[number, number]>)) n++;
+  return shade.copy(base).lerp(FLOOR, (n / 5) * 0.72);
+}
 
 const WALL_GREEN = col('#7CB855');
 const WALL_GREEN_LO = col('#5E9A40');
@@ -130,7 +144,7 @@ export function buildIslandGeometry(g: Grid): IslandGeometry {
     if (cTop[id] < 0) {
       const i = id % nx, k = (id / nx) | 0;
       const cv = cover[id];
-      cTop[id] = top.add(xs(i), h[id], zs(k), TOP_COLOR[cv] ?? TOP_COLOR[C.Green], GRASSY.has(cv) ? 1 : 0, TILED.has(cv) ? 1 : 0);
+      cTop[id] = top.add(xs(i), h[id], zs(k), topColor(cv, xs(i) / M, zs(k) / M), GRASSY.has(cv) ? 1 : 0, TILED.has(cv) ? 1 : 0);
       cUnder[id] = under.add(xs(i), hr[id] - CAP_TOTAL, zs(k), UNDER);
     }
     return id;
@@ -240,16 +254,27 @@ export function buildIslandGeometry(g: Grid): IslandGeometry {
   const water = new Buf();
   const wIdx = new Int32Array(nx * nz).fill(-1);
   const wCross = new Map<number, number>();
-  const isW = (id: number) => inside[id] === 1 && cover[id] === C.Water;
+  // 水面往外多鋪一格：岸比水高的地方，水面伸進地底下，露出來的就是地形跟水面自然相交的圓滑岸線（不是一格一格的折線）
+  const wet = new Uint8Array(nx * nz), lvl = new Float32Array(nx * nz), around = [-1, 1, -nx, nx, -nx - 1, -nx + 1, nx - 1, nx + 1];
+  for (let id = 0; id < nx * nz; id++) if (inside[id] && cover[id] === C.Water) { wet[id] = 1; lvl[id] = hw[id]; }
+  for (let id = nx + 1; id < nx * nz - nx - 1; id++) {
+    if (wet[id] || !inside[id]) continue;
+    let n = 0, y = 0;
+    for (const o of around) if (cover[id + o] === C.Water && inside[id + o]) { n++; y += hw[id + o]; }
+    if (n && h[id] > y / n + 0.015) { wet[id] = 2; lvl[id] = y / n; }
+  }
+  const isW = (id: number) => wet[id] > 0;
+  /** 水深（0＝岸邊、1＝1.6 公尺以上），岸邊的水線、深淺都看它 */
+  const deep = (id: number) => Math.max(-1, Math.min(1, (lvl[id] - h[id]) / (1.6 * M)));
   const wCorner = (id: number) => {
-    if (wIdx[id] < 0) wIdx[id] = water.add(xs(id % nx), hw[id], zs((id / nx) | 0), WATER);
+    if (wIdx[id] < 0) wIdx[id] = water.add(xs(id % nx), lvl[id], zs((id / nx) | 0), WATER, deep(id));
     return wIdx[id];
   };
   const wCrossV = (a: number, b: number, key: number) => {
     let v = wCross.get(key);
     if (v === undefined) {
       const x = (xs(a % nx) + xs(b % nx)) / 2, z = (zs((a / nx) | 0) + zs((b / nx) | 0)) / 2;
-      v = water.add(x, hw[a], z, WATER);
+      v = water.add(x, lvl[a], z, WATER, Math.min(0, deep(a)));
       wCross.set(key, v);
     }
     return v;

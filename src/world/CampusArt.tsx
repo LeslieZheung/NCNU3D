@@ -9,12 +9,14 @@
 
 import { useMemo } from 'react';
 import * as THREE from 'three';
-import { CLAY, M } from '../lib/config';
+import { CLAY, LITE, M } from '../lib/config';
 import { Acc, block, rectAt, tube, type V3 } from './buildingGeometry';
 import { getGrid, groundY, THEATER } from './grid';
 import { giantTreeSpot } from './NcnuLetters';
-import { CANOPY, registerTreeGeometry } from './season';
-import { broadTree } from './treeGeometry';
+import { registerTreeGeometry } from './season';
+import { moving } from './water';
+import { buildTree, leafy } from './trees/build';
+import { SPECIES } from './trees/species';
 
 type P2 = [number, number];
 
@@ -140,24 +142,25 @@ function build() {
   };
 }
 
-/** 大草原 I ♥ NCNU 旁邊的大樹：闊葉樹放大約四倍，樹冠寬將近 30 公尺 */
+/** 大草原 I ♥ NCNU 旁邊的大榕樹：樹冠寬約 30 公尺、高約 20 公尺 */
+const GIANT: V3 = [(30 * M) / SPECIES.banyan.w, (20 * 0.16) / SPECIES.banyan.h, (30 * M) / SPECIES.banyan.w];
 function GiantTree() {
   const t = useMemo(() => {
     const spot = giantTreeSpot();
     if (!spot) return null;
-    const tg = broadTree(CANOPY.broad, 3);
-    registerTreeGeometry(tg.geo, tg.canopy);
+    const tg = buildTree('banyan', 3);
+    registerTreeGeometry(tg);
     const y = groundY(getGrid(), spot.x, spot.z) ?? 0;
-    return { geo: tg.geo, pos: [spot.x * M, y - 0.03, spot.z * M] as V3, mat: new THREE.MeshStandardMaterial({ vertexColors: true, ...CLAY }) };
+    return { geo: tg.geo, pos: [spot.x * M, y - 0.03, spot.z * M] as V3, mat: LITE ? new THREE.MeshStandardMaterial({ vertexColors: true, ...CLAY }) : leafy(new THREE.MeshStandardMaterial({ vertexColors: true, ...CLAY })) };
   }, []);
   if (!t) return null;
-  return <mesh geometry={t.geo} material={t.mat} position={t.pos} scale={[0.9, 0.5, 0.9]} rotation={[0, 0.7, 0]} castShadow receiveShadow />;
+  return <mesh geometry={t.geo} material={t.mat} position={t.pos} scale={GIANT} rotation={[0, 0.7, 0]} castShadow receiveShadow />;
 }
 
 export function CampusArt() {
   const built = useMemo(build, []);
   const mats = useMemo(() => built.parts.map((p) => new THREE.MeshStandardMaterial({ color: p.color, ...CLAY })), [built]);
-  const waterMat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#4E7E93', roughness: 0.15, metalness: 0.2, side: THREE.DoubleSide }), []);
+  const waterMat = useMemo(() => moving(new THREE.MeshStandardMaterial({ color: '#4E7E93', roughness: 0.15, metalness: 0.2, side: THREE.DoubleSide }), 3), []);
   const glassMat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#BFE0E6', roughness: 0.08, metalness: 0.2, transparent: true, opacity: 0.45, depthWrite: false, side: THREE.DoubleSide }), []);
   return (
     <group>
