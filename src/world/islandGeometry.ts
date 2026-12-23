@@ -44,7 +44,7 @@ const TILED = new Set<number>();
 const FLOOR = col('#4A7436');
 const SHADED = new Set<number>([C.Outside, C.Forest, C.Green, C.Park, C.Residential]);
 const shade = new THREE.Color();
-function topColor(cv: number, x: number, z: number) {
+export function topColor(cv: number, x: number, z: number) {
   const base = TOP_COLOR[cv] ?? TOP_COLOR[C.Green];
   if (!SHADED.has(cv)) return base;
   let n = 0;

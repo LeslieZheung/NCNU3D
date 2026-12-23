@@ -19,7 +19,7 @@ import { giantTreeSpot, ncnuSpot } from './NcnuLetters';
 import { SLOPE_ART_CLEAR } from './SlopeArt';
 import { DORM_LANE_CLEAR } from './parking';
 import { GYM_CLEAR, GYM_NO_TREE } from './gym';
-import { courtyardCherries, EDU_NORTH_PINE, HUM_CHERRIES, HUM_COURT, HUM_EAST_TREES, HUM_TREES, MGMT_CHERRIES, noTreePolys } from './campusExtras';
+import { COURT_CHERRIES, COURT_EVERGREEN, COURT_SHRUBS, EDU_NORTH_PINE, HUM_CHERRIES, HUM_COURT, HUM_EAST_TREES, HUM_TREES, noTreePolys } from './campusExtras';
 import { critterClearings } from './fauna/homes';
 import { registerTreeGeometry } from './season';
 import { LIB_CARPORT } from './SolarCarport';
@@ -133,10 +133,10 @@ function placeTrees(): Map<SpeciesId, Placement[]> {
     return null;
   };
   /** 樹冠可以伸到馬路上方幾公尺：高的闊葉樹 2.2（街景最茂密的林蔭道，路中間還是看得到天空）；枝葉低的不伸出去 */
-  const LOW = new Set<SpeciesId>(['cherry', 'calocedrus', 'taiwania', 'baldcypress', 'sweetgum', 'bamboo', 'shrub', 'palm', 'barringtonia']);
+  const LOW = new Set<SpeciesId>(['cherry', 'taiwancherry', 'calocedrus', 'taiwania', 'baldcypress', 'sweetgum', 'bamboo', 'shrub', 'palm', 'barringtonia']);
   const put = (sp: SpeciesId, xm: number, zm: number, o: { d?: number; tint?: number; row?: boolean; free?: boolean } = {}) => {
     if (!o.free && blocked(xm, zm, !!o.row)) return null; // free：手動指定、確定種得下的（大樓圍起來的中庭）
-    const w = SPECIES[sp].w, want = Math.max(w * (sp === 'cherry' ? 0.8 : 0.55), o.d ?? w * (0.86 + rnd() * 0.28));
+    const w = SPECIES[sp].w, want = Math.max(w * (sp === 'cherry' || sp === 'taiwancherry' ? 0.8 : 0.55), o.d ?? w * (0.86 + rnd() * 0.28));
     const c: Cand = { sp, x: xm, z: zm, d: o.free ? want : Math.min(want, roofDist(xm, zm) * 1.84, (Math.max(0.6, wallDist(xm, zm)) + 1.2) * 1.84, (Math.max(1, roadDist(xm, zm, 12, true)) + (LOW.has(sp) ? 0.2 : 2.2)) * 1.7), tint: o.tint ?? 0.94 + rnd() * 0.12, row: !!o.row };
     cand.push(c);
     const key = `${Math.floor(xm / 12)},${Math.floor(zm / 12)}`, l = bins.get(key);
@@ -149,7 +149,9 @@ function placeTrees(): Map<SpeciesId, Placement[]> {
   const kind = (x: number, z: number): SpeciesId => (inCherry(x, z) && !(z < -240 && roadDist(x, z, 12, true) < 9) ? 'cherry' : speciesAt(x, z, rnd(), isForest(x, z)));
 
   // 1. 位置固定的樹：管理學院中庭的櫻花、人文學院中庭與東側、圖書館旁、教育學院北邊那棵松樹
-  for (const [x, z] of [...courtyardCherries(), ...MGMT_CHERRIES]) put('cherry', x, z, { row: true });
+  for (const [x, z] of COURT_CHERRIES) put('taiwancherry', x, z, { row: true, free: true });
+  put('camphor', COURT_EVERGREEN[0], COURT_EVERGREEN[1], { row: true, free: true, d: 8.5 });
+  for (const [x, z] of COURT_SHRUBS) put('shrub', x, z, { row: true, free: true });
   for (const [x, z] of HUM_CHERRIES) put('cherry', x, z, { row: true, free: true });
   for (const [x, z] of HUM_TREES) put('camphor', x, z, { row: true, free: true, d: 8.5 });
   for (const [x, z] of [...HUM_EAST_TREES, ...LIB_TREES]) put('camphor', x, z, { row: true });

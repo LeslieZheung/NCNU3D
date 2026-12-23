@@ -21,6 +21,7 @@ import { CampusArt } from './CampusArt';
 import { TeachCourt } from './TeachCourt';
 import { HumCourt } from './HumCourt';
 import { EduNorth } from './EduNorth';
+import { GymFront } from './GymFront';
 import { NcnuLetters } from './NcnuLetters';
 import { Roads } from './Roads';
 import { RockBase } from './RockBase';
@@ -42,6 +43,8 @@ import { Sheep } from './Sheep';
 import { CampusDetails } from './CampusDetails';
 import { LibraryFront } from './LibraryFront';
 import { MgmtYard } from './MgmtYard';
+import { MgmtGarage } from './MgmtGarage';
+import { MgmtPath } from './MgmtPath';
 import { SacGradYard } from './SacGradYard';
 import { LibrarySunken } from './LibrarySunken';
 import { SolarCarport } from './SolarCarport';
@@ -92,6 +95,7 @@ export function Scene() {
         <TeachCourt />
         <HumCourt />
         <EduNorth />
+        <GymFront />
         <CampusGate />
         <HiddenSpots />
         <CampusInn />
@@ -110,6 +114,8 @@ export function Scene() {
         <SewageGate />
         <SacEntrance />
         <MgmtYard />
+        <MgmtGarage />
+        <MgmtPath />
         <SacGradYard />
         <MotoGuardHouse />
         <MotoBarrier />

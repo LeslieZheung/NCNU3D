@@ -5,6 +5,7 @@
 //  - 南館：弧線沿南北向（南邊低、往北拱上去）；北館：弧線沿東西向，東邊那一段低一截、中間一道高窗
 //  - 牆：紅磚、一根根扶壁柱、幾道白色橫帶，下面一排深色長窗、簷下一條高窗
 //  - 西側是平頂的紅磚服務棟：機房、白色鋼架，最上面一座招牌塔；一座人行橋接到大學路
+import type { P2 } from '../lib/geo';
 import { block, capPoly, FLOOR_H, quad, tube, type MatKey, type V3 } from './buildingGeometry';
 import { frame, makeKit, turned, type Box, type Kit, type KitCtx, type Side } from './campusKit';
 import { groundY } from './grid';
@@ -16,9 +17,108 @@ export const GYM_CLEAR = [area(-26, 62, -4, 46), area(-46, 24, -52, -4), area(-8
 /** 橋的兩旁、東北門口再讓開一點（樹冠會伸過來） */
 export const GYM_NO_TREE = [area(-86, -44, -14, 7), area(10, 42, -30, 0)];
 
+/** 蓋好之後的一樓高度、燈箱招牌底部的高度（GymFront.tsx 貼字用） */
+export const GYM_POS = { O: [-297.1, 262.6] as P2, deg: 6.9, base: 0, lamp: 0 };
+
 export function buildGym(ctx: KitCtx): number {
   const { A, baseY, footY } = ctx, f = GYM, K = makeKit(ctx, f), T = makeKit(ctx, turned(f));
   const { yF } = K, F = FLOOR_H;
+  GYM_POS.base = baseY;
+
+  /**
+   * 南館東面（2026-12-23 使用者：「體育館比較靠外側這其實是有陽台的」，附早年街景）：
+   *  - 磚牆頂跟著屋頂彎成弧形，上面一條寬寬的白色弧帶，再上去是灰白牆板；牆上一道道淺灰橫帶，沒有斜撐
+   *  - 二樓一整條凸出的陽台：白色樓板、白色橫桿欄杆、上方厚厚的平雨庇、兩端磚牆收邊，後面是白框門窗
+   *  - 一樓四組藍綠色大玻璃窗，北邊那組外面有小陽台＋短梯；東北角地面低一層，有地下室入口（黑色門洞、黃色護欄）；牆角兩支白色落水管
+   */
+  function eastFace(bx: Box, Y: (b: number) => number) {
+    const L = K.lenOf(bx, 'E'), B0 = bx[2], W = (k: MatKey, s0: number, s1: number, o0: number, o1: number, y0: number, y1: number) => K.wallBlock(k, bx, 'E', s0, s1, o0, o1, y0, y1, 0);
+    const P = (s: number, o: number, y: number): V3 => { const q = K.onWall(bx, 'E', s, o); return K.at(q[0], q[1], y); };
+    const top = (s: number) => { const t = Math.min(1, s / 13), r = Y(B0 + s); const p = yF(2.72) + 0.36 * F * t * (2 - t), q = r - 0.5 * F, m = 0.5 * F, u = Math.max(0, Math.min(1, 0.5 + (q - p) / (2 * m))); return q + (p - q) * u - m * u * (1 - u) * 0.5; };
+    for (const y of [0.55, 0.68, 1.2, 1.66, 2.05, 2.44]) W('band:grey', 0, L, 0, 0.09, yF(y) - 0.011, yF(y) + 0.011);
+    const N = 34, d = K.dirOf('E'), nn: V3 = [d[0], 0, d[1]];
+    for (let i = 0; i < N; i++) {
+      const s0 = (L * i) / N, s1 = (L * (i + 1)) / N, a0 = top(s0), a1 = top(s1), h0 = Math.min(0.3 * F, Y(B0 + s0) - 0.1 - a0), h1 = Math.min(0.3 * F, Y(B0 + s1) - 0.1 - a1);
+      quad(A('wall:coral'), [P(s0, 0.05, yF(2.4)), P(s1, 0.05, yF(2.4)), P(s1, 0.05, a1), P(s0, 0.05, a0)], nn);
+      quad(A('wall:greystone'), [P(s0, 0.1, a0), P(s1, 0.1, a1), P(s1, 0.1, Y(B0 + s1) - 0.06), P(s0, 0.1, Y(B0 + s0) - 0.06)], nn);
+      quad(A('wall:white'), [P(s0, 0.5, a0), P(s1, 0.5, a1), P(s1, 0.5, a1 + h1), P(s0, 0.5, a0 + h0)], nn);
+      quad(A('wall:white'), [P(s0, 0, a0 + h0), P(s1, 0, a1 + h1), P(s1, 0.5, a1 + h1), P(s0, 0.5, a0 + h0)], [0, 1, 0]);
+      quad(A('wall:white'), [P(s0, 0, a0), P(s1, 0, a1), P(s1, 0.5, a1), P(s0, 0.5, a0)], [0, -1, 0]);
+      if (i && i % 3 === 0) quad(A('trim'), [P(s0 - 0.06, 0.14, a0 + h0), P(s0 + 0.06, 0.14, a0 + h0), P(s0 + 0.06, 0.14, Y(B0 + s0) - 0.06), P(s0 - 0.06, 0.14, Y(B0 + s0) - 0.06)], nn);
+    }
+    /** 白色橫桿欄杆 */
+    const rail = (s0: number, s1: number, o: number, y: number, h = 0.17, step = 1.5) => {
+      for (const t of [0.22, 0.42, 0.62, 0.81, 1]) tube(A('trim'), P(s0, o, y + h * t), P(s1, o, y + h * t), t === 1 ? 0.0085 : 0.005, t === 1 ? 0.0085 : 0.005, 5);
+      const n = Math.max(1, Math.round(Math.abs(s1 - s0) / step));
+      for (let i = 0; i <= n; i++) { const c = s0 + ((s1 - s0) * i) / n; tube(A('trim'), P(c, o, y), P(c, o, y + h), 0.0075, 0.0075, 5); }
+    };
+    // 二樓長陽台
+    const a = 4.2, z = 38, D = 2.7, f2 = yF(1.78), c0 = yF(2.44), c1 = yF(2.57);
+    W('trim', a, z, 0, D, yF(1.66), f2); W('wall:greystone', a, z, 0, D + 0.15, c0, c1);
+    for (const s of [a - 0.35, z]) { W('wall:coral', s, s + 0.35, 0, D, yF(1.66), c0); W('band:grey', s - 0.02, s + 0.37, 0, D + 0.04, yF(2.05) - 0.011, yF(2.05) + 0.011); W('wall:greystone', s - 0.03, s + 0.38, D - 0.25, D + 0.15, yF(1.66), c1); }
+    rail(a + 0.3, z - 0.3, D - 0.15, f2);
+    for (const [s0, s1] of [[5.6, 11.4], [12.9, 19.4], [20.9, 27.4], [28.9, 35.4]]) {
+      W('trim', s0 - 0.15, s1 + 0.15, 0, 0.12, f2, yF(2.36)); K.face('glass:act', bx, 'E', s0, s1, 0.15, f2 + 0.012, yF(2.34));
+      const n = Math.round((s1 - s0) / 0.95);
+      for (let i = 0; i <= n; i++) { const c = s0 + ((s1 - s0) * i) / n; W('trim', c - 0.06, c + 0.06, 0.1, 0.24, f2, yF(2.34)); }
+      for (const y of [2.1, 2.22]) W('trim', s0, s1, 0.1, 0.22, yF(y) - 0.007, yF(y) + 0.007);
+    }
+    // 一樓：四組大玻璃窗
+    const g1 = yF(0.7), g2 = yF(1.4);
+    for (const [s0, s1] of [[6, 12.6], [14, 20.8], [22.2, 29], [30.4, 37.2]]) {
+      W('trim', s0 - 0.15, s1 + 0.15, 0, 0.1, g1 - 0.02, g2 + 0.02); K.face('paint:teal', bx, 'E', s0, s1, 0.13, g1, g2);
+      for (let i = 0; i <= 7; i++) { const c = s0 + ((s1 - s0) * i) / 7; W('trim', c - 0.05, c + 0.05, 0.1, 0.22, g1, i % 2 && i < 7 ? yF(1.18) : g2); }
+      W('trim', s0, s1, 0.1, 0.2, yF(1.18) - 0.006, yF(1.18) + 0.006);
+    }
+    W('shadow', 8.2, 10, 0.12, 0.2, g1, yF(1.16));
+    // 一樓小陽台＋往南下到草坡的短梯
+    W('trim', 5.2, 11.6, 0, 1.9, yF(0.6), yF(0.67)); rail(5.3, 11.6, 1.75, yF(0.67), 0.15, 1.6);
+    for (const t of [0.4, 0.7, 1]) tube(A('trim'), P(5.3, 0.1, yF(0.67) + 0.15 * t), P(5.3, 1.75, yF(0.67) + 0.15 * t), 0.006, 0.006, 5);
+    for (let i = 0; i < 4; i++) W('trim', 11.6 + i * 0.42, 12.02 + i * 0.42, 0.5, 1.9, yF(0.3), yF(0.67) - ((i + 1) * F * 0.2) / 5);
+    for (const t of [0.6, 1]) tube(A('trim'), P(11.6, 1.75, yF(0.67) + 0.15 * t), P(13.4, 1.75, yF(0.5) + 0.15 * t), 0.006, 0.006, 5);
+    // 東北角：地下室入口、百葉窗、落水管
+    W('band:grey', 1.2, 4.5, 0, 0.12, yF(0) - 0.05, yF(0.49)); K.face('shadow', bx, 'E', 1.4, 4.3, 0.16, yF(0) - 0.05, yF(0.46));
+    W('paint:gold', 2, 3.9, 1.3, 1.9, footY, yF(0) + 0.12);
+    W('band:grey', 1.4, 3.2, 0, 0.12, yF(0.76), yF(1.44)); K.face('shadow', bx, 'E', 1.5, 3.1, 0.15, yF(0.78), yF(1.42));
+    for (let i = 1; i < 9; i++) W('wall:greystone', 1.5, 3.1, 0.12, 0.22, yF(0.78 + i * 0.071) - 0.004, yF(0.78 + i * 0.071) + 0.004);
+    for (const s of [0.28, 0.62]) tube(A('trim'), P(s, 0.28, footY), P(s, 0.28, yF(2.66)), 0.0135, 0.0135, 8);
+  }
+
+  /**
+   * 南館北面東段（同一張街景）：一根根磚柱頂著白色 V 形斜撐，往外托住寬寬的屋簷；磚柱之間是灰色百葉高窗，上面一排遮陽片
+   * 前面獨立一道高磚牆（館名在上面，字在 GymFront.tsx），牆和大樓之間是樓梯
+   */
+  function northFace(bx: Box, YN: (b: number) => number) {
+    const nb: Box = [22, bx[1], bx[2], bx[3]], L = K.lenOf(nb, 'N'), n = 6, st = L / n, yp = yF(1.86);
+    const P = (s: number, o: number, y: number): V3 => { const q = K.onWall(nb, 'N', s, o); return K.at(q[0], q[1], y); };
+    const W = (k: MatKey, s0: number, s1: number, o0: number, o1: number, y0: number, y1: number) => K.wallBlock(k, nb, 'N', s0, s1, o0, o1, y0, y1, 0);
+    for (const y of [0.55, 1.2, 1.66]) W('band:grey', 0, L, 0, 0.09, yF(y) - 0.011, yF(y) + 0.011);
+    for (let k = 0; k <= n; k++) {
+      const s = Math.min(L - 0.55, Math.max(0.55, k * st)), e = (o: number) => YN(bx[2] - o) - 0.09;
+      W('wall:coral', s - 0.5, s + 0.5, 0, 1.1, footY, yp); W('wall:greystone', s - 0.56, s + 0.56, 0, 1.2, yp, yp + 0.03);
+      W('trim', s - 0.3, s + 0.3, 0, 0.45, yp, yF(2.72));
+      const o: V3 = P(s, 1, yp + 0.03);
+      block(A('trim'), [P(s - 0.16, 0.8, 0), P(s + 0.16, 0.8, 0), P(s + 0.16, 1.2, 0), P(s - 0.16, 1.2, 0)].map((v) => [v[0], v[2]] as P2), yp + 0.03, yp + 0.09, 0);
+      for (const [ds, out, r] of [[0, 1.2, 0.012], [0.2, 4.3, 0.02], [-1.5, 3, 0.014], [1.5, 3, 0.014]]) tube(A('trim'), o, P(Math.min(L + 0.8, Math.max(-0.8, s + ds)), out, e(out)), r, r, 6);
+      tube(A('trim'), P(s, 0.4, yF(2.45)), P(s, 4.3, e(4.3)), 0.016, 0.016, 6);
+    }
+    for (let k = 0; k < n; k++) {
+      const s0 = k * st + 0.95, s1 = (k + 1) * st - 0.95, y0 = yF(1.98), y1 = yF(2.4);
+      W('wall:greystone', s0 - 0.12, s1 + 0.12, 0, 0.14, y0 - 0.02, y1 + 0.02); K.face('glass:act', nb, 'N', s0, s1, 0.17, y0, y1);
+      for (let i = 1; i < 8; i++) W('trim', s0, s1, 0.16, 0.26, y0 + ((y1 - y0) * i) / 8 - 0.004, y0 + ((y1 - y0) * i) / 8 + 0.004);
+      K.face('glass:act', nb, 'N', s0, s1, 0.12, y1 + 0.03, yF(2.68));
+      const m = 7; for (let i = 0; i < m; i++) { const c = s0 + ((s1 - s0) * (i + 0.5)) / m; W('trim', c - 0.26, c + 0.26, 0.14, 0.6, yF(2.56), yF(2.56) + 0.012); }
+    }
+    // 館名那道磚牆：一直接到門廊；牆後面的樓梯從東北角往西上
+    const w: Box = [26, 57.4, -5.1, -4.6], yw = yF(1.5);
+    block(A('wall:coral'), K.box(w), footY - 0.1, yw, 0); block(A('band:grey'), K.box(w, 0.05), yw, yw + 0.025, 0);
+    for (const y of [0.4, 0.8, 1.2]) for (const sd of ['N', 'S', 'E'] as const) K.wallBlock('band:grey', w, sd, 0, K.lenOf(w, sd), 0, 0.06, yF(y) - 0.009, yF(y) + 0.009, 0);
+    const N = 12, x0 = 56.6, x1 = 48;
+    for (let i = 0; i < N; i++) { const p = x0 + ((x1 - x0) * i) / N, q = x0 + ((x1 - x0) * (i + 1)) / N; block(A('wall:greystone'), K.box([q, p, -4.6, -1.9]), footY, baseY + 0.02 + ((yF(1) - baseY) * (i + 1)) / N, 0); }
+    block(A('wall:greystone'), K.box([40, x1, -4.6, -1.9]), footY, yF(1) + 0.02, 0);
+    K.face('shadow', nb, 'N', 58.5 - 47, 58.5 - 45, 0.14, yF(1) + 0.02, yF(1.55)); // 樓梯平台上的門
+    tube(A('trim'), K.at(x0, -2.1, baseY + 0.18), K.at(x1, -2.1, yF(1) + 0.18), 0.008, 0.008, 5); tube(A('trim'), K.at(x1, -2.1, yF(1) + 0.18), K.at(40, -2.1, yF(1) + 0.18), 0.008, 0.008, 5);
+  }
 
   /** 弧形屋頂：沿 kit 的 b 方向彎；prof＝[b, y]，a0..a1＝長度；pv＝一片片太陽能板的範圍 [a0, a1, b0, b1] */
   const vault = (Q: Kit, a0: number, a1: number, prof: Array<[number, number]>, pv: Box[]) => {
@@ -98,13 +198,13 @@ export function buildGym(ctx: KitCtx): number {
       block(A('wall:white'), K.box(st), YN(B) - 0.1, YS(B) - 0.05, 0);
       face3('glass:act', st, 'N', 1, K.lenOf(st, 'N') - 1, 0.06, YN(B) + 0.05, YS(B) - 0.08);
     }
-    // 東端屋頂上的空調設備
-    for (const [a0, a1, b0, b1, h] of [[56, 59, 14, 16.2, 0.16], [59.6, 61.4, 13.6, 17, 0.22], [53.4, 55, 14.2, 15.6, 0.1]]) block(A('wall:greystone'), K.box([a0, a1, b0, b1]), Y((b0 + b1) / 2) - 0.03, Y((b0 + b1) / 2) + h, 0);
+    // 東端屋頂上的空調設備；最東邊那個方箱是白色的燈箱招牌（字在 GymFront.tsx）
+    GYM_POS.lamp = Y(15) + 0.02;
+    block(A('wall:white'), K.box([58.1, 61.1, 13.6, 16.6]), Y(15) - 0.06, Y(15) + 0.5, 0);
+    for (const [a0, a1, b0, b1, h] of [[53.4, 56.4, 14, 16.2, 0.16], [50.4, 52, 14.2, 15.6, 0.1]]) block(A('wall:greystone'), K.box([a0, a1, b0, b1]), Y((b0 + b1) / 2) - 0.03, Y((b0 + b1) / 2) + h, 0);
     hallWall(bx, 'S', yS, 12, { win: true, strut: { out: 3.9, y: Y(46.4) } });
-    hallWall(bx, 'E', yS, 7, { strut: { out: 3.6, y: yS + 0.1 } });
-    hallWall([bx[0] + 44, bx[1], bx[2], bx[3]], 'N', yS, 5, { strut: { out: 4.4, y: YN(-5.4) } });
-    // 北牆東段的館名（銅色字帶）
-    K.face('paint:gold', bx, 'N', 66, 72.5, 1.12, yF(1.5), yF(1.5) + 0.12);
+    eastFace(bx, Y);
+    northFace(bx, YN);
   }
   // ---- 北館：弧線沿東西向，用轉過的 kit（新的 a＝b，新的 b＝−a） ----
   {

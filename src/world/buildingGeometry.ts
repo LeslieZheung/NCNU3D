@@ -38,7 +38,7 @@ import { buildEducation, buildGeneral } from './teaching';
 export type MatKey =
   | 'wall:coral' | 'wall:cream' | 'wall:salmon' | 'wall:utility' | 'wall:wood' | 'wall:temple' | 'wall:white'
   | 'wall:stone' | 'wall:maroon' | 'trim' | 'band:coral' | 'band:grey' | 'roof:red' | 'roof:blue' | 'roof:slate' | 'roof:flat' | 'roof:tile' | 'roof:deck' | 'roof:green' | 'brick:cap' | 'canopy:green' | 'canopy:light' | 'steel:light' | 'wall:tank' | 'roof:pale' | 'roof:mint' | 'roof:brick' | 'roof:sky'
-  | 'pillar:red' | 'steel:blue' | 'hedge' | 'pv' | 'wall:granite' | 'glass' | 'glass:lib' | 'glass:act' | 'roof:shingle' | 'roof:umber' | 'roof:sage' | 'roof:metal' | 'plaza:pink' | 'shadow' | 'brick:paving' | 'tile:rose' | 'flag:red' | 'flag:blue' | 'flag:white' | 'pole' | 'wall:beige' | 'paint:teal' | 'paint:gold' | 'wall:marble' | 'plaza:beige' | 'wall:rose' | 'wall:greystone' | 'wall:tan';
+  | 'pillar:red' | 'steel:blue' | 'hedge' | 'pv' | 'wall:granite' | 'glass' | 'glass:lib' | 'glass:act' | 'roof:shingle' | 'roof:umber' | 'roof:sage' | 'roof:metal' | 'plaza:pink' | 'shadow' | 'brick:paving' | 'tile:rose' | 'flag:red' | 'flag:blue' | 'flag:white' | 'pole' | 'wall:beige' | 'paint:teal' | 'paint:gold' | 'paint:wine' | 'wall:marble' | 'plaza:beige' | 'wall:rose' | 'wall:greystone' | 'wall:tan';
 
 export const MAT_COLOR: Record<MatKey, string> = {
   'wall:coral': '#D97A6C', // 珊瑚紅（暨大的紅磚建築：各學院、科技館）
@@ -91,6 +91,7 @@ export const MAT_COLOR: Record<MatKey, string> = {
   'wall:beige': '#E6DCCA', // 行政大樓中央塔樓的米色石材
   'paint:teal': '#2E8C86', // 門廊額枋的青綠彩繪
   'paint:gold': '#D4A93C', // 金色雀替
+  'paint:wine': '#9A4A47', // 管理學院西翼面向中庭那一面：漆成暗紅色（使用者附照片 2026/2）
   'tile:rose': '#CDB0A6', // 體育館人行橋的灰粉色地磚
   'brick:paving': '#B66F5C', // 行政大樓門前的紅磚階梯與地坪
   shadow: '#4B505A', // 深陽台、凹進去的開口（暗暗的室內）
@@ -524,7 +525,8 @@ function buildBuildings(): BuildingBuild {
     if (isLib) baseY = LIB_SITE.base || baseY; // 2026-12-22：跟西側馬路同高，四周的高差在 librarySunkenData.ts
     // 人文學院：西側（大草原那一側）地面墊高一層（grid.ts），一樓從東側才看得到 → 地基照低的那一側
     if (name === '人文學院') baseY = (groundY(g, -14.5, -8) ?? 0) + 0.25 - FLOOR_H; // 西側中庭在二樓高，一樓從東、南側才看得到
-    if (name === '管理學院' || isGrad) baseY = Math.min(...ys); // 管理學院西側（靠大學路）地面也墊高一層
+    if (isGrad) baseY = Math.min(...ys);
+    if (name === '管理學院') baseY = groundY(g, -165.8, -158.3) ?? 0; // 一樓＝院子草地那個高度：西側（靠大學路）地面高一層、東側和車庫那邊低一層（2026-12-23；以前取最低點，西側門口被土埋掉半截）
     const footY = Math.min(...ys) - 0.3;
     const levels = b.levels;
     // 2026-12-08 使用者：教育學院、管理學院、人文學院、圖書館都是五樓，科技一～四館、行政大樓四樓 → 這幾棟照實際樓層，不壓扁

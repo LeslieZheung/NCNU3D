@@ -109,24 +109,41 @@ export const LIB_CAR_LOT: P2[] = [[-374, -186], [-337, -186], [-337, -161], [-37
 export const LIB_SIDE_PLAZAS: P2[][] = [];
 export const LIB_MOTO_LOT: P2[] = [[-307, -181], [-288, -181], [-288, -159], [-307, -159]];
 
+/** 管理學院地下停車場的車道（正射影像＋2026/10 環景）：從大學路北段末端往西，挖下去一層，開進院子草地底下；GARAGE_DROP＝門洞前比院子低多少（場景單位） */
+export const GARAGE_LANE: P2[] = [[-62, -178], [-74, -184.5], [-88, -189], [-100, -190.8], [-111, -191.4], [-124, -189], [-135, -186.4], [-143, -185.4], [-152, -185.4], [-163, -186.6], [-168, -187.2]];
+export const GARAGE_DROP = 0.64;
+/** 管理學院中庭西北角的草坡，比平地高多少（場景單位；a、b＝management.ts 的局部座標）：靠西翼、靠圓筒那一角最高（差不多到二樓地板），往東、往南慢慢降 */
+export const MGMT_HILL = (a: number, b: number): number => {
+  const S = (t: number) => { const u = Math.max(0, Math.min(1, t)); return u * u * (3 - 2 * u); };
+  return b > 48.5 ? 0 : 0.46 * S((49 - a) / 27) * S((60 - b) / 27);
+};
+/** 不種樹：車道、門洞上方、管理學院整個中庭（中庭的樹是 campusExtras.ts 指定位置種的，中間草坡是空的） */
+export const GARAGE_CLEAR: P2[][] = [[[-172, -193.5], [-120, -194], [-84, -194], [-84, -186], [-120, -184], [-140, -180], [-160, -177.5], [-172, -179]], [[-209.8, -172.8], [-178.6, -169.0], [-173.4, -186.5], [-161.1, -179.9], [-145.0, -163.8], [-120.7, -160.8], [-125.0, -125.5], [-214.2, -136.5]]];
+
 /**
- * 中區戶外探索教育中心（2026-12-08 使用者附空拍；OutdoorCenter.tsx）：大學路東側、田徑場西邊。照 Google 衛星 19 級量：
- * site＝黃土地（西南角留給原本那叢樹）、ropes＝高空繩索場木柱格線、buildings＝太陽能板屋頂兩棟＋白色 L 形小屋＋北邊白色小屋、
- * low＝東南角低空挑戰區、zip＝索道（北邊木塔往東南）。
+ * 中區戶外探索教育中心（2026-12-23 使用者：「目前看起來那個戶外中心超像半吊子的建模」→ 照真實配置整個重畫；OutdoorCenter.tsx）。
+ * 依據：暨大 2025/5「中區戶外探索教育基地 OT 案政策公告」的全區示意圖與現場照片、國土測繪 2023 正射影像（每公尺 10 像素量位置）、
+ * Google 2026 衛星圖與 2026/9 田徑場環景。由北往南：
+ *  yard＝停車場南邊的草地（土路繞到平台）；low＝低空探索區的碎石地；deck＝西北角三座貨櫃屋前的水泥平台；
+ *  seats＝階梯看台；ropes＝中高空繩索場的碎石地（低一層）：兩排、每排 4 座門形原木柱，跟正北斜 45 度；
+ *  roofN、roofS＝2026 年加蓋的太陽能鋼架棚（低空區一片平的、看台上方一片往南斜），四角依序 西北、東北、東南、西南
  */
 export const OUTDOOR = {
-  site: [[-201, 288], [-147, 288], [-147, 360], [-181, 360], [-181, 341], [-201, 341]] as P2[],
-  low: [[-160, 362], [-139, 362], [-139, 387], [-160, 387]] as P2[],
-  lowBox: [-160, 362, -139, 387] as [number, number, number, number],
-  ropes: { xs: [-191, -185, -179, -173], zs: [297, 304, 311], h: 6 },
-  zipFrom: [-166, 293] as P2, zipTo: [-150, 314] as P2, zipH: 7,
-  buildings: [
-    { r: [-185, 325, -154, 343] as [number, number, number, number], h: 5.5, solar: true },
-    { r: [-182, 343, -155, 358] as [number, number, number, number], h: 4.5, solar: true },
-    { r: [-199, 326, -193.5, 338] as [number, number, number, number], h: 3.5, solar: false },
-    { r: [-193.5, 326, -188.5, 330] as [number, number, number, number], h: 3.5, solar: false },
-    { r: [-172, 316.5, -156.5, 322] as [number, number, number, number], h: 3, solar: false },
-  ],
+  site: [[-201, 288], [-150, 288], [-154.5, 330], [-155, 344], [-184, 344.5], [-201, 345]] as P2[],
+  low: [[-184.2, 328.2], [-157, 332], [-157.4, 341.4], [-172, 340.2], [-184.6, 342.4], [-188.4, 337]] as P2[],
+  deck: [[-199.4, 328], [-184.2, 328.2], [-182.8, 330.4], [-189, 337.2], [-196.4, 343.8], [-199.4, 342]] as P2[],
+  /** 階梯看台＋西側樓梯 */
+  seats: [[-184.4, 346.4], [-161, 347.6], [-162.4, 361], [-187.4, 359]] as P2[],
+  field: [[-184.5, 360.4], [-146, 367.4], [-141.6, 379], [-138.4, 388], [-145.5, 400], [-158.6, 403], [-164.5, 389], [-174.5, 373]] as P2[],
+  roofN: [[-183.7, 326], [-154, 330.7], [-155, 344], [-184.7, 341]] as P2[],
+  roofS: [[-178.3, 341.8], [-155, 344.4], [-159, 358.7], [-182, 356.3]] as P2[],
+  /** 木柱：第一座的中心、沿一排的間距（公尺，斜 45 度）、兩排中心距離、一座裡兩根柱子的距離 */
+  ropes: { o: [-160.4, 369] as P2, step: 8, gap: 7, pair: 3.6, n: 4 },
+  /** 不種樹、不放路燈的範圍 */
+  clear: [
+    [[-201, 287], [-150, 287], [-153, 329], [-153.5, 345], [-157, 361], [-184.5, 360], [-184.5, 345.5], [-201, 345.5]],
+    [[-184.5, 359], [-145, 366], [-139.5, 379], [-136, 389], [-143, 402], [-159, 404], [-167, 390], [-176, 375]],
+  ] as P2[][],
 };
 
 /**
@@ -190,7 +207,7 @@ export const ARCHERY = { shoot: [-574, 660] as P2, target: [-530, 632] as P2 };
 
 /** 高爾夫球練習場：L 形打擊棚南邊那一塊（OSM 範圍）用高網圍起來 */
 export const GOLF_NET: P2[] = [[-518.6, 642.1], [-530.7, 624.7], [-503, 605.7], [-491, 623]];
-SHED_POLYS.push(GOLF_NET, TRI_POLY, STAR_PLAZA_POLY, SEISMIC_POLY, MOTO_RAMP_POLY, STAND_POLY, ...DIRT_PATH_POLYS, OUTDOOR.site, OUTDOOR.low, LIB_PLAZA_E, LIB_PLAZA_S, LIB_PLAZA_N, LIB_CAR_LOT, LIB_MOTO_LOT);
+SHED_POLYS.push(...GARAGE_CLEAR, GOLF_NET, TRI_POLY, STAR_PLAZA_POLY, SEISMIC_POLY, MOTO_RAMP_POLY, STAND_POLY, ...DIRT_PATH_POLYS, ...OUTDOOR.clear, LIB_PLAZA_E, LIB_PLAZA_S, LIB_PLAZA_N, LIB_CAR_LOT, LIB_MOTO_LOT);
 
 /**
  * 咖啡園（2026-12-08 使用者圈出範圍：比原本大很多，從大學路旁一路往北到狗舍前）：
@@ -276,7 +293,7 @@ const LIB_SUNKEN_CLEAR: P2[][] = [...LIB_CUTS, [libAt(-34, 34), libAt(18, 34), l
 const SAC_FRAME_CLEAR: P2[] = [[-216, 146], [-187, 146], [-190, 196], [-216, 196]];
 /** 學生活動中心四周的草皮：衛星圖上都是樹林（2026-12-09 使用者「學生活動中心前草皮都是樹木」）；Trees.tsx 照這塊加密 */
 export const SAC_WOODS: P2[] = [[-305, 100], [-140, 100], [-140, 255], [-245, 255], [-245, 200], [-305, 200]]; // 西南角讓開體育館
-export const NO_TREE_POLYS: P2[][] = [TEMPLE_CLEAR, SAC_FRAME_CLEAR, STAR_PLAZA_POLY, ...GRAD_DOOR_CLEAR, ...LIB_SUNKEN_CLEAR, SEISMIC_POLY, MOTO_RAMP_POLY, STAND_POLY, ...DIRT_PATH_POLYS, BALL_CLEARING, BALLFIELD, TRI_POLY, STAR_PLAZA_POLY, FARM, DOG_POLY, RESERVE_POLY, OUTDOOR.site, OUTDOOR.low, LIB_PLAZA_E, LIB_PLAZA_S, LIB_PLAZA_N, LIB_CAR_LOT, LIB_MOTO_LOT];
+export const NO_TREE_POLYS: P2[][] = [...GARAGE_CLEAR, TEMPLE_CLEAR, SAC_FRAME_CLEAR, STAR_PLAZA_POLY, ...GRAD_DOOR_CLEAR, ...LIB_SUNKEN_CLEAR, SEISMIC_POLY, MOTO_RAMP_POLY, STAND_POLY, ...DIRT_PATH_POLYS, BALL_CLEARING, BALLFIELD, TRI_POLY, STAR_PLAZA_POLY, FARM, DOG_POLY, RESERVE_POLY, ...OUTDOOR.clear, LIB_PLAZA_E, LIB_PLAZA_S, LIB_PLAZA_N, LIB_CAR_LOT, LIB_MOTO_LOT];
 
 /** 標籤 */
 export const HIDDEN_LABELS: Array<{ text: string; at: [number, number] }> = [
@@ -290,7 +307,7 @@ export const HIDDEN_LABELS: Array<{ text: string; at: [number, number] }> = [
   { text: '福安宮（土地公廟）', at: [TEMPLE.x, TEMPLE.z] },
   // 原點．暨大行旅（校園實習旅館，CampusInn.tsx）
   { text: '原點．暨大行旅', at: [-475.5, 49.8] },
-  { text: '中區戶外探索教育中心', at: [-176, 318] },
+  { text: '中區戶外探索教育中心', at: [-170, 346] },
   { text: '耐震實驗室', at: [-223.5, -710] },
   { text: '圖資大樓停車場', at: [-355.5, -173.5] },
   { text: '圖書館機車停車場', at: [-297.5, -170] },

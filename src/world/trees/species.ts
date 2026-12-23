@@ -165,6 +165,10 @@ export const SPECIES = {
   cherry: { name: '山櫻花、八重櫻', w: 6, h: 6, bark: ['#9B5F4A', '#754536'],
     pal: [['#FFB5C5', '#4E9A45', '#C9763A'], ['#FFCAD5', '#62AA50', '#D99A3E'], ['#F48FAE', '#3F8A3D', '#A9572F']],
     layout: (r) => broad(r, { children: [6, 3], angle: [50, 40], trunkLength: 3.3, trunkRadius: 0.24, trunkClear: 0.3, lengthRatio: [0.72, 0.5], upPull: 0.34 }, { r: 0.8, flat: 0.78, core: 1, fill: 24 }) },
+  // 管理學院中庭那片：台灣原生的山櫻花，花是深桃紅色（使用者附照片 2026/2、遊客照片）
+  taiwancherry: { name: '山櫻花', w: 6.4, h: 6.4, bark: ['#7E5446', '#5E3E34'],
+    pal: [['#D8648F', '#4E9A45', '#C9763A'], ['#E688A9', '#62AA50', '#D99A3E'], ['#BC4A78', '#3F8A3D', '#A9572F']],
+    layout: (r) => broad(r, { children: [6, 3], angle: [50, 40], trunkLength: 3.3, trunkRadius: 0.24, trunkClear: 0.3, lengthRatio: [0.72, 0.5], upPull: 0.34 }, { r: 0.8, flat: 0.78, core: 1, fill: 24 }) },
   cassia: { name: '花旗木', w: 7, h: 8, bark: ['#9A7A62', '#735847'],
     pal: [['#F7A8C0', '#76B04E', '#8FA548'], ['#FFD0DC', '#8ABF5C', '#B0B457'], ['#8FBF5A', '#5E9C44', '#77953F']],
     layout: (r) => broad(r, { children: [7, 3], angle: [58, 42], trunkLength: 4, trunkRadius: 0.26, trunkClear: 0.36, lengthRatio: [0.82, 0.5], upPull: 0.24 }, { r: 0.92, flat: 0.62, mix: [4, 3, 1], extra: 1 }) },
