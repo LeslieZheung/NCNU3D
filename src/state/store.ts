@@ -6,7 +6,13 @@ import type { SunsetMood } from '../world/sky';
 import { todayTW } from '../world/calendar';
 
 export type FlyKey = 'overview' | 'library' | 'gradDorm' | 'cherry' | 'admin' | 'sheep' | 'motoGate' | 'busStop' | 'sunPond' | 'wuthering';
-export type AnimalKey = 'magpie' | 'eagle' | 'muntjac' | 'hare' | 'pangolin';
+export const ANIMAL_KEYS = [
+  'pangolin', 'muntjac', 'mongoose', 'squirrel', 'flyingSquirrel', 'hare',
+  'magpie', 'eagle', 'scopsOwl', 'grassOwl', 'barbet', 'partridge', 'babbler', 'fulvetta',
+  'boxTurtle', 'goldFrog', 'moltrecht', 'idiootocus', 'adenopleura', 'latouchii', 'keelback', 'stejnegeri', 'habu', 'ratSnake',
+  'butterfly', 'slimRed', 'variegated', 'triangulare',
+] as const;
+export type AnimalKey = (typeof ANIMAL_KEYS)[number];
 /** 埔里山城微氣候：晴空／山嵐雲海／午後陣雨 */
 export type Weather = 'clear' | 'seaOfClouds' | 'rain';
 /** 四季：春櫻／夏綠／秋冬落羽松 */
@@ -88,13 +94,7 @@ export function useStore<T>(sel: (s: UiState) => T): T {
 export const live = {
   hour: state.hour,
   floatY: 0,
-  animalPos: {
-    magpie: new THREE.Vector3(),
-    eagle: new THREE.Vector3(),
-    muntjac: new THREE.Vector3(),
-    hare: new THREE.Vector3(),
-    pangolin: new THREE.Vector3(),
-  } as Record<AnimalKey, THREE.Vector3>,
+  animalPos: Object.fromEntries(ANIMAL_KEYS.map((k) => [k, new THREE.Vector3()])) as Record<AnimalKey, THREE.Vector3>,
   /** 鏡頭看的點與距離（下雨的範圍跟著鏡頭走） */
   camTarget: new THREE.Vector3(),
   camDist: 260,

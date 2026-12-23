@@ -20,6 +20,7 @@ import { SLOPE_ART_CLEAR } from './SlopeArt';
 import { DORM_LANE_CLEAR } from './parking';
 import { GYM_CLEAR, GYM_NO_TREE } from './gym';
 import { courtyardCherries, EDU_NORTH_PINE, HUM_CHERRIES, HUM_COURT, HUM_EAST_TREES, HUM_TREES, MGMT_CHERRIES, noTreePolys } from './campusExtras';
+import { critterClearings } from './fauna/homes';
 import { registerTreeGeometry } from './season';
 import { LIB_CARPORT } from './SolarCarport';
 import { CARPORTS, LOTS, parkingRows, rowQuad } from './parking';
@@ -103,6 +104,7 @@ function placeTrees(): Map<SpeciesId, Placement[]> {
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const c of bins.get(`${i + a},${k + b}`) ?? []) if (Math.hypot(c.x - x, c.z - z) < c.d * 0.54) return true;
     return false;
   };
+  const clearings = critterClearings();
   /** 這裡能不能種：null＝可以、'move'＝壓到路或建築邊（可以往旁邊挪一點）、'no'＝不種 */
   const blocked = (xm: number, zm: number, row: boolean): 'move' | 'no' | null => {
     if (pointInPoly(xm, zm, trackNoTree) || roofDist(xm, zm) < 2.6 || parkPolys.some((p) => pointInPoly(xm, zm, p))) return 'no';
@@ -124,6 +126,7 @@ function placeTrees(): Map<SpeciesId, Placement[]> {
     const cv = g.cover[id];
     // 樹不站在水裡：池邊留 2.5 公尺
     for (let a = 0; a < 8; a++) { const q = cellOf(g, xm + Math.cos(a * 0.785) * 2.5, zm + Math.sin(a * 0.785) * 2.5); if (q >= 0 && g.cover[q] === C.Water) return 'move'; }
+    if (clearings.some(([x, z, r]) => (xm - x) ** 2 + (zm - z) ** 2 < r * r)) return 'no'; // 小動物的家：樹太密會看不到牠們
     if (cv === C.Water || cv === C.Track || cv === C.Court || cv === C.Parking || cv === C.Paved) return 'no'; // 停車場裡的綠色是雜草
     if (!fixed && roadDist(xm, zm, 4, true) < 1.3) return 'move'; // 樹幹不站在路面上
     if (cv === C.Building || cv === C.Main || cv === C.Service || cv === C.Plaza) return 'move';

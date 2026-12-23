@@ -11,12 +11,13 @@ import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { animalsAt } from '../data/fauna';
 import { live, store, type AnimalKey } from '../state/store';
-import { FOLLOW_OFFSET, OVERVIEW_CAM, OVERVIEW_TARGET, getSpots } from './spots';
+import { followView, OVERVIEW_CAM, OVERVIEW_TARGET, getSpots } from './spots';
 import { labelItems, visibleLabels } from './Labels';
 import { MapControls } from './mapControls';
 import { mapView } from './mapView';
 import { reducedMotion } from '../lib/motion';
 import { M } from '../lib/config';
+import { surfaceY } from './fauna/homes';
 import { getGrid, groundY } from './grid';
 import { getSolids, prepareSolids } from './solids';
 
@@ -30,15 +31,13 @@ function overviewScale() {
 
 /**
  * 縮放範圍（2026-12-11 回饋：放大過頭只剩一片草地、縮小過頭整座島出框，要按全景才找得回來）
- *  - 最近：minDist()（看得到一整棟樓跟旁邊的路，不會只剩草地）；跟隨動物時放寬到 FOLLOW_MIN
+ *  - 最近：minDist()（看得到一整棟樓跟旁邊的路，不會只剩草地）；跟隨動物時照牠的身長放寬（spots.ts 的 followView）
  *  - 最遠：全島剛好入鏡的距離再多 35%（照畫面直橫比算，直式手機自然拉得比較遠）
  *  - 拉越遠，鏡頭看的那一點越往島中央收：縮到最遠時整座島一定在畫面中間
  */
 const MIN_DIST = 9;
 /** 直式手機畫面窄，左右看得到的範圍少很多 → 最近距離跟著拉遠（電腦 9、直式手機約 14） */
 const minDist = () => MIN_DIST * Math.sqrt(fitScale());
-/** 跟隨動物時可以拉得比較近（動物很小） */
-const FOLLOW_MIN = 2.5;
 const ISLAND_R = 98; // 看的那一點平常可以移動的範圍（場景單位）：最遠的台21線路口離島中央約 93，要去得了新校碑
 function overviewDist() {
   return OVERVIEW_CAM.distanceTo(OVERVIEW_TARGET) * overviewScale();
@@ -93,9 +92,9 @@ export function CameraRig() {
     };
     const g = getGrid();
     const c = new MapControls(camera, el, {
-      ground: (x, z) => { const y = groundY(g, x / M, z / M); return y === null ? null : y + live.floatY; },
+      ground: (x, z) => (groundY(g, x / M, z / M) === null ? null : surfaceY(x / M, z / M) + live.floatY),
       solid: (x, z) => getSolids().safe(x, z) + live.floatY,
-      minDist: () => (store.get().follow ? FOLLOW_MIN : minDist()),
+      minDist: () => { const f = store.get().follow; return f ? followView(f).min : minDist(); },
       maxDist: () => overviewDist() * 1.35,
       clampTarget,
       onDoubleTap,
@@ -157,12 +156,12 @@ export function CameraRig() {
     if (who !== following.current) {
       following.current = who;
       if (who) {
-        const a = live.animalPos[who], off = FOLLOW_OFFSET[who];
-        c.setLookAt(a.x + off.x, a.y + off.y, a.z + off.z, a.x, a.y, a.z, true);
-      }
+        const a = live.animalPos[who], f = followView(who);
+        c.flyTo({ x: a.x, y: a.y, z: a.z, dist: f.dist * Math.sqrt(fitScale()), az: f.az, pol: f.pol });
+      } else if (c.dist < minDist()) c.flyTo({ x: c.target.x, y: c.target.y, z: c.target.z, dist: minDist(), az: c.az, pol: Math.min(c.pol, 0.95) }); // 停止跟隨：從很近的地方慢慢退回來，不要一下子跳開
     } else if (who) {
       if (!animalsAt(live.hour).includes(who)) store.set({ follow: null }); // 牠下班了：停止跟隨
-      else { const a = live.animalPos[who]; c.follow(a.x, a.y + 0.15, a.z, dt); }
+      else { const a = live.animalPos[who]; c.follow(a.x, a.y, a.z, dt); }
     }
 
     c.update(dt, !!store.get().follow);

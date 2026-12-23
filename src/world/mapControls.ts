@@ -93,13 +93,13 @@ export class MapControls {
   stop() { this.zoomLeft = this.azLeft = this.polLeft = 0; this.glide.set(0, 0, 0); this.flight = null; }
 
   setLookAt(px: number, py: number, pz: number, tx: number, ty: number, tz: number, animate: boolean) {
-    const d = this.v.set(px - tx, py - ty, pz - tz), dist = Math.max(0.01, d.length());
+    const d = this.v.set(px - tx, py - ty, pz - tz), dist = Math.max(0.004, d.length());
     this.flyTo({ x: tx, y: ty, z: tz, dist, az: Math.atan2(d.x, d.z), pol: Math.acos(clamp(d.y / dist, -1, 1)) }, animate);
   }
 
   flyTo(to: { x: number; y: number; z: number; dist: number; az: number; pol: number }, animate = true) {
     this.stop();
-    const dist = Math.max(to.dist, 0.5), pol0 = clamp(to.pol, MIN_POL, MAX_POL);
+    const dist = Math.max(to.dist, 0.004), pol0 = clamp(to.pol, MIN_POL, MAX_POL);
     if (!animate || this.h.reduced()) {
       this.target.set(to.x, to.y, to.z); this.dist = dist; this.az = wrap(to.az); this.pol = pol0;
       this.lift(); this.okPose.set = false;
@@ -143,8 +143,14 @@ export class MapControls {
   faceNorth(pol = this.pol) { this.flyTo({ x: this.target.x, y: this.target.y, z: this.target.z, dist: this.dist, az: 0, pol }); }
 
   /** 跟隨：每一格把看的點往 (x, y, z) 靠過去，縮放、轉向照樣可以用 */
+  private seen = new THREE.Vector3();
+  private locked = false;
   follow(x: number, y: number, z: number, dt: number) {
+    const p = this.seen, first = !this.locked, dx = x - p.x, dy = y - p.y, dz = z - p.z;
+    p.set(x, y, z); this.locked = true;
     if (this.flight) { const b = this.flight.b; b[0] = x; b[1] = y; b[2] = z; return; }
+    // 牠這一格走了多少，鏡頭就跟著走多少（動物很小、鏡頭很近，慢半拍就會跑出畫面）；剩下的差距再慢慢補
+    if (!first) { this.target.x += dx; this.target.y += dy; this.target.z += dz; }
     const k = 1 - Math.exp(-dt / 0.18);
     this.target.x += (x - this.target.x) * k;
     this.target.y += (y - this.target.y) * k;
@@ -211,6 +217,7 @@ export class MapControls {
 
   update(dt: number, following: boolean) {
     dt = Math.min(dt, 0.05);
+    if (!following) this.locked = false;
     const f = this.flight;
     if (f) {
       f.t += dt;
@@ -265,7 +272,7 @@ export class MapControls {
     // 鏡頭不鑽進山坡：太低就把仰角抬高一點，看的點不動
     for (let i = 0; i < 12; i++) {
       const p = this.cam.position, gy = this.h.ground(p.x, p.z);
-      if (gy === null || p.y >= gy + 0.5 || this.pol <= 0.1) break;
+      if (gy === null || p.y >= gy + Math.min(0.5, this.dist * 0.12) || this.pol <= 0.1) break;
       this.pol -= 0.03;
       this.place();
     }
@@ -277,7 +284,7 @@ export class MapControls {
       const y = this.h.solid(p.x + Math.cos(i * 0.7854) * r, p.z + Math.sin(i * 0.7854) * r);
       if (y !== -Infinity) gap = Math.min(gap, Math.max(r, y0 - y));
     }
-    const near = Math.min(clamp(this.dist * 0.04, 0.2, 8), Math.max(0.06, gap * 0.6));
+    const near = Math.min(this.dist < 2 ? this.dist * 0.1 : clamp(this.dist * 0.04, 0.2, 8), Math.max(0.06, gap * 0.6));
     if (Math.abs(near - this.cam.near) > this.cam.near * 0.1) { this.cam.near = near; this.cam.updateProjectionMatrix(); }
   }
   private place() {
