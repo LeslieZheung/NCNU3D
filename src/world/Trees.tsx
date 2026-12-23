@@ -19,7 +19,7 @@ import { giantTreeSpot, ncnuSpot } from './NcnuLetters';
 import { SLOPE_ART_CLEAR } from './SlopeArt';
 import { DORM_LANE_CLEAR } from './parking';
 import { GYM_CLEAR, GYM_NO_TREE } from './gym';
-import { courtyardCherries, EDU_NORTH_PINE, HUM_EAST_TREES, HUM_TREES, noTreePolys } from './campusExtras';
+import { courtyardCherries, EDU_NORTH_PINE, HUM_CHERRIES, HUM_COURT, HUM_EAST_TREES, HUM_TREES, MGMT_CHERRIES, noTreePolys } from './campusExtras';
 import { registerTreeGeometry } from './season';
 import { LIB_CARPORT } from './SolarCarport';
 import { CARPORTS, LOTS, parkingRows, rowQuad } from './parking';
@@ -111,6 +111,8 @@ function placeTrees(): Map<SpeciesId, Placement[]> {
     // 圖資大樓、行政大樓正門前不種樹（照片上正門前是開闊的廣場、草坪，樹會擋住雨庇與門廊）
     for (const [ex, ez, er] of ENTRANCE_CLEAR) if ((xm - ex) ** 2 + (zm - ez) ** 2 < er * er) return 'no';
     // 棒球場、農場、咖啡園、狗舍裡面不種（樹列照種，櫻花在路邊）
+    // 人文學院中庭是開闊的草地：只有兩棵大樹和幾株櫻花（2026-12-08、2026-12-23 使用者）
+    if (!row && pointInPoly(xm, zm, HUM_COURT)) return 'no';
     if (!row && NO_TREE_POLYS.some((p) => pointInPoly(xm, zm, p))) return 'no';
     if (LIB_SIDE_PLAZAS.some((p) => pointInPoly(xm, zm, p))) return 'no'; // 圖書館兩側白色廣場：連行道樹也不種
     if (SHED_POLYS.some((p) => pointInPoly(xm, zm, p))) return 'no';
@@ -120,6 +122,8 @@ function placeTrees(): Map<SpeciesId, Placement[]> {
     const id = cellOf(g, xm, zm);
     if (id < 0 || !g.inside[id] || g.sdf[id] < 8) return 'no'; // 島緣圓角上不種
     const cv = g.cover[id];
+    // 樹不站在水裡：池邊留 2.5 公尺
+    for (let a = 0; a < 8; a++) { const q = cellOf(g, xm + Math.cos(a * 0.785) * 2.5, zm + Math.sin(a * 0.785) * 2.5); if (q >= 0 && g.cover[q] === C.Water) return 'move'; }
     if (cv === C.Water || cv === C.Track || cv === C.Court || cv === C.Parking || cv === C.Paved) return 'no'; // 停車場裡的綠色是雜草
     if (!fixed && roadDist(xm, zm, 4, true) < 1.3) return 'move'; // 樹幹不站在路面上
     if (cv === C.Building || cv === C.Main || cv === C.Service || cv === C.Plaza) return 'move';
@@ -127,10 +131,10 @@ function placeTrees(): Map<SpeciesId, Placement[]> {
   };
   /** 樹冠可以伸到馬路上方幾公尺：高的闊葉樹 2.2（街景最茂密的林蔭道，路中間還是看得到天空）；枝葉低的不伸出去 */
   const LOW = new Set<SpeciesId>(['cherry', 'calocedrus', 'taiwania', 'baldcypress', 'sweetgum', 'bamboo', 'shrub', 'palm', 'barringtonia']);
-  const put = (sp: SpeciesId, xm: number, zm: number, o: { d?: number; tint?: number; row?: boolean } = {}) => {
-    if (blocked(xm, zm, !!o.row)) return null;
+  const put = (sp: SpeciesId, xm: number, zm: number, o: { d?: number; tint?: number; row?: boolean; free?: boolean } = {}) => {
+    if (!o.free && blocked(xm, zm, !!o.row)) return null; // free：手動指定、確定種得下的（大樓圍起來的中庭）
     const w = SPECIES[sp].w, want = Math.max(w * (sp === 'cherry' ? 0.8 : 0.55), o.d ?? w * (0.86 + rnd() * 0.28));
-    const c: Cand = { sp, x: xm, z: zm, d: Math.min(want, roofDist(xm, zm) * 1.84, (Math.max(0.6, wallDist(xm, zm)) + 1.2) * 1.84, (Math.max(1, roadDist(xm, zm, 12, true)) + (LOW.has(sp) ? 0.2 : 2.2)) * 1.7), tint: o.tint ?? 0.94 + rnd() * 0.12, row: !!o.row };
+    const c: Cand = { sp, x: xm, z: zm, d: o.free ? want : Math.min(want, roofDist(xm, zm) * 1.84, (Math.max(0.6, wallDist(xm, zm)) + 1.2) * 1.84, (Math.max(1, roadDist(xm, zm, 12, true)) + (LOW.has(sp) ? 0.2 : 2.2)) * 1.7), tint: o.tint ?? 0.94 + rnd() * 0.12, row: !!o.row };
     cand.push(c);
     const key = `${Math.floor(xm / 12)},${Math.floor(zm / 12)}`, l = bins.get(key);
     if (l) l.push(c); else bins.set(key, [c]);
@@ -142,8 +146,10 @@ function placeTrees(): Map<SpeciesId, Placement[]> {
   const kind = (x: number, z: number): SpeciesId => (inCherry(x, z) && !(z < -240 && roadDist(x, z, 12, true) < 9) ? 'cherry' : speciesAt(x, z, rnd(), isForest(x, z)));
 
   // 1. 位置固定的樹：管理學院中庭的櫻花、人文學院中庭與東側、圖書館旁、教育學院北邊那棵松樹
-  for (const [x, z] of courtyardCherries()) put('cherry', x, z, { row: true });
-  for (const [x, z] of [...HUM_TREES, ...HUM_EAST_TREES, ...LIB_TREES]) put('camphor', x, z, { row: true });
+  for (const [x, z] of [...courtyardCherries(), ...MGMT_CHERRIES]) put('cherry', x, z, { row: true });
+  for (const [x, z] of HUM_CHERRIES) put('cherry', x, z, { row: true, free: true });
+  for (const [x, z] of HUM_TREES) put('camphor', x, z, { row: true, free: true, d: 8.5 });
+  for (const [x, z] of [...HUM_EAST_TREES, ...LIB_TREES]) put('camphor', x, z, { row: true });
   put('pine5', EDU_NORTH_PINE[0], EDU_NORTH_PINE[1], { row: true });
 
   // 2. 指定樹種的樹列：櫻花（櫻花步道、往福安宮）、勵學坡兩側的台灣肖楠
@@ -177,7 +183,7 @@ function placeTrees(): Map<SpeciesId, Placement[]> {
       }
       if (!ok) continue;
     }
-    if (nearest(x, z, Math.min(4.5, 1.6 + s.d * 0.22))) continue;
+    if (nearest(x, z, Math.min(4.5, 1.6 + s.d * 0.22)) || nearest(x, z, 5.5, (q) => q.sp === 'cherry' && !!q.row)) continue;
     put(kind(x, z), x, z, { d: s.d, tint: Math.min(1.16, Math.max(0.84, 1 + (s.lum / lumAvg - 1) * 0.55)) });
   }
 
@@ -214,9 +220,11 @@ function placeTrees(): Map<SpeciesId, Placement[]> {
   for (let z0 = g.z0; z0 < g.z0 + g.nz * CELL_M; z0 += 5.5) for (let x0 = g.x0; x0 < g.x0 + g.nx * CELL_M; x0 += 5.5) {
     const x = x0 + (rnd() - 0.5) * 3, z = z0 + (rnd() - 0.5) * 3;
     const grove = x > PATH_GROVE[0] && x < PATH_GROVE[2] && z > PATH_GROVE[1] && z < PATH_GROVE[3];
-    if (covered(x, z) || !(grove || canopyAt(x, z) || (isForest(x, z) && woods.some((p) => pointInPoly(x, z, p))))) continue;
-    const sp = kind(x, z);
-    put(sp, x, z, { d: SPECIES[sp].w * (isForest(x, z) ? 1.05 + rnd() * 0.3 : 0.8 + rnd() * 0.3) });
+    // 校區以外、但畫進島上的山坡和空地也種滿（2026-12-23 使用者）
+    const beyond = !pointInPoly(x, z, campus.boundary as P2[]);
+    if (covered(x, z) || !(beyond || grove || canopyAt(x, z) || (isForest(x, z) && woods.some((p) => pointInPoly(x, z, p))))) continue;
+    const sp = beyond ? speciesAt(x, z, rnd(), true) : kind(x, z);
+    put(sp, x, z, { d: SPECIES[sp].w * (beyond ? 1.15 + rnd() * 0.3 : isForest(x, z) ? 1.05 + rnd() * 0.3 : 0.8 + rnd() * 0.3) });
   }
 
   // 林緣的灌叢：車道穿過樹林的地方，路邊 3～9 公尺（街景 r17、r60、r63、r70：樹林邊緣是一整面綠）

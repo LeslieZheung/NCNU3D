@@ -35,7 +35,7 @@ export const MAX_DPR = 2;
 export const SHADOW_MAP = 2048;
 
 /** 樹的上限：以街景最茂密的樣子為準，全部照正射影像種（2026-12-23 使用者）；手機少一些 */
-export const MAX_TREES = LITE ? 14000 : 25000;
+export const MAX_TREES = LITE ? 16000 : 32000;
 
 // ---------- 黏土玩具風（Stylized Clay / Toy Diorama） ----------
 // 規格書的數字（圓角 0.15、草皮平台厚 0.6）是以「島寬約 18 單位」的小場景為準；

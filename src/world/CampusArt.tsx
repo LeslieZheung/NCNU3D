@@ -14,6 +14,7 @@ import { Acc, block, rectAt, tube, type V3 } from './buildingGeometry';
 import { getGrid, groundY, THEATER } from './grid';
 import { giantTreeSpot } from './NcnuLetters';
 import { registerTreeGeometry } from './season';
+import { moving } from './water';
 import { buildTree, leafy } from './trees/build';
 import { SPECIES } from './trees/species';
 
@@ -159,7 +160,7 @@ function GiantTree() {
 export function CampusArt() {
   const built = useMemo(build, []);
   const mats = useMemo(() => built.parts.map((p) => new THREE.MeshStandardMaterial({ color: p.color, ...CLAY })), [built]);
-  const waterMat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#4E7E93', roughness: 0.15, metalness: 0.2, side: THREE.DoubleSide }), []);
+  const waterMat = useMemo(() => moving(new THREE.MeshStandardMaterial({ color: '#4E7E93', roughness: 0.15, metalness: 0.2, side: THREE.DoubleSide }), 3), []);
   const glassMat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#BFE0E6', roughness: 0.08, metalness: 0.2, transparent: true, opacity: 0.45, depthWrite: false, side: THREE.DoubleSide }), []);
   return (
     <group>

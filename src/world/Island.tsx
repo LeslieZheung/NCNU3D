@@ -1,9 +1,11 @@
+import { useFrame } from '@react-three/fiber';
 import { useMemo } from 'react';
 import * as THREE from 'three';
 import { CLAY } from '../lib/config';
 import { getGrid } from './grid';
 import { buildIslandGeometry } from './islandGeometry';
 import { withGrassSeason } from './season';
+import { moving, stepWater } from './water';
 
 /**
  * 廣場、鋪面的「奶白石板一塊塊鋪」：著色器在物件座標上畫圓角石板縫（aTile = 1 的頂點才畫）。
@@ -103,6 +105,13 @@ float gNoise(vec2 p) {
   return mat;
 }
 
+/** 池塘、溪流：會動的水（water.ts） */
+function pondMaterial() {
+  const m = moving(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.22, metalness: 0.05, transparent: true, opacity: 0.94 }));
+  m.defines = { ...m.defines, WATER_SHORE: '' };
+  return m;
+}
+
 /** 浮空島本體：平滑地表＋圓角島緣＋草皮／紅土側帶＋平台底（一個 mesh）＋水面 */
 export function Island() {
   const { land, water, landMat, waterMat } = useMemo(() => {
@@ -111,9 +120,11 @@ export function Island() {
       ...geo,
       // 草地的四季換色、石板縫都在著色器裡，換季不重建 mesh
       landMat: withPaving(withGrassPatches(withGrassSeason(new THREE.MeshStandardMaterial({ vertexColors: true, ...CLAY })))),
-      waterMat: new THREE.MeshStandardMaterial({ vertexColors: true, ...CLAY, roughness: 0.7, transparent: true, opacity: 0.92 }),
+      waterMat: pondMaterial(),
     };
   }, []);
+
+  useFrame(({ clock }) => stepWater(clock.elapsedTime));
 
   return (
     <group>
