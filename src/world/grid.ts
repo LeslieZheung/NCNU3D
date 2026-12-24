@@ -17,8 +17,9 @@ import { CAR_ROAD_OUT, GATE21_PENINSULAS, GATE21_ROADS, HWY21 } from './spotsGat
 import { applyParking } from './parking';
 import { HUM_COURT, HUM_O, HUM_U } from './campusExtras';
 import { FAC_APTS, FAC_HOUSES, FAC_LANE, GUEST_SHIFT, facHousePoly } from './facultyData';
+import { HUT_POLY } from './coffeeHutData';
 import { LIB_OUTLINE, LIB_SITE, libSiteY, libTerrain } from './librarySunkenData';
-import { BALL_CLEARING, BALLFIELD, LIB_SIDE_PLAZAS, LIB_CAR_LOT, LIB_MOTO_LOT, GARAGE_DROP, GARAGE_LANE, MGMT_HILL, OUTDOOR, RESERVE_POLY, SEISMIC_POLY, STAR_PLAZA, stadium, TEMPLE_YARD, TRACK, TRI_POLY } from './spotsHidden';
+import { BALL_CLEARING, BALLFIELD, LIB_SIDE_PLAZAS, LIB_CAR_LOT, LIB_MOTO_LOT, LIB_NORTH_PAVES, GARAGE_DROP, GARAGE_LANE, MGMT_HILL, OUTDOOR, RESERVE_POLY, SEISMIC_POLY, STAR_PLAZA, stadium, TEMPLE_YARD, TRACK, TRI_POLY } from './spotsHidden';
 
 /** 人院戶外劇場：南北長約 36、東西寬約 21 公尺的腰果形鋪面 */
 export const THEATER = { x: -52, z: 13, rx: 10.5, rz: 18 };
@@ -158,6 +159,11 @@ export const CAFE_ROAD = { name: '汽車專用道路', w: 7, walk: 2.8, walkName
   // 綜合教學大樓與教育學院之間的通道：整條鋪白色瓷磚、不種樹（2026-12-08 使用者）
   // 只整平、不種樹；鋪面在 pavings.ts 照正射影像描（2026-12-22）
   campus.areas.push({ kind: 'lawn', name: '綜合教學大樓與教育學院之間通道', flat: true, poly: TEACH_COURT });
+  // 教育學院北面：弧形坡道、大學路進來的步道都照正射影像另外鋪了（pavings.ts），地圖上原本那兩條只留接頭，不然會從鋪面旁邊露出一條細邊（2026-12-23）
+  for (const r of campus.roads) if (r.kind === 'foot') {
+    if (Math.hypot(r.pts[0][0] - 21, r.pts[0][1] + 116) < 1.5 && Math.hypot(r.pts[r.pts.length - 1][0] - 61, r.pts[r.pts.length - 1][1] + 96) < 1.5) r.pts = [[59, -101.7], [61, -96]];
+    else if (Math.hypot(r.pts[0][0] - 43, r.pts[0][1] + 133) < 1.5 && Math.hypot(r.pts[r.pts.length - 1][0] - 40, r.pts[r.pts.length - 1][1] + 113) < 1.5) r.pts = [[43.9, -133], [43.2, -126.6]];
+  }
   // 污水處理廠（2026-12-08 使用者）：旁邊那塊米色鋪面拿掉；從機車道接一條小路到房子前，路口有閘門（BusStop.tsx 的 SewageGate）
   campus.areas = campus.areas.filter((a) => a.name !== '汙水處理廠');
   {
@@ -314,6 +320,8 @@ export const CAFE_ROAD = { name: '汽車專用道路', w: 7, walk: 2.8, walkName
   {
     const lib = campus.buildings.find((b) => b.name === '圖書資訊大樓');
     if (lib) lib.poly = LIB_OUTLINE;
+    const hut = campus.buildings.find((b) => b.name === '咖啡塾');
+    if (hut) hut.poly = HUT_POLY;
     // 學人會館：東端靠迴車道那一塊凸出（x 510～523、z 116～139）是一層樓的候車長廊＋白色門廳（BusStop.tsx 自己畫），
     // 從四層樓主樓切掉（2026-12-09 使用者附照片：「右側有屋簷就是等公車地方」）
     // 教職員宿舍區（2026-12-09 使用者給座標，衛星圖＋街景）：建置腳本照格點放的小屋換成衛星圖上的實際位置（馬蹄形兩圈）
@@ -347,21 +355,18 @@ export const CAFE_ROAD = { name: '汽車專用道路', w: 7, walk: 2.8, walkName
   // 圖書館正面左右兩側（2026-12-09 使用者圈起來）：北側（機車停車場南邊到正門廣場）、南側（大樓南面到停車棚東邊、往南到大學路轉彎處）
   // 都是白色地磚廣場。兩個地下室下沉入口的坑（含擋土牆、外圈地坪）挖掉不鋪，東邊停在大學路路緣外 1.5 公尺。
   {
-    const roadX = (z: number) => -286 + ((14 - z) * 27.1) / 196.7 - 5; // 大學路中線 (-286,14)→(-259.1,-182.6)，往西 6 公尺
     LIB_SIDE_PLAZAS.length = 0;
     // 2026-12-22 對 2023 正射影像、2025/1 空拍：大樓南面到大學路轉彎處是草地跟樹林（只有一小塊水泥地）→ 南側那片拿掉；
-    // 北側留機車停車場東邊那條，跟接到正面廣場的一小段步道
     LIB_SIDE_PLAZAS.push(
-      [[-299, -159], [-288, -159], [-288, -186], [roadX(-186), -186], [roadX(-164), -164], [-284.6, -161.5], [-285, -156], [-297.6, -156]],
       [[-303.6, -26.5], [-298, -26.5], [-298, -16], [-295.8, -16], [-295.8, -7.6], [-303.6, -7.6]],
     );
-    for (const [i, poly] of LIB_SIDE_PLAZAS.entries()) campus.areas.push({ kind: 'plaza', name: i ? '圖書館南側廣場' : '圖書館北側廣場', poly });
+    LIB_SIDE_PLAZAS.push(...LIB_NORTH_PAVES); // 北側轉角空地、步道、人行道：鋪面畫在 LibMoto.tsx
+    for (const [i, poly] of LIB_SIDE_PLAZAS.entries()) campus.areas.push({ kind: 'plaza', name: i ? '圖書館北側廣場' : '圖書館南側廣場', poly });
   }
-  for (const [lot, nm] of [[LIB_CAR_LOT, '圖資大樓停車場周圍的樹'], [LIB_MOTO_LOT, '圖書館機車停車場周圍的樹']] as Array<[P2[], string]>) {
+  for (const [lot, nm] of [[LIB_CAR_LOT, '圖資大樓停車場周圍的樹']] as Array<[P2[], string]>) {
     const xs = lot.map((p) => p[0]), zs = lot.map((p) => p[1]);
     const x0 = Math.min(...xs) - 3.5, x1 = Math.max(...xs) + 3.5, z0 = Math.min(...zs) - 3.5, z1 = Math.max(...zs);
-    // 機車停車場東邊是圖書館北側白色廣場（2026-12-09）→ 只圍西、北兩邊
-    campus.treeRows.push({ species: 'broadleaf', name: nm, off: 1.6, step: 6, pts: lot === LIB_MOTO_LOT ? [[x0, z1], [x0, z0], [x1, z0]] : [[x0, z1], [x0, z0], [x1, z0], [x1, z1]] });
+    campus.treeRows.push({ species: 'broadleaf', name: nm, off: 1.6, step: 6, pts: [[x0, z1], [x0, z0], [x1, z0], [x1, z1]] });
   }
   // 管理學院四周都是樹（2026-12-08 使用者）：外面繞一圈
   // 勵學坡兩側一路密密排著兩道高高的柏樹（空拍 2026-12-08）：圖書館前路口 → 大草原東端

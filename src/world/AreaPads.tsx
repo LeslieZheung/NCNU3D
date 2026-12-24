@@ -123,6 +123,7 @@ function buildPads() {
   const accs = new Map<PadKind, Acc>();
   const tracks = campus.areas.filter((a) => a.kind === 'track');
   for (const a of campus.areas) {
+    if (a.name === '圖書館北側廣場' || a.name === '圖書館機車停車場') continue; // 整塊畫在 LibMoto.tsx，這裡只當地面分類
     const kind = a.kind as Area['kind'];
     let k: PadKind;
     if (kind === 'field') {
@@ -159,7 +160,7 @@ function buildPads() {
     if (!acc) { acc = new Acc(); accs.set(kk, acc); }
     acc.b = -1;
     // 圖書館兩側廣場（2026-12-09）：地形有坡，平板會半截埋進土裡、半截浮著 → 貼著地形鋪
-    if (a.name === '圖書館北側廣場' || a.name === '圖書館南側廣場') { drapePad(acc, poly, PARK_LIFT, lo); continue; }
+    if (a.name === '圖書館南側廣場') { drapePad(acc, poly, PARK_LIFT, lo); continue; }
     if (k === 'parking') {
       drapePad(acc, poly, PARK_LIFT, lo);
       continue;

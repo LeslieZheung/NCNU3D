@@ -4,11 +4,15 @@
 
 import { campus, type Road } from '../data/types';
 import { FAC_HOUSES, facAt } from './facultyData';
+import { libMotoAt } from './spotsHidden';
 import { offsetPoly, pointInPoly, signedArea, type P2 } from '../lib/geo';
 
 export type Quad = [P2, P2, P2, P2];
-/** 一排停車格：前緣 a→b，往左手邊（a→b 轉 90 度）depth 公尺深（負的就是另一邊）；occ＝停了幾成；pad＝底下要另外鋪白色地面；bare＝不畫格線 */
-export interface Row { a: P2; b: P2; depth: number; kind: 'car' | 'moto' | 'side'; occ: number; pad?: boolean; bare?: boolean }
+/** 一排停車格：前緣 a→b，往左手邊（a→b 轉 90 度）depth 公尺深（負的就是另一邊）；occ＝停了幾成；pad＝底下要另外鋪白色地面；bare＝不畫格線；lift＝車子站的地面比地形再高多少（場景單位） */
+export interface Row { a: P2; b: P2; depth: number; kind: 'car' | 'moto' | 'side'; occ: number; pad?: boolean; bare?: boolean; lift?: number }
+
+/** 圖書館機車停車場（花台牆後面）比轉角空地高多少（場景單位） */
+export const LIB_MOTO_UP = 0.065;
 
 /** 兩條格線的間距（公尺）：汽車一格、機車兩三台一格、路邊一台 */
 export const STALL = { car: 2.5, moto: 2.9, side: 6 } as const;
@@ -16,13 +20,15 @@ export const STALL = { car: 2.5, moto: 2.9, side: 6 } as const;
 /** 科技學院那一帶跟著大學路斜 45 度：n＝離大學路（越小越靠路）、t＝沿路往西南（公尺） */
 const nt = (n: number, t: number): P2 => [(n - t) * Math.SQRT1_2, (n + t) * Math.SQRT1_2];
 
-export interface Carport { q: Quad; strips: number; fill?: 'car' | 'moto' }
+export interface Carport { q: Quad; strips: number; fill?: 'car' | 'moto'; green?: boolean }
 /**
  * 太陽能停車棚：四個角順時針（一般從西北角開始）；strips＝沿第一條邊分成幾條，中間留縫。
  * 圖書館南邊那座是平頂的，另外畫（SolarCarport.tsx 的 LIB_CARPORT）。
  */
 export const CARPORTS: Carport[] = [
   // 管理學院北邊、教育學院北邊（2025 年底以後才蓋的）
+  // 圖書館機車停車場對面、車道北側那一大座：兩長條東西向、淺綠色鋼邊，底下停機車（衛星圖、2026/12 空中環景）
+  { q: [[-267, -214.4], [-268.6, -194.2], [-327.8, -200.2], [-326.2, -220.4]], strips: 2, fill: 'moto', green: true },
   { q: [[-231, -262.5], [-174.5, -258.5], [-179.5, -215], [-236.5, -221]], strips: 1 },
   { q: [[-43, -233], [-10.5, -214.5], [-32, -168.5], [-66, -186.5]], strips: 2 },
   { q: [[62, -176], [81, -168], [77, -134], [52.5, -137]], strips: 2 },
@@ -60,11 +66,12 @@ export const LOTS: Lot[] = [
   { name: '宿舍機車停車場（一）', poly: [[-393.2, 209], [-384.6, 211], [-401.2, 269], [-409.8, 267]] },
   { name: '宿舍機車停車場（二）', poly: [[-412.5, 276.8], [-404.1, 278.8], [-420.6, 340.6], [-428.8, 338.8]] },
   { name: '宿舍機車停車場（三）', poly: [[-432, 355.4], [-423.8, 357], [-440.7, 412.6], [-448.6, 411]] },
+  { name: '圖書館對面機車停車場', poly: [[-267.6, -213.6], [-269.4, -194.8], [-327, -200.8], [-325.4, -219.6]] },
   { name: '學人會館停車場', poly: [[479.2, 113.5], [508, 114.5], [508.8, 137.5], [480.5, 136.5]] },
   { name: '研究所宿舍機車停車場', poly: [[-479.1, 433.5], [-463, 446.5], [-503.6, 497.5], [-520, 484.3]] },
 ];
 /** 被上面取代的 OSM 區塊：用「外框第一點」認 */
-const REPLACED: P2[] = [[-298.8, -606.1], [-286.2, -627.3], [-364.4, -520], [-445.3, -469], [-113.8, -470.8], [-425.2, 354.8], [-423.3, 322.8], [-418.3, 324.2], [-386.3, 210.1], [-479.1, 433.5]];
+const REPLACED: P2[] = [[-298.8, -606.1], [-286.2, -627.3], [-364.4, -520], [-445.3, -469], [-113.8, -470.8], [-425.2, 354.8], [-423.3, 322.8], [-418.3, 324.2], [-386.3, 210.1], [-479.1, 433.5], [-323.8, -202.3]];
 
 /** 沿路邊的停車格、停車場裡的特別幾排 */
 const LOT_ROWS: Row[] = [
@@ -77,6 +84,8 @@ const LOT_ROWS: Row[] = [
   { a: [541.9, 84], b: [540.9, 97.5], depth: 2.3, kind: 'side', occ: 0.6, pad: true }, { a: [536.4, 147.5], b: [534.2, 161], depth: 2.3, kind: 'side', occ: 0.9, pad: true }, { a: [545.3, 133], b: [546.6, 121], depth: 2.3, kind: 'side', occ: 0.4, pad: true },
   // 學生活動中心東側紅磚人行道上的機車格（2022/5、2025/3 環景）
   { a: [-191.9, 145.5], b: [-193.6, 160.6], depth: 2.6, kind: 'moto', occ: 0.6 }, { a: [-197.4, 188.6], b: [-198.8, 198], depth: 2.6, kind: 'moto', occ: 0.35 }, { a: [-199.6, 204.5], b: [-200.6, 215], depth: 2.6, kind: 'moto', occ: 0.3 },
+  // 圖書館機車停車場：花台牆後面兩排（LibMoto.tsx 畫地面、格線）
+  { a: libMotoAt(-4.3, 2), b: libMotoAt(-4.3, 14), depth: -2.2, kind: 'moto', occ: 0.72, bare: true, lift: LIB_MOTO_UP }, { a: libMotoAt(-5.8, 2.4), b: libMotoAt(-5.8, 16), depth: 2.2, kind: 'moto', occ: 0.6, bare: true, lift: LIB_MOTO_UP },
   // 教師宿舍門前的停車位
   ...FAC_HOUSES.map((h): Row => ({ a: facAt(h, -2.6, 9.4), b: facAt(h, 2.6, 9.4), depth: 5.2, kind: 'car', occ: 0.6, bare: true })),
 ];

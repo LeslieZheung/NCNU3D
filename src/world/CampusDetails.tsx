@@ -6,6 +6,7 @@ import { useMemo } from 'react';
 import * as THREE from 'three';
 import { CLAY, M } from '../lib/config';
 import { pointInPoly, type P2 } from '../lib/geo';
+import { polyDist } from './roadNet';
 import { Acc, block, FLOOR_H, quad, rectAt, tube, type V3 } from './buildingGeometry';
 import { campus } from '../data/types';
 import { FAN_PALMS, HUM_SOUTH, CAFE_COURT, CAFE_FRONT, DORM_YARDS, LAWN_DITCH, TECH_PLAZA } from './campusExtras';
@@ -32,7 +33,7 @@ function build() {
   // 十字步道
   const W = 0.9, L = R - 0.6;
   for (const [ux, uz] of [[1, 0], [0, 1]]) {
-    const vx = -uz, vz = ux, y = y0 + 0.045;
+    const vx = -uz, vz = ux, y = y0 + (ux ? 0.056 : 0.0562); // 比草地高 1.6 公分，才不會閃
     const q = (a: number, b: number): V3 => [(cx + ux * a + vx * b) * M, y, (cz + uz * a + vz * b) * M];
     quad(A.path, [q(-L, -W), q(L, -W), q(L, W), q(-L, W)], [0, 1, 0]);
   }
@@ -228,29 +229,42 @@ function build() {
       }
     }
 
-    // 地面層廣場：紅色壓花地坪＋灰色條帶
+    // 地面層廣場：紅色壓花地坪＋灰色條帶（一圈圈繞著下沉廣場）
     const hAt = (x: number, z: number) => Math.max(gy(x, z), yG - 0.02) + 0.045;
-    const NP = 30;
+    const NP = 96, R0 = A1 + 0.04 * OUTW, RS = 0.92 * OUTW;
     for (let i = 0; i < NP; i++) {
-      const a0 = A1 + 0.04 * OUTW + (i / NP) * 0.92 * OUTW, a1 = a0 + (0.92 * OUTW) / NP;
+      const a0 = R0 + (i / NP) * RS, a1 = a0 + RS / NP;
       for (let r = RI + 1; r < RI + 12; r += 2) {
         const v = (a: number, rr: number): V3 => { const x = qx + Math.cos(a) * rr, z = qz + Math.sin(a) * rr; return [x * M, hAt(x, z), z * M]; };
-        quad(i % 6 === 0 || r === RI + 5 ? A.court : A.red, [v(a0, r), v(a0, r + 2), v(a1, r + 2), v(a1, r)], [0, 1, 0]);
+        quad(Math.floor((i * 30) / NP) % 6 === 0 || r === RI + 5 ? A.court : A.red, [v(a0, r), v(a0, r + 2), v(a1, r + 2), v(a1, r)], [0, 1, 0]);
       }
     }
-    // 正面（L 型主樓朝中庭）到下沉廣場之間原本是草地 → 整片紅色壓花地坪（2026-12-09 使用者）；
-    // 1 公尺一格，建築底下、下沉廣場、上面那圈已經鋪過的不鋪；每 8 公尺一道灰色條帶
+    // 正面（L 型主樓朝中庭）到下沉廣場之間原本是草地 → 整片紅色壓花地坪（2026-12-09 使用者）；每 8 公尺一道灰色條帶。
+    // 1 公尺一格，但邊緣照「離邊界的距離」切齊（以前整格整格取捨，邊上一格一格鋸齒、露出三角形的草地；2026-12-23 使用者）
     {
-      const blds = campus.buildings.filter((b) => b.name === '學生餐廳' || b.name === '米娅私廚').map((b) => b.poly);
-      const xs = CAFE_FRONT.map((p) => p[0]), zs = CAFE_FRONT.map((p) => p[1]);
-      const inArc = (a: number) => { const t = (((a - A0) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI); return t <= A1 - A0; };
-      for (let x = Math.min(...xs); x < Math.max(...xs); x++) for (let z = Math.min(...zs); z < Math.max(...zs); z++) {
-        const cx = x + 0.5, cz = z + 0.5, d = Math.hypot(cx - qx, cz - qz), a = Math.atan2(cz - qz, cx - qx);
-        if (!pointInPoly(cx, cz, CAFE_FRONT) || d < RI + 1) continue;
-        if (!inArc(a) && d < RI + 13) continue; // 上面那圈已經鋪了
-        if (blds.some((p) => pointInPoly(cx, cz, p) && pointInPoly(cx - 0.8, cz, p) && pointInPoly(cx + 0.8, cz, p) && pointInPoly(cx, cz - 0.8, p) && pointInPoly(cx, cz + 0.8, p))) continue;
-        const v = (xx: number, zz: number): V3 => [xx * M, hAt(xx, zz), zz * M];
-        quad(((Math.round(z) % 8) + 8) % 8 < 2 ? A.court : A.red, [v(x, z), v(x, z + 1), v(x + 1, z + 1), v(x + 1, z)], [0, 1, 0]);
+      const bld = polyDist(campus.buildings.filter((b) => b.name === '學生餐廳' || b.name === '米娅私廚').map((b) => b.poly as P2[]), 30), front = polyDist([CAFE_FRONT], 60);
+      const TAU = Math.PI * 2, wrap = (a: number) => ((a % TAU) + TAU) % TAU;
+      /** 上面那一圈的範圍：外面為正 */
+      const ringOut = (d: number, a: number) => { const t = wrap(a - R0), da = t <= RS ? -Math.min(t, RS - t) : Math.min(t - RS, TAU - t); return Math.max(RI + 1 - d, d - (RI + 13), Math.abs(da) < 1.2 ? Math.sin(da) * d : da * d); };
+      /** 紅地坪的範圍：裡面為負 */
+      const f = (x: number, z: number) => { const d = Math.hypot(x - qx, z - qz); return Math.max(front(x, z), RI + 1 - d, -ringOut(d, Math.atan2(z - qz, x - qx)), -bld(x, z) - 0.8); };
+      const xs = CAFE_FRONT.map((p) => p[0]), zs = CAFE_FRONT.map((p) => p[1]), C4 = [[0, 0], [0, 1], [1, 1], [1, 0]] as const;
+      const v3 = (x: number, z: number): V3 => [x * M, hAt(x, z), z * M];
+      for (let x = Math.min(...xs) - 1; x <= Math.max(...xs); x++) for (let z = Math.min(...zs) - 1; z <= Math.max(...zs); z++) {
+        const cs = C4.map(([i, k]) => [x + i, z + k] as P2), ds = cs.map(([i, k]) => f(i, k));
+        if (ds.every((d) => d > 0.001)) continue;
+        const poly: P2[] = [];
+        for (let q = 0; q < 4; q++) {
+          const p = (q + 1) % 4, da = ds[q], db = ds[p];
+          if (da <= 0.001) poly.push(cs[q]);
+          if (da <= 0.001 !== db <= 0.001) { // 邊界切在哪裡：對半找
+            let lo = 0, hi = 1;
+            for (let it = 0; it < 8; it++) { const m = (lo + hi) / 2, v = f(cs[q][0] + (cs[p][0] - cs[q][0]) * m, cs[q][1] + (cs[p][1] - cs[q][1]) * m); if (v <= 0.001 === da <= 0.001) lo = m; else hi = m; }
+            poly.push([cs[q][0] + (cs[p][0] - cs[q][0]) * lo, cs[q][1] + (cs[p][1] - cs[q][1]) * lo]);
+          }
+        }
+        const acc = ((Math.round(z) % 8) + 8) % 8 < 2 ? A.court : A.red;
+        for (let q = 2; q < poly.length; q++) quad(acc, [v3(...poly[0]), v3(...poly[q - 1]), v3(...poly[q]), v3(...poly[0])], [0, 1, 0]);
       }
     }
     // 紅磚矮牆花台＋大樹（2026-12-09：原本有兩棵算在 L 型主樓裡面、卡在建築上 → 改成固定放在正面地坪上）
@@ -345,13 +359,12 @@ function build() {
     for (let k = 0; k <= 22; k++) { const t = -G + (2 * G * k) / 22; tube(A.iron, Q(t, 0, yg), Q(t, 0, yg + GH), 0.005, 0.005, 3); }
   }
 
-  // ── 太陽能停車棚（2026-12-09 使用者）：月池旁兩個停車場、圖書館機車停車場馬路對面那個停車場；
+  // ── 太陽能停車棚（2026-12-09 使用者）：月池旁兩個停車場（圖書館機車停車場對面那座改在 parking.ts 的 CARPORTS）；
   //    整片深藍太陽能板、往南微傾，底下只有一根根細鋼柱 ──
   {
     const LOTS: P2[][] = [
       [[50, 46.9], [48.4, 67.3], [29, 64.6], [27.7, 83.3], [14.4, 94.4], [-12.7, 107.5], [-40.8, 112.8], [-35.6, 57.6], [-4.6, 60.8], [-2.5, 41.3]],
       [[-94.2, 146.8], [-60.9, 150.5], [-67.4, 209.5], [-100.7, 205.9]],
-      [[-323.8, -202.3], [-322.2, -216.4], [-269.9, -210.5], [-271.5, -196.4]],
     ];
     const C = 4.5, H = FLOOR_H * 0.75, TILT = 0.012;
     for (const lot of LOTS) {

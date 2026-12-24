@@ -38,7 +38,7 @@ export function buildCafe(ctx: KitCtx): number {
   const D = 3.4;
   for (const [bx, side, s0, s1] of [[[-8.6, 17.4, 0, 62], 'E', 14.4, 62], [E, 'S', 0, 22.6]] as Array<[Box, Side, number, number]>) {
     const n = Math.round((s1 - s0) / 5.4), st = (s1 - s0) / n;
-    K.wallBlock('plaza:beige', bx, side, s0, s1, 0, D, footY, baseY + 0.06, 0);
+    K.wallBlock('plaza:beige', bx, side, s0, s1, 0, D, footY, baseY + 0.078, 0);
     // 店面：一格一格的玻璃，中間夾木色門板
     K.face('shadow', bx, side, s0, s1, 0.05, baseY + 0.06, yF(1) - 0.05);
     for (let k = 0; k < n; k++) strip(bx, side, s0 + k * st + 0.5, s0 + (k + 1) * st - 0.5, baseY + (k % 3 === 1 ? 0.08 : 0.2), baseY + 0.72 * F, 0.04);

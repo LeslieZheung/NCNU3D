@@ -8,6 +8,7 @@
 
 import { centroid, type P2 } from '../lib/geo';
 import { LIB_CUTS, libAt } from './librarySunkenData';
+import { HUT_CLEAR } from './coffeeHutData';
 
 /**
  * 棒球場（2026-12-08 照 Google 衛星重量）：本壘在東南角（研究生宿舍那條機車道旁），外野往西北展開。
@@ -89,7 +90,7 @@ export const STAR_PLAZA_POLY: P2[] = Array.from({ length: 24 }, (_, i) => {
 // 2026-12-08 使用者附空拍：正門前是白色廣場、北邊有兩個停車場（樹圍著）→ 範圍縮成廣場本身＋大學路西側，路東照樣種樹
 export const LIB_FRONT: P2[] = [[-314, -146], [-285, -146], [-282, -122], [-271, -119], [-271, -66], [-288, -62], [-296, -43], [-314, -43]];
 /** 圖書館前後左右的樹（2025/1 空拍、2023 正射影像）：南側草坪上四棵、廣場東緣南北兩段、南邊草地外圍一圈 */
-export const LIB_TREES: P2[] = [[-305.6, -76.5], [-306.8, -68], [-307.8, -60], [-308.6, -52.5], [-279.5, -133], [-278, -124.5], [-281, -150], [-283.5, -141], [-316, -174], [-280, -168],
+export const LIB_TREES: P2[] = [[-305.6, -76.5], [-306.8, -68], [-307.8, -60], [-308.6, -52.5], [-279.5, -133], [-278, -124.5], [-316, -174],
   [-289, -56], [-283.5, -50], [-292, -46], [-289, -36], [-296, -24], [-290, -22], [-342, -25], [-343, -12], [-341, 2], [-335, 13], [-307, -2], [-306, 9], [-300, 19], [-314, 15], [-291, 1], [-292, 12], [-325, 21], [-333, 2]];
 
 /**
@@ -107,7 +108,19 @@ export const LIB_PLAZA_N: P2[] = [[-334, -158], [-306, -158], [-306, -131], [-33
 export const LIB_CAR_LOT: P2[] = [[-374, -186], [-337, -186], [-337, -161], [-374, -161]];
 /** 圖書館正面左右兩側的白色地磚廣場（grid.ts 依大學路位置填入；不種樹） */
 export const LIB_SIDE_PLAZAS: P2[][] = [];
-export const LIB_MOTO_LOT: P2[] = [[-307, -181], [-288, -181], [-288, -159], [-307, -159]];
+/**
+ * 圖書館機車停車場與轉角空地（2026-12-23 使用者：「機車停車場怪怪的，檢視街景重劃」）：用 2026/12 兩個空中環景交會量出來的。
+ * 局部座標：原點＝花台外牆東北角，a 往東、b 往南（跟大學路、車道平行）。空地在牆的東邊，機車停在牆後面的樹林裡（LibMoto.tsx）。
+ */
+export const LIB_MOTO = { O: [-283.6, -181.8] as P2, deg: 7.5 };
+const lmC = Math.cos((LIB_MOTO.deg * Math.PI) / 180), lmS = Math.sin((LIB_MOTO.deg * Math.PI) / 180);
+export const libMotoAt = (a: number, b: number): P2 => [LIB_MOTO.O[0] + a * lmC - b * lmS, LIB_MOTO.O[1] + a * lmS + b * lmC];
+const lmRect = (a0: number, a1: number, b0: number, b1: number): P2[] => [libMotoAt(a0, b0), libMotoAt(a1, b0), libMotoAt(a1, b1), libMotoAt(a0, b1)];
+export const LIB_MOTO_LOT: P2[] = lmRect(-8.3, 0, -0.3, 16.6);
+/** 轉角空地、往圖書館的步道、大學路旁的人行道 */
+export const LIB_NORTH_PAVES: P2[][] = [lmRect(0, 14.2, -1.6, 14.4), lmRect(-0.3, 5.1, 14.4, 35), lmRect(11.4, 14.2, 14.4, 35), lmRect(5.1, 11.4, 32.4, 35), lmRect(14.2, 19.5, 6.4, 10.2)];
+/** 空地旁花台裡的台灣肖楠、草地上的行道樹 */
+export const LIB_NORTH_CYPRESS: P2[] = [[7, 16.6], [7.1, 20.6], [6.9, 24.8], [7, 29]].map(([a, b]) => libMotoAt(a, b));
 
 /** 管理學院地下停車場的車道（正射影像＋2026/10 環景）：從大學路北段末端往西，挖下去一層，開進院子草地底下；GARAGE_DROP＝門洞前比院子低多少（場景單位） */
 export const GARAGE_LANE: P2[] = [[-62, -178], [-74, -184.5], [-88, -189], [-100, -190.8], [-111, -191.4], [-124, -189], [-135, -186.4], [-143, -185.4], [-152, -185.4], [-163, -186.6], [-168, -187.2]];
@@ -293,7 +306,7 @@ const LIB_SUNKEN_CLEAR: P2[][] = [...LIB_CUTS, [libAt(-34, 34), libAt(18, 34), l
 const SAC_FRAME_CLEAR: P2[] = [[-216, 146], [-187, 146], [-190, 196], [-216, 196]];
 /** 學生活動中心四周的草皮：衛星圖上都是樹林（2026-12-09 使用者「學生活動中心前草皮都是樹木」）；Trees.tsx 照這塊加密 */
 export const SAC_WOODS: P2[] = [[-305, 100], [-140, 100], [-140, 255], [-245, 255], [-245, 200], [-305, 200]]; // 西南角讓開體育館
-export const NO_TREE_POLYS: P2[][] = [...GARAGE_CLEAR, TEMPLE_CLEAR, SAC_FRAME_CLEAR, STAR_PLAZA_POLY, ...GRAD_DOOR_CLEAR, ...LIB_SUNKEN_CLEAR, SEISMIC_POLY, MOTO_RAMP_POLY, STAND_POLY, ...DIRT_PATH_POLYS, BALL_CLEARING, BALLFIELD, TRI_POLY, STAR_PLAZA_POLY, FARM, DOG_POLY, RESERVE_POLY, ...OUTDOOR.clear, LIB_PLAZA_E, LIB_PLAZA_S, LIB_PLAZA_N, LIB_CAR_LOT, LIB_MOTO_LOT];
+export const NO_TREE_POLYS: P2[][] = [...HUT_CLEAR, ...GARAGE_CLEAR, TEMPLE_CLEAR, SAC_FRAME_CLEAR, STAR_PLAZA_POLY, ...GRAD_DOOR_CLEAR, ...LIB_SUNKEN_CLEAR, SEISMIC_POLY, MOTO_RAMP_POLY, STAND_POLY, ...DIRT_PATH_POLYS, BALL_CLEARING, BALLFIELD, TRI_POLY, STAR_PLAZA_POLY, FARM, DOG_POLY, RESERVE_POLY, ...OUTDOOR.clear, LIB_PLAZA_E, LIB_PLAZA_S, LIB_PLAZA_N, LIB_CAR_LOT, LIB_MOTO_LOT];
 
 /** 標籤 */
 export const HIDDEN_LABELS: Array<{ text: string; at: [number, number] }> = [
@@ -310,7 +323,7 @@ export const HIDDEN_LABELS: Array<{ text: string; at: [number, number] }> = [
   { text: '中區戶外探索教育中心', at: [-170, 346] },
   { text: '耐震實驗室', at: [-223.5, -710] },
   { text: '圖資大樓停車場', at: [-355.5, -173.5] },
-  { text: '圖書館機車停車場', at: [-297.5, -170] },
+  { text: '圖書館機車停車場', at: libMotoAt(-5, 8) },
 ];
 
 /** 圖書館後方（西、北側）一路到農場周圍：森林（2026-12-08 使用者：樹木超多、加密）；農場本身在 NO_TREE_POLYS 裡不會種 */

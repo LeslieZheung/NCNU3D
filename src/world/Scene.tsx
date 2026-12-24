@@ -38,6 +38,8 @@ import { StudentTriangle } from './StudentTriangle';
 import { StarPlaza } from './StarPlaza';
 import { OutdoorCenter } from './OutdoorCenter';
 import { RoadPaint } from './RoadPaint';
+import { CoffeeHut } from './CoffeeHut';
+import { LibMoto } from './LibMoto';
 import { LibraryLots } from './LibraryLots';
 import { Sheep } from './Sheep';
 import { CampusDetails } from './CampusDetails';
@@ -103,6 +105,8 @@ export function Scene() {
         <StudentTriangle />
         <StarPlaza />
         <OutdoorCenter />
+        <CoffeeHut />
+        <LibMoto />
         <LibraryLots />
         <Sheep />
         <CampusDetails />

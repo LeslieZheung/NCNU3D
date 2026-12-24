@@ -172,8 +172,14 @@ export function buildIslandGeometry(g: Grid): IslandGeometry {
     const P = (v: number): P3 => [top.pos[v * 3], top.pos[v * 3 + 1], top.pos[v * 3 + 2]];
     let ps: P3[][] = [[P(a), P(b), P(c)]];
     for (const q of cuts) ps = ps.flatMap((p) => cutOut(p, q));
-    const cc = new THREE.Color(top.col[a * 3], top.col[a * 3 + 1], top.col[a * 3 + 2]);
-    for (const p of ps) { const ids = p.map((v) => top.add(v[0], v[1], v[2], cc, top.grass[a], 0)); for (let n = 1; n < ids.length - 1; n++) tri(top, ids[0], ids[n], ids[n + 1], [0, 1, 0]); }
+    // 切出來的點照三角形三個角的顏色漸變（以前整塊用一個角的顏色，圖書館廣場外面一格一格深淺不同的綠色方塊；2026-12-23）
+    const cc = new THREE.Color(), [A, B, D] = [P(a), P(b), P(c)], den = (B[2] - D[2]) * (A[0] - D[0]) + (D[0] - B[0]) * (A[2] - D[2]) || 1;
+    const vert = (v: P3) => {
+      const wa = ((B[2] - D[2]) * (v[0] - D[0]) + (D[0] - B[0]) * (v[2] - D[2])) / den, wb = ((D[2] - A[2]) * (v[0] - D[0]) + (A[0] - D[0]) * (v[2] - D[2])) / den, wc = 1 - wa - wb;
+      const mix = (s: ArrayLike<number>, n: number, o: number) => s[a * n + o] * wa + s[b * n + o] * wb + s[c * n + o] * wc;
+      return top.add(v[0], v[1], v[2], cc.setRGB(mix(top.col, 3, 0), mix(top.col, 3, 1), mix(top.col, 3, 2), THREE.LinearSRGBColorSpace), mix(top.grass, 1, 0), 0);
+    };
+    for (const p of ps) { const ids = p.map(vert); for (let n = 1; n < ids.length - 1; n++) tri(top, ids[0], ids[n], ids[n + 1], [0, 1, 0]); }
   };
 
   type W = { cross: boolean; id: number };

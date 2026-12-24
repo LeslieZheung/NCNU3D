@@ -1,4 +1,4 @@
-// 全校停車場裡停的車（2026-12-22 使用者：停車場重繪、含機車）：位置照 parking.ts 的一排排停車格，圖書館機車停車場另外排。
+// 全校停車場裡停的車（2026-12-22 使用者：停車場重繪、含機車）：位置照 parking.ts 的一排排停車格。
 // 汽車：有車窗、車頂、輪子、頭燈的小轎車；機車：前叉、龍頭、踏板、座墊、兩個輪子。
 // 細節用頂點顏色（輪胎、玻璃深色），車身顏色用 instanceColor 乘上去；依位置分成幾群，鏡頭沒拍到的那幾群不畫。
 
@@ -6,12 +6,11 @@ import { useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CLAY, M } from '../lib/config';
-import { pointInPoly, type P2 } from '../lib/geo';
+import type { P2 } from '../lib/geo';
 import { mulberry32 } from '../lib/rng';
 import { getGrid, groundY } from './grid';
 import { parkingRows, STALL } from './parking';
 import { carEdge } from './roadNet';
-import { LIB_MOTO_LOT } from './spotsHidden';
 
 /** 車子跟著停車格的比例（格子是真實尺寸），高度跟建築一樣放大一點 */
 const S = M * 1.16, H = M * 1.5;
@@ -25,10 +24,10 @@ export function parkedVehicles(): { cars: Parked[]; scooters: Parked[] } {
   const cars: Parked[] = [], scooters: Parked[] = [];
   const pick = (c: string[]) => c[Math.floor(rnd() * c.length)];
   const LIFT = 0.04;
-  const add = (list: Parked[], x: number, z: number, rot: number, colors: string[]) => {
+  const add = (list: Parked[], x: number, z: number, rot: number, colors: string[], up = 0) => {
     if (list === scooters && carEdge(x, z) < -0.3) return; // 停車場中間穿過去的車道上不停
     const y = groundY(g, x, z);
-    if (y !== null) list.push({ x, z, y: y + LIFT, rot, color: pick(colors) });
+    if (y !== null) list.push({ x, z, y: y + LIFT + up, rot, color: pick(colors) });
   };
   for (const r of parkingRows()) {
     const L = Math.hypot(r.b[0] - r.a[0], r.b[1] - r.a[1]) || 1, e: P2 = [(r.b[0] - r.a[0]) / L, (r.b[1] - r.a[1]) / L], n: P2 = [-e[1], e[0]];
@@ -40,17 +39,13 @@ export function parkedVehicles(): { cars: Parked[]; scooters: Parked[] } {
         // 一格停兩三台；整格空著的也有
         if (rnd() > r.occ + 0.25) continue;
         const c = Math.max(1, Math.floor((st - 0.3) / 0.95));
-        for (let i = 0; i < c; i++) if (rnd() < r.occ + 0.15) add(scooters, ...P(k * st + 0.15 + ((i + 0.5) * (st - 0.3)) / c, mid + (rnd() - 0.5) * 0.15), inward + (rnd() - 0.5) * 0.12, SCOOTER_COLORS);
+        for (let i = 0; i < c; i++) if (rnd() < r.occ + 0.15) add(scooters, ...P(k * st + 0.15 + ((i + 0.5) * (st - 0.3)) / c, mid + (rnd() - 0.5) * 0.15), inward + (rnd() - 0.5) * 0.12, SCOOTER_COLORS, r.lift);
       } else if (rnd() < r.occ) {
         const flip = rnd() < 0.3 ? Math.PI : 0; // 有些倒車停
         add(cars, ...P((k + 0.5) * st, mid), (r.kind === 'side' ? along : inward) + flip + (rnd() - 0.5) * 0.03, CAR_COLORS);
       }
     }
   }
-  // 圖書館機車停車場：東西向一排排
-  const xs = LIB_MOTO_LOT.map((p) => p[0]), zs = LIB_MOTO_LOT.map((p) => p[1]), z0 = Math.min(...zs);
-  for (let z = z0 + 2, i = 0; z < Math.max(...zs) - 1.5; z += 4, i++) for (let x = Math.min(...xs) + 1; x < Math.max(...xs) - 0.8; x += 1.05)
-    if (rnd() > 0.22 && pointInPoly(x, z, LIB_MOTO_LOT)) add(scooters, x, z, (i % 2) * Math.PI, SCOOTER_COLORS);
   return { cars, scooters };
 }
 

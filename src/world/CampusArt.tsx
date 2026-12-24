@@ -57,6 +57,9 @@ function buildTheater(stage: Acc, red: Acc, blue: Acc, yellow: Acc, white: Acc, 
  * 菱形花崗石池緣、一池水，正中央立著一片半圓形的玻璃（兩片四分之一圓在頂上接起來，盤面朝勵學坡的方向），
  * 玻璃前後各一排白色方柱，往東一道細細的水道、水道頭一塊石墩。照 OSM 勵學坡那個菱形的位置。
  */
+/** 生命之鏈的菱形水池（公尺，往內收一點）：步道停在池緣底下 */
+export const LIFE_POOL: P2[] = ([[5.2, 0], [0, 5.2], [-5.2, 0], [0, -5.2]] as P2[]).map(([a, b]) => [-91.7 + 0.989 * a - 0.149 * b, -66.8 + 0.149 * a + 0.989 * b]);
+
 function buildLifeChain(curb: Acc, white: Acc, steel: Acc, water: THREE.BufferGeometry[], glass: THREE.BufferGeometry[]) {
   const g = getGrid();
   const ox = -91.7, oz = -66.8; // 菱形中心（OSM）
